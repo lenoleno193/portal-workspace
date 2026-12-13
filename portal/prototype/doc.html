@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>資料（試作）</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-crumb="作る ＞ 資料を開く">
+<main>
+<div class="crumb"><a id="bk" href="projects.html">← プロジェクトの画面へ</a></div>
+<div class="docview" id="d"></div>
+<p class="small">見本の資料です。本物は、PM が書いた HTML がここに表示されます。</p>
+</main>
+<script src="app.js"></script>
+<script>
+var id=qs('p')||'dojo',p=PROJECTS[id]||PROJECTS.dojo;
+document.getElementById('bk').href='project.html?p='+id;
+var d=qs('d')==='2'
+?'<h1>調べたこと（見本）</h1><div class="note">結論：既存の歩数アプリから、歩数を数える部分だけを取り出すのがおすすめです。</div><h3>わかったこと</h3><ul><li>歩数は端末の機能から読み取れます（見本）。</li><li>画面は新しく作ったほうが早いです（見本）。</li></ul><div class="tablebox"><table><tr><th>方法</th><th>良い点</th><th>気になる点</th></tr><tr><td>土台にする</td><td>早く始められる</td><td>古い部分が残る</td></tr><tr><td>部分的に取り出す</td><td>きれいに作れる</td><td>取り出す手間</td></tr></table></div>'
+:'<h1>設計書（見本）：'+p.name+'</h1><div class="note">概要：'+p.goal+'。使う人：'+p.who+'。</div><h3>全体の形</h3><p>画面 → 裏の処理 → データの置き場、の 3 つに分けます（見本）。</p><h3>次にやること</h3><ol>'+p.todos.map(function(t){return '<li>'+t[0]+'</li>'}).join('')+'</ol>';
+document.getElementById('d').innerHTML=d;
+</script>
+</body></html>

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>使う・試作を触る（試作）</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-crumb="使う ＞ 試作の一覧">
+<main>
+<div class="crumb"><a href="home.html">トップ</a> ＞ 使う</div>
+<h1>試作を触る</h1>
+<p class="small">作りかけのものを試す場所です。本番とは別に動いています。</p>
+<div class="card"><div class="row"><h3>新しい道場（仮）の試作</h3><span class="sp"></span><span class="pill p-y">試作中</span></div>
+<p class="small">最終更新：昨日 21:40（見本）／試作用の番号：未定</p>
+<p><button class="btn sm" onclick="show('m1')">開く（見本）</button></p>
+<div class="mock" id="m1" style="display:none"><b>今日 4,200 歩</b><br>キャラ：がんばり中<br><button class="btn sm" onclick="this.parentNode.querySelector('i').textContent='5,000 歩';">歩く（見本）</button> <i></i></div></div>
+<div class="card"><div class="row"><h3>読書の記録（見本）の試作</h3><span class="sp"></span><span class="pill p-y">試作中</span></div>
+<p class="small">最終更新：今日 09:10（見本）／試作用の番号：未定</p>
+<p><button class="btn sm" onclick="show('m2')">開く（見本）</button></p>
+<div class="mock" id="m2" style="display:none"><b>読んだ本：3 冊</b><br>感想の保存はまだ確かめ中です。</div></div>
+<p><a class="btn sub sm" href="projects.html">作るの一覧へ</a></p>
+</main>
+<script src="app.js"></script>
+<script>function show(i){document.getElementById(i).style.display='block'}</script>
+</body></html>

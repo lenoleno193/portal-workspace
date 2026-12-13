@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>プロジェクト一覧（試作）</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-crumb="作る ＞ プロジェクト一覧">
+<main>
+<div class="crumb"><a href="home.html">トップ</a> ＞ 作る</div>
+<h1>プロジェクト一覧</h1>
+<a class="btn" href="new.html">＋ 新しいプロジェクトを起こす</a>
+<div id="list"></div>
+</main>
+<script src="app.js"></script>
+<script>
+var ids=['photo','portal','dojo','read','diary','kakei'],h='';
+ids.forEach(function(id){var p=PROJECTS[id];
+ h+='<div class="card"><div class="row"><h3><a href="project.html?p='+id+'">'+p.name+'</a></h3><span class="sp"></span>'+pill(id)+'</div>';
+ if(p.st==='y'){
+  h+='<p><a class="btn sm" href="reflect.html?p='+id+'">変更を見て反映</a></p>'
+   +'<div class="pmbox"><b>PM の提案：'+(p.rec?'反映をおすすめ':'まだ待つのがおすすめ')+'</b>'
+   +(p.rec?'3 件とも試作で動作を確かめました。反映をおすすめします。':'試作の途中なので、反映はまだ待つのがおすすめです。残り：保存の確認')+'</div>';
+ }
+ if(p.st==='r')h+='<p class="small">原因：起動後の確認で応答がありませんでした。前の版で動いています。</p>';
+ if(p.st==='b')h+='<p class="small">取ってくる → 入れ替える → 確かめる の途中です。<a href="reflect.html?p=portal&run=1">様子を見る</a></p>';
+ h+='</div>';
+});
+document.getElementById('list').innerHTML=h;
+</script>
+</body></html>

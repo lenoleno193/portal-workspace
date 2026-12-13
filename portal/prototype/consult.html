@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PM との相談（試作）</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-noask data-crumb="PM との相談">
+<main>
+<div class="crumb"><a id="back" href="projects.html">← 元の画面へ戻る</a></div>
+<h1>PM との相談</h1>
+<div class="ctx" id="ctx"></div>
+<p class="small" id="where"></p>
+<div class="chat" id="chat"></div>
+<form class="chatform" onsubmit="return send()">
+<textarea id="t" placeholder="PM に伝えたいこと"></textarea>
+<button class="btn" id="sb" type="submit">送る</button>
+</form>
+<p class="small">返事は数十秒かかることがあります（試作では約 1.5 秒）。</p>
+</main>
+<script src="app.js"></script>
+<script>
+var from=qs('from')||'（指定なし）',p=qs('p'),isNew=qs('new')==='1',back=qs('back');
+if(back)document.getElementById('back').href=back;
+document.getElementById('ctx').textContent='いま見ている画面：'+from;
+var seed,key;
+if(isNew){
+ key='chat:new:'+qs('name');
+ document.getElementById('where').textContent='新しいプロジェクト「'+qs('name')+'」の会話です。';
+ seed=[{w:'me',t:'名前：'+qs('name')+'\n思いつき：'+qs('idea')}];
+}else{
+ var pr=PROJECTS[p];key='chat:'+(p||'none');
+ document.getElementById('where').textContent=pr?('「'+pr.name+'」の会話に入ります。'):'どのプロジェクトでもない相談です。';
+ seed=pr?pr.chat.map(function(t){return {w:'pm',t:t}}):[{w:'pm',t:'何でも聞いてください。'}];
+}
+var c=Chat(document.getElementById('chat'),key,seed);
+if(isNew&&!sessionStorage.getItem(key+':asked')){sessionStorage.setItem(key+':asked','1');c.think();c.reply();}
+function send(){var t=document.getElementById('t');if(!t.value.trim())return false;var v=t.value;t.value='';c.send(v);return false;}
+</script>
+</body></html>

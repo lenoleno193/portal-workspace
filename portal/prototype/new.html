@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>プロジェクトを起こす（試作）</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-crumb="作る ＞ プロジェクトを起こす">
+<main>
+<div class="crumb"><a href="home.html">トップ</a> ＞ <a href="projects.html">作る</a> ＞ 起こす</div>
+<h1>プロジェクトを起こす</h1>
+<form onsubmit="return go()">
+<label for="n">名前</label>
+<input id="n" type="text" placeholder="例：家計のメモ">
+<label for="i">ざっくりした思いつき</label>
+<textarea id="i" placeholder="例：毎月の出費をスマホでさっと記録して、月末に見返したい"></textarea>
+<p class="small">短くても大丈夫です。この後、PM が質問します。</p>
+<p><button class="btn big" type="submit">PM に相談して始める</button></p>
+</form>
+</main>
+<script src="app.js"></script>
+<script>
+function go(){
+ var n=document.getElementById('n').value||'名前なし（見本）',i=document.getElementById('i').value||'（まだ思いつきを書いていません）';
+ location.href='consult.html?new=1&name='+encodeURIComponent(n)+'&idea='+encodeURIComponent(i)+'&from='+encodeURIComponent('作る ＞ プロジェクトを起こす')+'&back=projects.html';
+ return false;
+}
+</script>
+</body></html>

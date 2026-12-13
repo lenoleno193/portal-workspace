@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>変更を見て反映（試作）</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-crumb="作る ＞ 変更を見て反映">
+<main>
+<div class="crumb"><a href="home.html">トップ</a> ＞ <a href="projects.html">作る</a> ＞ 変更を見て反映</div>
+<h1 id="h"></h1>
+<div id="status"></div>
+<div id="view">
+<h3>変わること</h3>
+<ul id="chg"></ul>
+<div class="pmbox" id="pm"></div>
+<p><button class="btn big" id="go" onclick="start()">本番に反映</button></p>
+<p class="small" id="hint"></p>
+</div>
+<div id="run" style="display:none">
+<div class="steps"><span id="s1">取ってくる</span><span id="s2">入れ替える</span><span id="s3">動いているか確かめる</span></div>
+<p class="small">反映中です。しばらくお待ちください（試作では数秒）。</p>
+</div>
+<div id="res" style="display:none"></div>
+</main>
+<script src="app.js"></script>
+<script>
+var id=qs('p');if(!PROJECTS[id]||(PROJECTS[id].st!=='y'&&id!=='portal'))id='dojo';
+var p=PROJECTS[id];
+document.getElementById('h').textContent=p.name+'：変更を見て反映';
+document.getElementById('status').innerHTML=pill(id);
+var chg={
+ dojo:['歩いた数がホーム画面に出るようになります','キャラが歩数で少しずつ育ちます','「今日は何歩」という知らせが夜に届きます'],
+ read:['本の感想を書けるようになります','感想の保存がまだ確かめきれていません'],
+ portal:['プロジェクト一覧に状態の表示が出ます','「本番に反映」のボタンが使えるようになります']
+};
+document.getElementById('chg').innerHTML=(chg[id]||chg.dojo).map(function(c){return '<li>'+c+'</li>'}).join('');
+var rec=(id!=='read');
+document.getElementById('pm').innerHTML='<b>PM の提案：'+(rec?'反映をおすすめ':'まだ待つのがおすすめ')+'</b>'+(rec?'変更はすべて試作で動作を確かめました。テストも通っています（見本）。反映をおすすめします。':'試作の途中なので、反映はまだ待つのがおすすめです。残り：保存の確認');
+document.getElementById('hint').textContent=rec?'押すと、取ってくる → 入れ替える → 確かめる の順に自動で進みます。動かなければ自動で前の版に戻ります。':'待つ提案ですが、反映するかどうかはあなたが決められます。';
+if(!rec)document.getElementById('go').className='btn big sub';
+function start(){
+ document.getElementById('view').style.display='none';document.getElementById('run').style.display='';
+ document.getElementById('status').innerHTML='<span class="pill p-b">反映中</span>';
+ var i=1;function step(){
+  if(i>1)document.getElementById('s'+(i-1)).className='done';
+  if(i<=3){document.getElementById('s'+i).className='on';i++;setTimeout(step,1200);}
+  else finish();}
+ step();
+}
+function finish(){
+ document.getElementById('run').style.display='none';
+ document.getElementById('status').innerHTML='<span class="pill p-g">本番と同じ</span>';
+ var r=document.getElementById('res');r.style.display='';
+ r.innerHTML='<div class="card" style="border:2px solid #2e8b57;background:#dff3e6"><h3>反映できました</h3><p>「'+p.name+'」の新しい版が本番で動いています。状態は「本番と同じ」になりました。</p><p class="small">（成功の見本です。失敗したときは「前の版に戻しました」と原因の要約が出る予定です）</p></div><p><a class="btn" href="projects.html">プロジェクト一覧へ戻る</a></p>';
+}
+if(qs('run')==='1')start();
+</script>
+</body></html>
