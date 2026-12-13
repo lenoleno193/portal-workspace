@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>開発ポータル 設計書</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f6f7f9;color:#222;font-family:"Hiragino Sans","Yu Gothic UI","Yu Gothic",Meiryo,sans-serif;line-height:1.75;font-size:16px}
+main{max-width:860px;margin:0 auto;padding:16px 14px 60px}
+h1{font-size:1.5rem;margin:.4em 0 .2em}
+h2{font-size:1.25rem;margin:2.2em 0 .6em;padding:.4em .7em;background:#1f3a6e;color:#fff;border-radius:8px}
+h3{font-size:1.05rem;margin:1.6em 0 .4em;border-left:5px solid #3b6fd4;padding-left:.6em}
+p{margin:.5em 0}
+code{background:#e9edf3;padding:.05em .35em;border-radius:4px;font-size:.92em;word-break:break-all}
+.summary{background:#fff;border:2px solid #3b6fd4;border-radius:10px;padding:.8em 1em;margin:.8em 0}
+.summary p{margin:.3em 0}
+.legend{display:flex;gap:.5em;flex-wrap:wrap;margin:.6em 0}
+.badge{display:inline-block;font-size:.8rem;font-weight:bold;padding:.05em .6em;border-radius:99px;color:#fff;vertical-align:middle}
+.b-ok{background:#2e8b57}.b-plan{background:#d9822b}.b-open{background:#c0392b}.b-later{background:#5b6fb5}
+.fig{background:#fff;border:1px solid #d5dbe5;border-radius:10px;padding:8px;margin:.8em 0}
+.fig svg{width:100%;height:auto;display:block;max-width:560px;margin:0 auto}
+.cap{font-size:.88rem;color:#555;text-align:center;margin:.2em 0 0}
+.tablebox{overflow-x:auto;margin:.8em 0;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;min-width:520px;width:100%;background:#fff;font-size:.95rem}
+th,td{border:1px solid #cfd6e2;padding:.45em .7em;text-align:left;vertical-align:top}
+th{background:#e8eef9}
+ul,ol{margin:.4em 0;padding-left:1.4em}
+li{margin:.2em 0}
+.open{border:4px solid #e0a000;background:#fff8e1;border-radius:12px;padding:.6em 1em 1em;margin:1em 0}
+.open h2{background:#e0a000;color:#222;margin:.4em 0 .6em}
+.open table{min-width:560px}
+nav{background:#fff;border:1px solid #d5dbe5;border-radius:10px;padding:.5em 1em;margin:1em 0;font-size:.95rem}
+nav a{display:inline-block;margin:.1em .8em .1em 0;color:#1f3a6e}
+svg text{font-size:14px;fill:#222}
+svg .tc{text-anchor:middle}svg .ts{text-anchor:start}svg .te{text-anchor:end}
+svg .b{font-weight:bold}
+svg .z{fill:#666}
+svg .halo{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+svg .bx{fill:#eaf1ff;stroke:#3b6fd4;stroke-width:1.5}
+svg .user{fill:#e6f6ec;stroke:#2e8b57}
+svg .pm{fill:#fff0dd;stroke:#d9822b}
+svg .ai{fill:#f1e8fb;stroke:#8a5cc0}
+svg .repo{fill:#eef0f3;stroke:#667}
+svg .ref{fill:#f6f6f6;stroke:#999;stroke-dasharray:5 3}
+svg .done{fill:#dff3e6;stroke:#2e8b57}
+svg .plan{fill:#fff8e1;stroke:#d9a000;stroke-dasharray:6 4}
+svg .zone{fill:#fbfcff;stroke:#7a8bb0;stroke-width:1.5;stroke-dasharray:8 5}
+svg .arrow{stroke:#444;stroke-width:1.6;marker-end:url(#ah)}
+svg .line{stroke:#888;stroke-width:1.5;fill:none}
+svg .life{stroke:#aaa;stroke-width:1;stroke-dasharray:4 4}
+svg .note{fill:#f3f6fb;stroke:#b5c3dd}
+svg .sm{font-size:12.5px}
+svg .card{fill:#fff;stroke:#9fb0d0;stroke-width:1.5}
+svg .scr{fill:#fbfcff;stroke:#7a8bb0;stroke-width:2}
+svg .ng{fill:#fde8e5;stroke:#c0392b}
+svg .st-g{fill:#dff3e6;stroke:#2e8b57;stroke-width:1.5}
+svg .st-y{fill:#fff3c4;stroke:#d9a000;stroke-width:1.5}
+svg .st-b{fill:#dbe9ff;stroke:#3b6fd4;stroke-width:1.5}
+svg .st-r{fill:#fde3e0;stroke:#c0392b;stroke-width:1.5}
+svg .st-n{fill:#eceff3;stroke:#888;stroke-width:1.5}
+svg .btn{fill:#3b6fd4;stroke:#2a56a8}
+svg .btn-t{fill:#fff;font-weight:bold}
+.pill{display:inline-block;font-size:.85rem;font-weight:bold;padding:.05em .7em;border-radius:99px;border:1.5px solid;white-space:nowrap}
+.p-g{background:#dff3e6;border-color:#2e8b57}.p-y{background:#fff3c4;border-color:#d9a000}.p-b{background:#dbe9ff;border-color:#3b6fd4}.p-r{background:#fde3e0;border-color:#c0392b}.p-n{background:#eceff3;border-color:#888}
+</style>
+</head>
+<body>
+<main>
+<h1>開発ポータル 設計書</h1>
+<p>2026-12-13 時点。ラズパイの Claude Code 2.1.337 で確かめた内容を含む。URL を 2 つに分ける・本番に反映する流れを反映した版。</p>
+<div class="legend">
+<span><span class="badge b-ok">決定</span> 決まっていること</span>
+<span><span class="badge b-plan">案</span> 案</span>
+<span><span class="badge b-open">未決定</span> 決めること</span>
+<span><span class="badge b-later">第 2 段</span> 次の段階</span>
+</div>
+<nav>
+<a href="#s1">1 概要</a><a href="#s2">2 全体図</a><a href="#s3">3 URL と画面</a><a href="#s4">4 置き場と形</a><a href="#s5">5 主な流れ</a><a href="#s6">6 確認済み</a><a href="#s7">7 段階</a><a href="#s8">8 試験</a><a href="#s9">9 未決定</a>
+</nav>
+
+<h2 id="s1">1. 概要 <span class="badge b-ok">決定</span></h2>
+<div class="summary">
+<p><b>目的</b>：外出先でもスマホから、ラズパイの PM（Claude）と相談しながら、プロジェクトを進める。</p>
+<p>PC（ふだんは電源オフ）とラズパイの両方から、同じ規約・設計書・資料を見て、同じ開発ができる。</p>
+<p><b>URL は 2 つ</b>：作る場所は<b>開発ポータル</b>、ふだん使う場所は<b>本番ポータル</b>。開発ポータルで作って確かめ、できたものを「本番に反映」で本番ポータルに出す。</p>
+</div>
+<ul>
+<li><b>開発ポータル</b>（開発用の URL・ログイン）：開発する場所。「作る」＝プロジェクト一覧・設計書・やること・PM との相談。「使う」＝試作（作りかけ）を触る。</li>
+<li><b>本番ポータル</b>（別の URL・別のログイン）：ふだん使う場所。ログインするとメニューが出て、完成したものだけが並ぶ（例：新しい道場、日記のブログ、今日の投稿）。設計書・試作など開発のものは一切出さない。</li>
+<li>作るのは開発ポータルが先。本番ポータルは、完成したものが出てきたら作る。</li>
+<li>どちらも、ラズパイで動く Web アプリ。合言葉で入る。外からは Tailscale（外から家のラズパイへ安全につなぐ仕組み）経由。</li>
+<li>PM への相談は、開発ポータルのどの画面からでも開ける。いま見ている画面が PM に伝わり、相談はそのプロジェクトの会話に入る。</li>
+<li>ポータル自体も 1 つのプロジェクト。ポータルへの頼みは、ポータルの PM に話す。</li>
+<li>既存の home-portal（楽天ROOM の仕事用）とは別のアプリ。</li>
+</ul>
+
+<h2 id="s2">2. 全体図 <span class="badge b-ok">決定</span></h2>
+<div class="fig"><svg viewBox="0 0 440 642" role="img" aria-label="全体図"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="zone" x="8" y="96" width="424" height="350" rx="12"/><text class="ts z" x="18" y="116">ラズパイ</text><rect class="bx user" x="120" y="8" width="200" height="50" rx="8"/><text class="tc b" x="220" y="29">あなた</text><text class="tc" x="220" y="47">スマホ・PC のブラウザ</text><line class="arrow" x1="170" y1="58" x2="98" y2="140"/><text class="te halo" x="128" y="70">開発用の</text><text class="te halo" x="128" y="87">URL・ログイン</text><line class="arrow" x1="270" y1="58" x2="342" y2="140"/><text class="ts halo" x="312" y="70">本番用の</text><text class="ts halo" x="312" y="87">URL・ログイン</text><rect class="bx" x="8" y="140" width="180" height="52" rx="8"/><text class="tc b" x="98" y="162">開発ポータル</text><text class="tc" x="98" y="180">作る・試作を触る</text><rect class="bx plan" x="252" y="140" width="180" height="52" rx="8"/><text class="tc b" x="342" y="162">本番ポータル</text><text class="tc" x="342" y="180">完成したものだけ</text><line class="arrow" x1="188" y1="170" x2="252" y2="170"/><text class="tc halo" x="220" y="160">反映</text><rect class="bx pm" x="16" y="230" width="170" height="60" rx="8"/><text class="tc b" x="101" y="256">PM</text><text class="tc" x="101" y="274">Claude Opus 5.5</text><rect class="bx ai" x="254" y="230" width="170" height="60" rx="8"/><text class="tc b" x="339" y="256">下の AI</text><text class="tc" x="339" y="274">Claude Sonnet 5.5</text><line class="arrow" x1="90" y1="192" x2="101" y2="230"/><text class="ts halo" x="112" y="216">claude -p で呼ぶ</text><line class="arrow" x1="186" y1="262" x2="254" y2="262"/><text class="tc halo" x="220" y="252">任せる</text><rect class="bx repo" x="110" y="350" width="220" height="56" rx="8"/><text class="tc b" x="220" y="374">portal-workspace</text><text class="tc" x="220" y="392">~/portal-workspace</text><line class="arrow" x1="100" y1="290" x2="150" y2="350"/><text class="te halo" x="118" y="328">読む・資料を書く</text><line class="arrow" x1="340" y1="290" x2="290" y2="350"/><text class="ts halo" x="318" y="328">コードを書く</text><line class="arrow" x1="220" y1="406" x2="220" y2="478" marker-start="url(#ah)"/><text class="ts halo" x="212" y="440" text-anchor="end">変更を送る・受ける</text><rect class="bx repo" x="130" y="478" width="180" height="48" rx="8"/><text class="tc b" x="220" y="498">GitHub</text><text class="tc" x="220" y="516">原本</text><rect class="bx user" x="8" y="586" width="170" height="48" rx="8"/><text class="tc b" x="93" y="606">家の PC</text><text class="tc" x="93" y="624">ふだんは電源オフ</text><line class="arrow" x1="170" y1="526" x2="100" y2="586"/><text class="te halo" x="105" y="545">起動したとき</text><text class="te halo" x="105" y="563">取ってくる</text><rect class="bx ref" x="262" y="586" width="170" height="48" rx="8"/><text class="tc b" x="347" y="606">reference</text><text class="tc" x="347" y="624">既存のものの写し</text><line class="arrow" x1="350" y1="586" x2="325" y2="406" stroke-dasharray="6 4"/><text class="ts halo" x="355" y="520">見るだけ</text></svg><p class="cap">矢印は「誰が誰に何をするか」。点線の枠がラズパイの中。点線の箱は、まだ作らないもの。</p></div>
+<div class="tablebox"><table>
+<tr><th>登場人物</th><th>役目</th></tr>
+<tr><td>あなた</td><td>スマホ・PC のブラウザから使う。外からは Tailscale 経由。</td></tr>
+<tr><td>開発ポータル</td><td>開発する場所の入口。画面を出し、PM を呼び、資料と試作を見せる。開発用の URL・ログイン。</td></tr>
+<tr><td>本番ポータル</td><td>ふだん使う場所。完成したものだけを並べる。別の URL・別のログイン。開発ポータルの「本番に反映」で新しい版に入れ替わる。完成したものが出てきたら作る。</td></tr>
+<tr><td>PM（Claude Opus 5.5）</td><td>考える・決める・確かめる・報告する。<code>claude -p</code>（画面なしで Claude に聞くコマンド）で呼ぶ。</td></tr>
+<tr><td>下の AI（Claude Sonnet 5.5）</td><td>手作業（コードを書く、資料の書き起こし）を受け持つ。</td></tr>
+<tr><td>portal-workspace</td><td>新しいものを全部入れる 1 つのリポジトリ（ファイルと変更履歴の置き場）。ラズパイの <code>~/portal-workspace</code>。</td></tr>
+<tr><td>GitHub</td><td>原本。ラズパイが変更を送る。</td></tr>
+<tr><td>家の PC</td><td>起動したとき GitHub から取ってくる。</td></tr>
+<tr><td>reference</td><td>既存のものの写し。見るだけ。</td></tr>
+</table></div>
+
+<h2 id="s3">3. URL を 2 つに分ける <span class="badge b-ok">決定</span></h2>
+<div class="fig"><svg viewBox="0 0 440 460" role="img" aria-label="画面の地図"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="bx user" x="120" y="8" width="200" height="40" rx="8"/><text class="tc b" x="220" y="33">あなた</text><line class="arrow" x1="180" y1="48" x2="111" y2="84"/><line class="arrow" x1="260" y1="48" x2="329" y2="84"/><rect class="bx" x="8" y="84" width="206" height="52" rx="8"/><text class="tc b" x="111" y="106">開発ポータル</text><text class="tc" x="111" y="125">開発用の URL・ログイン</text><rect class="bx plan" x="226" y="84" width="206" height="52" rx="8"/><text class="tc b" x="329" y="106">本番ポータル</text><text class="tc" x="329" y="125">別の URL・別のログイン</text><polyline class="line" points="18,136 18,362"/><line class="line" x1="18" y1="174" x2="30" y2="174"/><rect class="bx" x="30" y="152" width="184" height="44" rx="8"/><text class="tc b" x="122" y="171">作る</text><text class="tc" x="122" y="189">プロジェクトを進める</text><polyline class="line" points="42,196 42,307"/><line class="line" x1="42" y1="227" x2="54" y2="227"/><rect class="bx" x="54" y="212" width="160" height="30" rx="8"/><text class="tc" x="134" y="232">プロジェクト一覧</text><line class="line" x1="42" y1="267" x2="54" y2="267"/><rect class="bx" x="54" y="252" width="160" height="30" rx="8"/><text class="tc" x="134" y="272">プロジェクトの画面</text><line class="line" x1="42" y1="307" x2="54" y2="307"/><rect class="bx" x="54" y="292" width="160" height="30" rx="8"/><text class="tc" x="134" y="312">6 つの箱（4 章）</text><line class="line" x1="18" y1="362" x2="30" y2="362"/><rect class="bx plan" x="30" y="340" width="184" height="44" rx="8"/><text class="tc b" x="122" y="359">使う</text><text class="tc" x="122" y="377">試作を触る（第 2 段）</text><polyline class="line" points="238,136 238,287"/><line class="line" x1="238" y1="167" x2="250" y2="167"/><rect class="bx" x="250" y="152" width="182" height="30" rx="8"/><text class="tc" x="341" y="172">新しい道場</text><line class="line" x1="238" y1="207" x2="250" y2="207"/><rect class="bx" x="250" y="192" width="182" height="30" rx="8"/><text class="tc" x="341" y="212">日記のブログ</text><line class="line" x1="238" y1="247" x2="250" y2="247"/><rect class="bx" x="250" y="232" width="182" height="30" rx="8"/><text class="tc" x="341" y="252">今日の投稿</text><line class="line" x1="238" y1="287" x2="250" y2="287"/><rect class="bx plan" x="250" y="272" width="182" height="30" rx="8"/><text class="tc" x="341" y="292">今後の完成したもの</text><rect class="bx note" x="226" y="316" width="206" height="64" rx="8"/><text class="tc" x="329" y="334">ログインでメニューが出る。</text><text class="tc" x="329" y="351">完成したものだけが並ぶ。</text><text class="tc" x="329" y="368">設計書・試作は出さない。</text><rect class="bx pm" x="8" y="404" width="424" height="48" rx="8"/><text class="tc b" x="220" y="424">開発ポータルのどの画面にも「PM に相談」ボタン</text><text class="tc" x="220" y="442">いま見ている画面が PM に伝わる</text></svg><p class="cap">左が開発ポータル、右が本番ポータル。点線は、まだ作らないもの。本番の名前は例。</p></div>
+<div class="tablebox"><table>
+<tr><th></th><th>開発ポータル</th><th>本番ポータル</th></tr>
+<tr><td>役目</td><td>開発する場所</td><td>ふだん使う場所</td></tr>
+<tr><td>URL・ログイン</td><td>開発用</td><td>別の URL・別のログイン</td></tr>
+<tr><td>出るもの</td><td><b>作る</b>：プロジェクト一覧・設計書・やること・PM との相談<br><b>使う</b>：試作（作りかけのものを試す）</td><td>ログインするとメニューが出て、完成したものだけ（例：新しい道場、日記のブログ、今日の投稿）。設計書・試作など開発のものは一切出さない</td></tr>
+<tr><td>状態の表示</td><td>プロジェクト一覧に出す（下）</td><td>出さない</td></tr>
+<tr><td>作る順</td><td>先</td><td>完成したものが出てきたら</td></tr>
+</table></div>
+
+<h3>状態の表示（開発ポータルのプロジェクト一覧） <span class="badge b-ok">決定</span> <span class="badge b-later">第 2 段</span></h3>
+<p>プロジェクトごとに、本番と同じか違うかが一目で分かる。</p>
+<div class="tablebox"><table>
+<tr><th>表示</th><th>意味</th><th>押すと</th></tr>
+<tr><td><span class="pill p-g">本番と同じ</span></td><td>本番が最新</td><td>押す必要なし</td></tr>
+<tr><td><span class="pill p-y">本番と違います・変更 ○ 件</span></td><td>本番より新しい変更がある</td><td>何が変わるかの一覧を見てから反映できる。変更は PM が、分かる言葉で 1 行ずつまとめる</td></tr>
+<tr><td><span class="pill p-b">反映中</span></td><td>取ってくる → 入れ替える → 確かめる、の途中</td><td>待つ</td></tr>
+<tr><td><span class="pill p-r">反映に失敗・前の版に戻しました</span></td><td>動かなかったので、自動で前の版に戻した</td><td>原因の要約つき</td></tr>
+<tr><td><span class="pill p-n">まだ本番にない</span></td><td>作成中</td><td>―</td></tr>
+</table></div>
+<div class="fig"><svg viewBox="0 0 440 560" role="img" aria-label="プロジェクト一覧の見た目"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="scr" x="4" y="4" width="432" height="548" rx="14"/><text class="ts b" x="16" y="30">開発ポータル ＞ プロジェクト一覧</text><rect class="card" x="12" y="44" width="416" height="44" rx="8"/><text class="ts b" x="24" y="71">日記のブログ</text><rect class="st-g" x="328" y="56" width="92" height="24" rx="12"/><text class="tc sm" x="374" y="72">本番と同じ</text><rect class="card" x="12" y="96" width="416" height="126" rx="8"/><text class="ts b" x="24" y="118">新しい道場</text><rect class="st-y" x="24" y="126" width="206" height="24" rx="12"/><text class="tc sm" x="127" y="142">本番と違います・変更 3 件</text><rect class="btn" x="300" y="126" width="116" height="24" rx="6"/><text class="tc sm btn-t" x="358" y="142">変更を見て反映</text><rect class="bx pm" x="24" y="158" width="392" height="56" rx="6"/><text class="ts sm b" x="34" y="174">PM の提案：反映をおすすめ</text><text class="ts sm" x="34" y="190">3 件とも試作で動作を確かめました。</text><text class="ts sm" x="34" y="206">反映をおすすめします。</text><rect class="card" x="12" y="230" width="416" height="126" rx="8"/><text class="ts b" x="24" y="252">今日の投稿</text><rect class="st-y" x="24" y="260" width="206" height="24" rx="12"/><text class="tc sm" x="127" y="276">本番と違います・変更 2 件</text><rect class="btn" x="300" y="260" width="116" height="24" rx="6"/><text class="tc sm btn-t" x="358" y="276">変更を見て反映</text><rect class="bx pm" x="24" y="292" width="392" height="56" rx="6"/><text class="ts sm b" x="34" y="308">PM の提案：まだ待つのがおすすめ</text><text class="ts sm" x="34" y="324">試作の途中なので、反映はまだ待つのがおすすめです。</text><text class="ts sm" x="34" y="340">残り：保存の確認</text><rect class="card" x="12" y="364" width="416" height="44" rx="8"/><text class="ts b" x="24" y="391">ポータル</text><rect class="st-b" x="356" y="376" width="64" height="24" rx="12"/><text class="tc sm" x="388" y="392">反映中</text><rect class="card" x="12" y="416" width="416" height="76" rx="8"/><text class="ts b" x="24" y="436">ROOM 巡回アプリ</text><rect class="st-r" x="24" y="444" width="232" height="22" rx="11"/><text class="tc sm" x="140" y="459">反映に失敗・前の版に戻しました</text><text class="ts sm" x="24" y="482">原因：起動後の確認で応答がありませんでした。</text><rect class="card" x="12" y="500" width="416" height="44" rx="8"/><text class="ts b" x="24" y="527">家計簿</text><rect class="st-n" x="260" y="512" width="160" height="24" rx="12"/><text class="tc sm" x="340" y="528">まだ本番にない・作成中</text></svg><p class="cap">一覧の見た目のイメージ。名前や件数は見本。本番ポータルにはこの表示は出さない。</p></div>
+
+<h3>反映するかは PM が提案する <span class="badge b-ok">決定</span> <span class="badge b-later">第 2 段</span></h3>
+<div class="fig"><svg viewBox="0 0 440 226" role="img" aria-label="PM の提案の流れ"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="bx" x="8" y="8" width="132" height="46" rx="8"/><text class="tc" x="74" y="36">変更の中身</text><rect class="bx" x="8" y="68" width="132" height="46" rx="8"/><text class="tc" x="74" y="87">試作での</text><text class="tc" x="74" y="105">確認の結果</text><rect class="bx" x="8" y="128" width="132" height="46" rx="8"/><text class="tc" x="74" y="156">テストの結果</text><line class="arrow" x1="140" y1="31" x2="166" y2="70"/><line class="arrow" x1="140" y1="91" x2="166" y2="92"/><line class="arrow" x1="140" y1="151" x2="166" y2="114"/><rect class="bx pm" x="168" y="60" width="100" height="64" rx="8"/><text class="tc b" x="218" y="88">PM</text><text class="tc" x="218" y="106">見て判断</text><line class="arrow" x1="268" y1="92" x2="296" y2="92"/><rect class="bx pm" x="296" y="46" width="136" height="92" rx="8"/><text class="tc b" x="364" y="68">PM の提案</text><text class="tc" x="364" y="88">反映をおすすめ</text><text class="tc" x="364" y="106">または</text><text class="tc" x="364" y="124">まだ待つ＋理由</text><line class="arrow" x1="364" y1="138" x2="364" y2="168"/><rect class="bx user" x="296" y="168" width="136" height="46" rx="8"/><text class="tc b" x="364" y="188">あなた</text><text class="tc" x="364" y="206">ボタンを押す</text><text class="ts" x="8" y="196">提案を読めば、どこまで動くかを</text><text class="ts" x="8" y="214">知らなくても判断できる。</text></svg><p class="cap">最後にボタンを押すのは持ち主。</p></div>
+<ul>
+<li>PM は、変更の中身・試作での確認の結果・テストの結果を見て、「反映をおすすめ」か「まだ待つ」かを、理由つきで出す。</li>
+<li>例：「3 件とも試作で動作を確かめました。反映をおすすめします」</li>
+<li>例：「試作の途中なので反映はまだ待つのがおすすめです。残り：保存の確認」</li>
+<li>提案は上の一覧の、プロジェクトごとの行に出る。</li>
+</ul>
+
+<h2 id="s4">4. 置き場とプロジェクトの形 <span class="badge b-ok">決定</span></h2>
+<h3>フォルダの形</h3>
+<div class="fig"><svg viewBox="0 0 440 364" role="img" aria-label="リポジトリの形"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="bx repo" x="10" y="8" width="420" height="40" rx="8"/><text class="tc" x="220" y="33">portal-workspace（1 つのリポジトリ）</text><polyline class="line" points="24,48 24,310"/><line class="line" x1="24" y1="90" x2="40" y2="90"/><rect class="bx" x="40" y="64" width="390" height="52" rx="8"/><text class="tc b" x="235" y="86">portal/</text><text class="tc" x="235" y="104">ポータル本体と portal/docs/（この設計書）</text><line class="line" x1="24" y1="152" x2="40" y2="152"/><rect class="bx" x="40" y="126" width="390" height="52" rx="8"/><text class="tc b" x="235" y="148">common/</text><text class="tc" x="235" y="166">共通ルール・全体の構想・入口の案内</text><line class="line" x1="24" y1="223" x2="40" y2="223"/><rect class="bx" x="40" y="188" width="390" height="70" rx="8"/><text class="tc b" x="235" y="210">projects/&lt;名前&gt;/docs/</text><text class="tc" x="235" y="228">資料</text><text class="tc" x="235" y="246">（概要・設計書・やること・プロジェクトだけのルール）</text><line class="line" x1="24" y1="312" x2="40" y2="312"/><rect class="bx plan" x="40" y="268" width="390" height="88" rx="8"/><text class="tc b" x="235" y="290">projects/&lt;名前&gt;/src/</text><text class="tc" x="235" y="308">ソース（開発に入ったら作る）</text><text class="tc" x="235" y="326">部品が複数なら src/android/ や src/server/</text><text class="tc" x="235" y="344">のように分ける</text></svg><p class="cap">新しいものは全部 1 つのリポジトリ（1 人用のため）。点線は後から作る。</p></div>
+
+<h3>プロジェクトの 6 つの箱</h3>
+<div class="tablebox"><table>
+<tr><th>箱</th><th>中身</th></tr>
+<tr><td>概要</td><td>何を作るか、誰が使うか、何ができたら成功か</td></tr>
+<tr><td>既存のものの使い方</td><td>既存を「土台にする」か「部分的に取り出す」か（下の図）</td></tr>
+<tr><td>設計書・資料</td><td>設計書、調べたこと</td></tr>
+<tr><td>やることリスト</td><td>次にやること</td></tr>
+<tr><td>プロジェクトだけのルール</td><td>共通ルールに重ねる、そのプロジェクト専用の決まり</td></tr>
+<tr><td>PM との相談</td><td>そのプロジェクトの会話</td></tr>
+</table></div>
+
+<h3>ポータル自体もプロジェクト <span class="badge b-ok">決定</span></h3>
+<div class="fig"><svg viewBox="0 0 440 244" role="img" aria-label="ポータル自体もプロジェクト"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="zone" x="8" y="8" width="200" height="168" rx="12"/><text class="ts z" x="18" y="28">プロジェクト一覧</text><rect class="bx pm" x="20" y="40" width="176" height="34" rx="8"/><text class="tc b" x="108" y="62">ポータル</text><rect class="bx" x="20" y="84" width="176" height="34" rx="8"/><text class="tc" x="108" y="106">新しい道場</text><rect class="bx" x="20" y="128" width="176" height="34" rx="8"/><text class="tc" x="108" y="150">日記のブログ</text><rect class="bx user" x="244" y="8" width="188" height="44" rx="8"/><text class="tc b" x="338" y="27">どの画面の</text><text class="tc" x="338" y="45">「PM に相談」でも</text><line class="arrow" x1="338" y1="52" x2="338" y2="92"/><rect class="bx pm" x="244" y="92" width="188" height="70" rx="8"/><text class="tc b" x="338" y="112">PM</text><text class="tc" x="338" y="131">ポータル自体の話なら</text><text class="tc" x="338" y="149">ポータルの会話に回す</text><line class="arrow" x1="244" y1="120" x2="198" y2="64"/><rect class="note" x="8" y="190" width="424" height="46" rx="6"/><text class="tc" x="220" y="209">ポータルも、設計書・やること・試作など</text><text class="tc" x="220" y="227">6 つの箱が、ほかのプロジェクトと同じ形</text></svg><p class="cap">ポータルへの頼み（例：「md を表示できるようにして」）は、ポータルの PM に話す。</p></div>
+<ul>
+<li>ポータルが自分自身を直す。壊すと、PM と話す画面が使えなくなる。</li>
+<li>そのため、ポータル自身の変更も次の順で行う。
+<ol>
+<li>試作用の番号（ポート）で動かして確かめる。</li>
+<li>「本番に反映」で入れ替える。</li>
+<li>動かなければ、自動で前の版に戻す。</li>
+</ol></li>
+<li>反映の流れは、5 章の e と同じ。</li>
+</ul>
+
+<h3>既存のものの使い方は 2 通り</h3>
+<div class="fig"><svg viewBox="0 0 440 196" role="img" aria-label="既存のものの使い方の2通り"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><text class="ts b" x="8" y="22">土台にする（既存を出発点に作り変える）</text><rect class="bx ref" x="8" y="34" width="100" height="48" rx="8"/><text class="tc" x="58" y="63">既存のもの</text><line class="arrow" x1="108" y1="58" x2="332" y2="58"/><text class="tc halo" x="220" y="50">作り変える</text><rect class="bx" x="332" y="34" width="100" height="48" rx="8"/><text class="tc" x="382" y="54">新しい</text><text class="tc" x="382" y="72">プロジェクト</text><text class="ts b" x="8" y="122">部分的に取り出す（別物を作り、部品だけ抜き出す）</text><rect class="bx ref" x="8" y="134" width="100" height="48" rx="8"/><text class="tc" x="58" y="163">既存のもの</text><line class="arrow" x1="108" y1="158" x2="170" y2="158"/><text class="tc halo" x="139" y="150">抜き出す</text><rect class="bx" x="170" y="134" width="100" height="48" rx="8"/><text class="tc" x="220" y="154">取り出した</text><text class="tc" x="220" y="172">部品</text><line class="arrow" x1="270" y1="158" x2="332" y2="158"/><text class="tc halo" x="301" y="150">使う</text><rect class="bx" x="332" y="134" width="100" height="48" rx="8"/><text class="tc" x="382" y="154">別物の</text><text class="tc" x="382" y="172">プロジェクト</text></svg><p class="cap">上は既存を作り変える。下は別物を作り、部品だけ抜き出す。</p></div>
+
+<h3>出先で作れるか（プロジェクトごとに表示）</h3>
+<div class="tablebox"><table>
+<tr><th>種類</th><th>出先（スマホ）</th></tr>
+<tr><td>Web</td><td>作れる</td></tr>
+<tr><td>裏の処理</td><td>作れる</td></tr>
+<tr><td>C# のサーバーやツール</td><td>作れる</td></tr>
+<tr><td>Android のアプリ</td><td>コードを書くまで（作業用の枝＝本流と分けた置き場に置く）。組み立てと実機確認は家の PC</td></tr>
+<tr><td>Windows の画面のアプリ（WPF など）</td><td>同上</td></tr>
+</table></div>
+
+<h3>決まりごと</h3>
+<ul>
+<li>コミット（変更の記録）の頭にプロジェクト名を付ける。例：<code>[portal]</code></li>
+<li>公開する・巨大になる・共同開発になったら、そのプロジェクトだけ外に出す。</li>
+<li><b>Git に入れないもの</b>：合言葉・鍵／PM との会話の記録／ポータルの動作データ（ラズパイの中のデータ置き場）。</li>
+<li>会話で決まったことは資料に書き戻す。だから大事な中身はリポジトリに残る。</li>
+</ul>
+
+<h2 id="s5">5. 主な流れ</h2>
+<p>縦に時間が流れる。上から下へ読む。実線は依頼、点線は返事。</p>
+
+<h3>a. プロジェクトを起こす <span class="badge b-ok">決定</span></h3>
+<div class="fig"><svg viewBox="0 0 440 571" role="img" aria-label="プロジェクトを起こす流れ"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><line class="life" x1="70" y1="48" x2="70" y2="567"/><line class="life" x1="220" y1="48" x2="220" y2="567"/><line class="life" x1="370" y1="48" x2="370" y2="567"/><rect class="bx" x="10" y="6" width="120" height="42" rx="8"/><text class="tc" x="70" y="31">あなた</text><rect class="bx" x="160" y="6" width="120" height="42" rx="8"/><text class="tc" x="220" y="31">ポータル</text><rect class="bx" x="310" y="6" width="120" height="42" rx="8"/><text class="tc" x="370" y="23">PM</text><text class="tc" x="370" y="40">Claude Opus 5.5</text><text class="tc halo" x="145" y="84">名前とざっくりした</text><text class="tc halo" x="145" y="101">思いつきを入力</text><line class="arrow" x1="70" y1="110" x2="216" y2="110"/><rect class="note" x="8" y="126" width="424" height="44" rx="6"/><text class="tc" x="220" y="145">ポータルが projects/&lt;名前&gt;/docs/ に空の箱を作る</text><text class="tc" x="220" y="162">（コード用のフォルダはまだ作らない）</text><text class="tc halo" x="295" y="196">思いつきを渡す</text><line class="arrow" x1="220" y1="205" x2="366" y2="205"/><text class="tc halo" x="295" y="235">質問</text><text class="tc halo" x="295" y="252">（誰が使う？ 何ができたら成功？）</text><line class="arrow" x1="370" y1="261" x2="224" y2="261" stroke-dasharray="6 4"/><text class="tc halo" x="145" y="291">質問を表示</text><line class="arrow" x1="220" y1="300" x2="74" y2="300" stroke-dasharray="6 4"/><text class="tc halo" x="145" y="330">答える</text><line class="arrow" x1="70" y1="339" x2="216" y2="339"/><text class="tc halo" x="295" y="369">答えを渡す</text><line class="arrow" x1="220" y1="378" x2="366" y2="378"/><text class="tc halo" x="295" y="408">概要の HTML を書く</text><line class="arrow" x1="370" y1="417" x2="224" y2="417" stroke-dasharray="6 4"/><text class="tc halo" x="145" y="447">概要を表示</text><line class="arrow" x1="220" y1="456" x2="74" y2="456" stroke-dasharray="6 4"/><rect class="note" x="8" y="472" width="424" height="44" rx="6"/><text class="tc" x="220" y="491">ここから繰り返し</text><text class="tc" x="220" y="508">直しを頼む → PM が書き直す → 表示</text><rect class="note" x="8" y="528" width="424" height="27" rx="6"/><text class="tc" x="220" y="547">仕様が決まってから src/ を作る</text></svg></div>
+
+<h3>b. PM と話す <span class="badge b-ok">決定</span></h3>
+<div class="fig"><svg viewBox="0 0 440 376" role="img" aria-label="PM と話す流れ"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><line class="life" x1="70" y1="48" x2="70" y2="372"/><line class="life" x1="220" y1="48" x2="220" y2="372"/><line class="life" x1="370" y1="48" x2="370" y2="372"/><rect class="bx" x="10" y="6" width="120" height="42" rx="8"/><text class="tc" x="70" y="31">あなた</text><rect class="bx" x="160" y="6" width="120" height="42" rx="8"/><text class="tc" x="220" y="31">ポータル</text><rect class="bx" x="310" y="6" width="120" height="42" rx="8"/><text class="tc" x="370" y="23">PM</text><text class="tc" x="370" y="40">Claude Opus 5.5</text><text class="tc halo" x="145" y="84">発言を送る</text><line class="arrow" x1="70" y1="93" x2="216" y2="93"/><text class="tc halo" x="291" y="123">~/portal-workspace で実行</text><text class="tc halo" x="291" y="140">claude -p "発言" --resume &lt;会話の番号&gt;</text><text class="tc halo" x="291" y="157">--model opus --output-format json</text><line class="arrow" x1="220" y1="166" x2="366" y2="166"/><rect class="note" x="8" y="182" width="424" height="44" rx="6"/><text class="tc" x="220" y="201">PM は README と共通ルール、</text><text class="tc" x="220" y="218">そのプロジェクトの資料を読んでから答える</text><text class="tc halo" x="295" y="252">返事と会話の番号</text><line class="arrow" x1="370" y1="261" x2="224" y2="261" stroke-dasharray="6 4"/><rect class="note" x="8" y="277" width="424" height="27" rx="6"/><text class="tc" x="220" y="296">会話の番号を、プロジェクトごとに保存する</text><text class="tc halo" x="153" y="330">返事を表示</text><text class="tc halo" x="153" y="347">（数十秒かかることがあり「考え中」を出す）</text><line class="arrow" x1="220" y1="356" x2="74" y2="356" stroke-dasharray="6 4"/></svg></div>
+
+<h3>c. 試作を見せる <span class="badge b-later">第 2 段</span></h3>
+<div class="fig"><svg viewBox="0 0 440 503" role="img" aria-label="試作を見せる流れ"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><line class="life" x1="55" y1="48" x2="55" y2="499"/><line class="life" x1="165" y1="48" x2="165" y2="499"/><line class="life" x1="275" y1="48" x2="275" y2="499"/><line class="life" x1="385" y1="48" x2="385" y2="499"/><rect class="bx" x="5" y="6" width="100" height="42" rx="8"/><text class="tc" x="55" y="31">あなた</text><rect class="bx" x="115" y="6" width="100" height="42" rx="8"/><text class="tc" x="165" y="31">PM</text><rect class="bx" x="225" y="6" width="100" height="42" rx="8"/><text class="tc" x="275" y="31">下の AI</text><rect class="bx" x="335" y="6" width="100" height="42" rx="8"/><text class="tc" x="385" y="23">試作の</text><text class="tc" x="385" y="40">置き場</text><text class="tc halo" x="110" y="84">「〜の試作を作って」</text><line class="arrow" x1="55" y1="93" x2="161" y2="93"/><text class="tc halo" x="220" y="123">作業を任せる</text><line class="arrow" x1="165" y1="132" x2="271" y2="132"/><rect class="note" x="8" y="148" width="424" height="27" rx="6"/><text class="tc" x="220" y="167">下の AI が試作を作る</text><text class="tc halo" x="220" y="201">できたと報告</text><line class="arrow" x1="275" y1="210" x2="169" y2="210" stroke-dasharray="6 4"/><rect class="note" x="8" y="226" width="424" height="27" rx="6"/><text class="tc" x="220" y="245">PM が確かめる</text><text class="tc halo" x="275" y="279">試作を置く（本番とは別）</text><line class="arrow" x1="165" y1="288" x2="381" y2="288"/><text class="tc halo" x="110" y="318">URL を返す</text><line class="arrow" x1="165" y1="327" x2="59" y2="327" stroke-dasharray="6 4"/><text class="tc halo" x="220" y="357">スマホで触ってみる</text><line class="arrow" x1="55" y1="366" x2="381" y2="366"/><text class="tc halo" x="111" y="396">直しの依頼（ここまで繰り返し）</text><line class="arrow" x1="55" y1="405" x2="161" y2="405"/><text class="tc halo" x="110" y="435">反映の相談（下の e へ）</text><line class="arrow" x1="55" y1="444" x2="161" y2="444"/><rect class="note" x="8" y="460" width="424" height="27" rx="6"/><text class="tc" x="220" y="479">反映の流れは、下の e で決める</text></svg></div>
+
+<h3>d. ログイン切れからの復旧 <span class="badge b-later">第 2 段</span></h3>
+<div class="fig"><svg viewBox="0 0 440 654" role="img" aria-label="ログイン切れからの復旧の流れ"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><line class="life" x1="70" y1="48" x2="70" y2="650"/><line class="life" x1="220" y1="48" x2="220" y2="650"/><line class="life" x1="370" y1="48" x2="370" y2="650"/><rect class="bx" x="10" y="6" width="120" height="42" rx="8"/><text class="tc" x="70" y="31">あなた</text><rect class="bx" x="160" y="6" width="120" height="42" rx="8"/><text class="tc" x="220" y="31">ポータル</text><rect class="bx" x="310" y="6" width="120" height="42" rx="8"/><text class="tc" x="370" y="23">ラズパイの</text><text class="tc" x="370" y="40">claude</text><text class="tc halo" x="145" y="84">PM を呼ぶ</text><line class="arrow" x1="70" y1="93" x2="216" y2="93"/><text class="tc halo" x="295" y="123">呼び出し</text><line class="arrow" x1="220" y1="132" x2="366" y2="132"/><text class="tc halo" x="295" y="162">失敗（ログイン切れ）</text><line class="arrow" x1="370" y1="171" x2="224" y2="171" stroke-dasharray="6 4"/><text class="tc halo" x="145" y="201">「ログインし直す」を表示</text><line class="arrow" x1="220" y1="210" x2="74" y2="210" stroke-dasharray="6 4"/><text class="tc halo" x="145" y="240">ボタンを押す</text><line class="arrow" x1="70" y1="249" x2="216" y2="249"/><text class="tc halo" x="295" y="279">ログインの手続きを始める</text><line class="arrow" x1="220" y1="288" x2="366" y2="288"/><text class="tc halo" x="295" y="318">ログイン用 URL</text><line class="arrow" x1="370" y1="327" x2="224" y2="327" stroke-dasharray="6 4"/><text class="tc halo" x="145" y="357">URL をリンクで表示</text><line class="arrow" x1="220" y1="366" x2="74" y2="366" stroke-dasharray="6 4"/><rect class="note" x="8" y="382" width="424" height="44" rx="6"/><text class="tc" x="220" y="401">あなたが URL を開いて許可し、</text><text class="tc" x="220" y="418">出てきたコードを入力する</text><text class="tc halo" x="145" y="452">コードを入力</text><line class="arrow" x1="70" y1="461" x2="216" y2="461"/><text class="tc halo" x="295" y="491">コードを渡す</text><text class="tc halo" x="295" y="508">（受け渡すだけ）</text><line class="arrow" x1="220" y1="517" x2="366" y2="517"/><rect class="note" x="8" y="533" width="424" height="27" rx="6"/><text class="tc" x="220" y="552">成功の表示まで待つ（短い時間で打ち切らない）</text><text class="tc halo" x="295" y="586">成功</text><line class="arrow" x1="370" y1="595" x2="224" y2="595" stroke-dasharray="6 4"/><text class="tc halo" x="145" y="625">結果を表示</text><line class="arrow" x1="220" y1="634" x2="74" y2="634" stroke-dasharray="6 4"/></svg></div>
+<ul>
+<li>コードを入れるのは持ち主本人。ポータルは受け渡すだけ。</li>
+<li>ログインが切れている間は、日記や話しかけなど、ラズパイの Claude を使うものも止まる。</li>
+</ul>
+
+<h3>e. 本番に反映する <span class="badge b-ok">決定</span> <span class="badge b-later">第 2 段</span></h3>
+<div class="fig"><svg viewBox="0 0 440 650" role="img" aria-label="本番に反映する流れ"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><line class="life" x1="55" y1="48" x2="55" y2="646"/><line class="life" x1="165" y1="48" x2="165" y2="646"/><line class="life" x1="275" y1="48" x2="275" y2="646"/><line class="life" x1="385" y1="48" x2="385" y2="646"/><rect class="bx" x="5" y="6" width="100" height="42" rx="8"/><text class="tc" x="55" y="31">あなた</text><rect class="bx" x="115" y="6" width="100" height="42" rx="8"/><text class="tc" x="165" y="31">PM</text><rect class="bx" x="225" y="6" width="100" height="42" rx="8"/><text class="tc" x="275" y="31">開発ポータル</text><rect class="bx" x="335" y="6" width="100" height="42" rx="8"/><text class="tc" x="385" y="31">本番ポータル</text><text class="tc halo" x="110" y="84">直す・機能を足す依頼</text><line class="arrow" x1="55" y1="93" x2="161" y2="93"/><rect class="note" x="8" y="108" width="424" height="27" rx="6"/><text class="tc" x="220" y="127">PM が下の AI に任せて直し、試作に出す</text><text class="tc halo" x="110" y="168">試作の URL</text><line class="arrow" x1="165" y1="177" x2="59" y2="177" stroke-dasharray="6 4"/><rect class="note" x="8" y="192" width="424" height="27" rx="6"/><text class="tc" x="220" y="211">試作で触って確かめる（直しは繰り返す）</text><rect class="note" x="8" y="234" width="424" height="27" rx="6"/><text class="tc" x="220" y="253">PM が変更・試作の確認・テストを見て判断する</text><text class="tc halo" x="110" y="294">反映の提案（理由つき）</text><line class="arrow" x1="165" y1="303" x2="59" y2="303" stroke-dasharray="6 4"/><text class="tc halo" x="165" y="333">「本番に反映」ボタンを押す</text><line class="arrow" x1="55" y1="342" x2="271" y2="342"/><rect class="note" x="8" y="357" width="424" height="44" rx="6"/><text class="tc" x="220" y="376">自動で進む</text><text class="tc" x="220" y="393">取ってくる → 入れ替える → 動いているか確かめる</text><text class="tc halo" x="330" y="427">新しい版に入れ替え</text><line class="arrow" x1="275" y1="436" x2="381" y2="436"/><rect class="bx done" x="8" y="452" width="424" height="44" rx="6"/><text class="tc b" x="220" y="471">動いたとき</text><text class="tc" x="220" y="488">本番ポータルで新しい版が動く</text><text class="tc halo" x="165" y="526">反映できました（状態：本番と同じ）</text><line class="arrow" x1="275" y1="535" x2="59" y2="535" stroke-dasharray="6 4"/><rect class="bx ng" x="8" y="552" width="424" height="44" rx="6"/><text class="tc b" x="220" y="571">動かなかったとき</text><text class="tc" x="220" y="588">自動で前の版に戻す</text><text class="tc halo" x="165" y="626">前の版に戻しました＋原因の要約</text><line class="arrow" x1="275" y1="635" x2="59" y2="635" stroke-dasharray="6 4"/></svg></div>
+<ul>
+<li>押すのは持ち主。提案は PM が出す（3 章）。</li>
+<li>入れ替えたあとに動かなければ、自動で前の版に戻し、原因の要約と一緒に知らせる。</li>
+<li>直すたびに、完全に自動で反映することはしない（作りかけや壊れたものが本番に出ないように）。</li>
+</ul>
+
+<h2 id="s6">6. 確認済みのこと <span class="badge b-ok">決定</span></h2>
+<p>2026-12-13、ラズパイ、Claude Code 2.1.337 で確かめた。</p>
+<div class="tablebox"><table>
+<tr><th>確かめたこと</th><th>結果</th></tr>
+<tr><td><code>--output-format json</code> の session_id（会話の番号）を <code>--resume</code> に渡す</td><td>会話が続いた。2 回目で、前に覚えさせた言葉を答えた（約 1.6 秒）</td></tr>
+<tr><td><code>--model opus</code>、~/portal-workspace で Read（読むこと）を許す</td><td>Claude Opus 5.5 が動き、README と共通ルールを読んで答えた（約 5 秒）</td></tr>
+<tr><td>ラズパイから portal-workspace へ書き込み（push）</td><td>できた（専用の鍵）</td></tr>
+</table></div>
+
+<h2 id="s7">7. 段階 <span class="badge b-ok">決定</span></h2>
+<div class="fig"><svg viewBox="0 0 440 436" role="img" aria-label="段階"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="bx done" x="10" y="8" width="420" height="80" rx="8"/><text class="tc b" x="220" y="35">第 0 段（済）</text><text class="tc" x="220" y="53">リポジトリ、ラズパイの書き込みの鍵、</text><text class="tc" x="220" y="71">claude -p の会話の続きの確認</text><line class="arrow" x1="220" y1="88" x2="220" y2="118"/><rect class="bx" x="10" y="118" width="420" height="80" rx="8"/><text class="tc b" x="220" y="145">第 1 段（開発ポータルの最小の版）</text><text class="tc" x="220" y="163">合言葉で入る → プロジェクト一覧 →</text><text class="tc" x="220" y="181">プロジェクトを起こす → PM と話す → 資料を見る</text><line class="arrow" x1="220" y1="198" x2="220" y2="228"/><rect class="bx plan" x="10" y="228" width="420" height="120" rx="8"/><text class="tc b" x="220" y="256">第 2 段</text><text class="tc" x="220" y="274">試作の置き場（開発ポータルの「使う」）</text><text class="tc" x="220" y="292">本番に反映・状態の表示・PM の反映の提案</text><text class="tc" x="220" y="310">作業の様子（下の AI に任せた作業の進み・結果）</text><text class="tc" x="220" y="328">ログイン切れの対応</text><line class="arrow" x1="220" y1="348" x2="220" y2="376"/><rect class="bx plan" x="10" y="376" width="420" height="52" rx="8"/><text class="tc b" x="220" y="398">第 2 段以降：本番ポータル</text><text class="tc" x="220" y="416">完成したものが出てきたら作る</text></svg><p class="cap">緑＝済、点線＝次の段階。</p></div>
+<ul>
+<li>ポータルができるまでは、PC で作業する。</li>
+<li>第 1 段は、開発ポータルの最小の版のまま。「本番に反映」「状態の表示」「PM の反映の提案」「本番ポータル」は第 2 段以降。</li>
+</ul>
+
+<h3>設計の段階で画面だけの試作を作る <span class="badge b-plan">案</span></h3>
+<div class="fig"><svg viewBox="0 0 440 132" role="img" aria-label="画面だけの試作"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="bx" x="8" y="20" width="120" height="56" rx="8"/><text class="tc" x="68" y="44">画面だけの</text><text class="tc" x="68" y="62">試作を作る</text><line class="arrow" x1="128" y1="48" x2="160" y2="48"/><rect class="bx" x="160" y="20" width="120" height="56" rx="8"/><text class="tc" x="220" y="44">触って</text><text class="tc" x="220" y="62">気づく・直す</text><line class="arrow" x1="280" y1="48" x2="312" y2="48"/><rect class="bx" x="312" y="20" width="120" height="56" rx="8"/><text class="tc" x="372" y="44">設計書に</text><text class="tc" x="372" y="62">書き戻す</text><path class="arrow" d="M372,76 V116 H68 V80" fill="none"/><text class="tc halo" x="220" y="110">繰り返す</text></svg></div>
+<ul>
+<li>作る画面は 3 つ：入口・プロジェクトの画面・PM との相談。</li>
+<li>中身の仕組みはなし。データは見本。PM の返事は決まった文。</li>
+<li>触って直したことは、設計書に戻す。</li>
+</ul>
+
+<h2 id="s8">8. 試験：ログイン切れ <span class="badge b-later">第 2 段</span></h2>
+<p>復旧の流れができたら、次の順に確かめる。</p>
+<ol>
+<li>わざとログアウトする。</li>
+<li>ポータルが「切れている」と表示するか。</li>
+<li>スマホだけでログインし直せるか。</li>
+<li>直ったあと、PM と話せるか。日記・話しかけも動くか。</li>
+</ol>
+<p>日記・話しかけが止まるので、使っていない時間帯に、持ち主と一緒に行う。</p>
+
+<div class="open" id="s9">
+<h2>9. 未決定のこと</h2>
+<p>案があるものは添えた。決まったら、この枠から本文へ移す。</p>
+<div class="tablebox"><table>
+<tr><th>項目</th><th>案・選択肢</th><th>状態</th></tr>
+<tr><td>作り方</td><td>Node（サーバーを動かす道具）。ラズパイの既存のサーバーと同じく、追加の部品をなるべく使わない</td><td><span class="badge b-plan">案</span></td></tr>
+<tr><td>待ち受けの番号（ポート）</td><td>未定。既存は 8787〜8790・3000・80 を使用中なので、重ならないもの</td><td><span class="badge b-open">未決定</span></td></tr>
+<tr><td>合言葉</td><td>日記のブログと同じにするか、別にするか</td><td><span class="badge b-open">未決定</span></td></tr>
+<tr><td>PM が資料を書き戻す方法</td><td>PM に書き込みを許すのは、そのプロジェクトの docs/ だけ。コミットと push（原本に送ること）はポータルがする</td><td><span class="badge b-plan">案</span></td></tr>
+<tr><td>会話の単位</td><td>プロジェクトごとに 1 つか、話題ごとに分けるか</td><td><span class="badge b-open">未決定</span></td></tr>
+<tr><td>下の AI の呼び方と、作業中の様子の見せ方</td><td>まだ案なし</td><td><span class="badge b-open">未決定</span></td></tr>
+<tr><td>使いすぎの歯止め</td><td>1 日に PM を呼ぶ回数など、要るかどうか</td><td><span class="badge b-open">未決定</span></td></tr>
+<tr><td>本番ポータルの URL・番号（ポート）・合言葉</td><td>開発ポータルとは別のログインにすることは決定。URL・番号・合言葉そのものは未定</td><td><span class="badge b-open">未決定</span></td></tr>
+<tr><td>前の版をいくつ残すか</td><td>自動で戻すために、入れ替える前の版を残しておく数</td><td><span class="badge b-open">未決定</span></td></tr>
+<tr><td>開発ポータル自身が壊れたときの戻し方</td><td>「本番に反映」を押す前に開発ポータルが動かなくなった場合、どうやって前の状態に戻すか（PM と話す画面も使えなくなるため、ポータルを通さない戻し方が要る）</td><td><span class="badge b-open">未決定</span></td></tr>
+<tr><td>「動いているか確かめる」の中身</td><td>入れ替えたあとに何を見て「動いている」とするか</td><td><span class="badge b-open">未決定</span></td></tr>
+</table></div>
+</div>
+
+</main>
+</body>
+</html>
