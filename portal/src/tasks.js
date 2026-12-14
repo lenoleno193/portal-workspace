@@ -5,6 +5,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { setInterval, clearInterval } from 'node:timers';
 import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { git, inGitQueue } from './writeback.js';
 import { runCommand, resolveCommand } from './proc.js';
@@ -27,6 +28,7 @@ const BEFORE_TRIAL = new Set(['preparing', 'fixing', 'checking']);
 export const AGENT_TIMEOUT_MS = 20 * 60 * 1000;
 export const STEP_TIMEOUT_MS = 5 * 60 * 1000;
 export const RELEASE_WAIT_MS = 5 * 60 * 1000;
+export const RELEASE_POLL_MS = 5 * 1000; // 反映中の間、結果を見に行く間隔
 const HEALTH_WAIT_MS = 20 * 1000;
 const SHOW_FINISHED_MS = 24 * 60 * 60 * 1000;
 const MAX_LOG = 200;
@@ -128,6 +130,7 @@ export class TaskManager {
     this.stepTimeoutMs = o.stepTimeoutMs ?? STEP_TIMEOUT_MS;
     this.releaseWaitMs = o.releaseWaitMs ?? RELEASE_WAIT_MS;
     this.healthWaitMs = o.healthWaitMs ?? HEALTH_WAIT_MS;
+    this.pollMs = o.pollMs ?? RELEASE_POLL_MS;
     this.tasks = new Map(); // id → 作業
     this.controls = new Map(); // id → { child, cancelled, timedOut }（動いている最中だけ）
     this.runs = new Map(); // id → 動いている処理（テストで待つ用）
@@ -135,6 +138,8 @@ export class TaskManager {
     this.resolving = new Set();
     this.reflecting = new Set(); // 反映の処理の途中の作業
     this.readyPromise = null;
+    this.watcher = null; // 反映中の見回りのタイマー
+    this.closed = false;
   }
 
   // 保存済みの作業を読み、途中で止まったものを片付ける（初めの 1 回だけ）
@@ -169,6 +174,7 @@ export class TaskManager {
         );
       }
     }
+    this.#watch();
   }
 
   #file(id) {
@@ -577,6 +583,7 @@ export class TaskManager {
       task.releaseStartedAt = this.now();
       await this.#log(task, '本番の入れ替えを頼みました。結果を待っています');
       this.#spawnRelease(task);
+      this.#watch();
     } catch (err) {
       await this.#end(
         task,
@@ -628,11 +635,45 @@ export class TaskManager {
   }
 
   // 反映中の作業の結果を、history.log から読む。ポータルの起動時と、状態を見に来たときに呼ぶ
+  // 反映中の作業がある間だけ、pollMs ごとに結果を見に行く。
+  // release.sh はポータルを再起動するので、「成功」の行は再起動のあとに書かれる。誰も画面を開いていなくても拾う
+  #watch() {
+    if (this.closed || this.watcher) return;
+    if (![...this.tasks.values()].some((t) => t.state === 'releasing')) return;
+    let busy = false;
+    this.watcher = setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        await this.refresh();
+      } catch (err) {
+        console.error(err);
+      } finally {
+        busy = false;
+      }
+    }, this.pollMs);
+    this.watcher.unref();
+  }
+
+  #unwatch() {
+    clearInterval(this.watcher);
+    this.watcher = null;
+  }
+
+  // 見回りを止める（サーバーの終了・テストの片付け用）
+  close() {
+    this.closed = true;
+    this.#unwatch();
+  }
+
   async refresh() {
     await this.ready();
     for (const t of this.tasks.values()) {
       if (t.state === 'releasing') await this.#resolveReleasing(t);
     }
+    if (this.watcher && ![...this.tasks.values()].some((t) => t.state === 'releasing')) {
+      this.#unwatch(); // 反映中が無くなったので止める
+    } else this.#watch();
   }
 
   async #resolveReleasing(task, { exitCode = null } = {}) {

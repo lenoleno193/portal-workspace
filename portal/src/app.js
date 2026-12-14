@@ -4,7 +4,15 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
-import { loadAuth, verifyLogin, LoginLimiter, SessionStore, SESSION_MS, LOCK_MS } from './auth.js';
+import {
+  loadAuth,
+  verifyLogin,
+  authMark,
+  LoginLimiter,
+  SessionStore,
+  SESSION_MS,
+  LOCK_MS,
+} from './auth.js';
 import {
   listProjects,
   getProject,
@@ -109,7 +117,7 @@ export function createPortalServer(options = {}) {
   const dataDir = options.dataDir ?? process.env.PORTAL_DATA_DIR ?? defaultDataDir;
   const now = options.now ?? Date.now;
   const limiter = new LoginLimiter(now);
-  const sessions = new SessionStore(now);
+  const sessions = new SessionStore(now, { dir: dataDir });
   const pm = new PmRunner({
     repoDir,
     dataDir,
@@ -155,11 +163,14 @@ export function createPortalServer(options = {}) {
       return handleLogin(req, res, method);
     }
 
+    // セッションは保存してあるので、読み終わってから調べる。パスワードが変わっていれば無効
+    await sessions.ready();
     const sid = parseCookies(req.headers.cookie)[COOKIE];
-    if (!sessions.isValid(sid)) return redirect(res, '/login');
+    if (!sessions.isValid(sid, authMark(await loadAuth(dataDir)))) return redirect(res, '/login');
 
     if (pathname === '/logout' && method === 'POST') {
       sessions.destroy(sid);
+      await sessions.saved();
       return redirect(res, '/login', { 'Set-Cookie': cookie('', 0) });
     }
     let m = /^\/projects\/([^/]+)\/pm(?:\/(status|cancel))?$/.exec(pathname);
@@ -222,7 +233,10 @@ export function createPortalServer(options = {}) {
     const ok = await verifyLogin(auth, form.get('username') ?? '', form.get('password') ?? '');
     if (ok) {
       limiter.succeeded();
-      return redirect(res, '/', { 'Set-Cookie': cookie(sessions.create(), SESSION_MS / 1000) });
+      await sessions.ready();
+      const sid = sessions.create(authMark(auth));
+      await sessions.saved();
+      return redirect(res, '/', { 'Set-Cookie': cookie(sid, SESSION_MS / 1000) });
     }
     limiter.failed();
     const after = limiter.waitSeconds();
@@ -467,6 +481,7 @@ export function createPortalServer(options = {}) {
   server.on('listening', () => {
     tasks.refresh().catch((err) => console.error(err));
   });
+  server.on('close', () => tasks.close()); // 反映中の見回りのタイマーを止める
   return server;
 }
 

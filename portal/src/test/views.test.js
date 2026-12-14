@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { esc, linkDocs } from '../views.js';
+import { esc, linkDocs, pmPage } from '../views.js';
 
 test('資料の場所は、その会話のプロジェクトの資料を見る画面へのリンクになる', () => {
   assert.equal(
@@ -34,4 +34,17 @@ test('HTML を埋め込もうとする文字は無害のまま', () => {
     out,
     /&lt;script&gt;<a href="\/p\/portal\/docs\/a\.md">docs\/a\.md<\/a>&lt;\/script&gt;/,
   );
+});
+
+test('相談の画面の様子見は、ログイン切れとつながらない時の知らせを持つ', () => {
+  const html = pmPage({
+    project: { id: 'portal', title: 'ポータル' },
+    chat: { messages: [] },
+    status: { running: false, elapsedSec: 0 },
+    from: '',
+  });
+  assert.ok(html.includes('ログインが切れました。ページを読み直して、ログインし直してください'));
+  assert.ok(html.includes('ポータルにつながりません。少し待って読み直してください'));
+  assert.ok(html.includes('r.redirected'));
+  assert.ok(html.includes('30000'));
 });

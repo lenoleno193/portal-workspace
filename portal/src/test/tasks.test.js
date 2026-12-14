@@ -40,6 +40,7 @@ async function withTasks(opts, fn) {
       releasesDir,
       releaseCmd: [process.execPath, fakeRelease, '{repo}', '{releases}', o.release ?? '成功'],
       now: () => clock.t,
+      pollMs: o.pollMs,
     });
   const tm = make();
   const calls = () =>
@@ -62,6 +63,7 @@ async function withTasks(opts, fn) {
     await run({ tm, make, env, calls, trialPort, trialUp, releasesDir, clock, workPath });
   } finally {
     // 試作が残っていれば止める（自分が起動したものだけ）
+    tm.close();
     for (const t of tm.tasks.values()) await tm.cancel(t.id).catch(() => {});
     await env.cleanup();
   }
@@ -350,3 +352,34 @@ test('許可が下りなかった操作を、出力から取り出す', () => {
   assert.deepEqual(deniedPaths(out), ['Edit /w/portal/src/a.js']);
   assert.deepEqual(deniedPaths('JSON ではない'), []);
 });
+
+test('反映中は、誰も画面を開いていなくても、後から書かれた「成功」を数秒以内に拾う', () =>
+  withTasks({ release: 'なし', pollMs: 50 }, async ({ tm, env, releasesDir, workPath }) => {
+    const task = await start(tm);
+    assert.equal((await tm.reflect(task.id)).ok, true);
+    assert.equal(tm.get(task.id).state, 'releasing');
+    assert.ok(tm.watcher, '反映中は見回りが動いている');
+    const sha = tm.get(task.id).releaseSha;
+    mkdirSync(releasesDir, { recursive: true });
+    appendFileSync(
+      path.join(releasesDir, 'history.log'),
+      `${localStamp()} [release] 成功: x-${sha} が返事をしました\n`,
+    );
+    await waitFor(() => tm.get(task.id).state === 'done', 3000);
+    await waitFor(() => tm.watcher === null, 3000);
+    assertCleaned(env, workPath, task);
+  }));
+
+test('起動時に反映中の作業があれば、見回りが始まり、close で止まる', () =>
+  withTasks({ release: 'なし' }, async ({ tm, make, env }) => {
+    const task = await start(tm);
+    assert.equal((await tm.reflect(task.id)).ok, true);
+    tm.close();
+    assert.equal(tm.watcher, null);
+    const again = make();
+    await again.ready();
+    assert.ok(again.watcher);
+    again.close();
+    assert.equal(again.watcher, null);
+    void env;
+  }));

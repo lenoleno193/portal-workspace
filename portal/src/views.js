@@ -315,11 +315,44 @@ const PM_SCRIPT = `
     if (wasRunning && !s.running) t.focus();
     wasRunning = s.running;
   }
+  // 画面の上のお知らせ（ログイン切れ・つながらない）。同じものは何度も足さない
+  var note = null;
+  var noteKind = '';
+  function showNote(kind, text, linkText) {
+    if (noteKind === kind) return;
+    hideNote();
+    note = document.createElement('div'); note.className = 'err'; note.id = 'sessnote';
+    note.appendChild(document.createTextNode(text + ' '));
+    if (linkText) {
+      var a = document.createElement('a'); a.href = location.href; a.textContent = linkText;
+      note.appendChild(a);
+    }
+    chat.parentNode.insertBefore(note, chat);
+    noteKind = kind;
+  }
+  function hideNote() {
+    if (note) note.parentNode.removeChild(note);
+    note = null; noteKind = '';
+  }
+  var lastReply = Date.now();
   function poll() {
     fetch(base + '/status?from=' + encodeURIComponent(from), { credentials: 'same-origin', cache: 'no-store' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (s) { if (s) render(s); })
-      .catch(function () {});
+      .then(function (r) {
+        if (!r.ok) throw new Error('status ' + r.status); // 再起動中の 502 なども、つながらないと同じ扱い
+        lastReply = Date.now();
+        var type = r.headers.get('content-type') || '';
+        if ((r.redirected && /\/login/.test(r.url)) || type.indexOf('json') < 0) {
+          showNote('login', 'ログインが切れました。ページを読み直して、ログインし直してください。', 'ページを読み直す');
+          return null;
+        }
+        return r.json();
+      })
+      .then(function (s) { if (s) { hideNote(); render(s); } })
+      .catch(function () {
+        if (Date.now() - lastReply > 30000) {
+          showNote('conn', 'ポータルにつながりません。少し待って読み直してください。', 'ページを読み直す');
+        }
+      });
   }
   setInterval(poll, 2000);
 })();
