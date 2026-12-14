@@ -181,6 +181,88 @@ export function linkDocs(escaped, projectId) {
   });
 }
 
+// PM の返事のマークダウンを、決まった形だけ HTML にする。元の文字は必ず先に esc でタグにならなくする
+function inlineHtml(raw) {
+  return esc(raw)
+    .split(/(`[^`\n]+`)/)
+    .map((part, i) =>
+      i % 2
+        ? `<code>${part.slice(1, -1)}</code>`
+        : part.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>'),
+    )
+    .join('');
+}
+
+const tableCells = (line) =>
+  line
+    .trim()
+    .replace(/^\||\|$/g, '')
+    .split('|')
+    .map((c) => c.trim());
+const isTableSep = (line) => /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/.test(line);
+const LIST_ITEM = /^(\s*)(?:([-*])|(\d+)\.)\s+(.*)$/;
+
+function listHtml(items) {
+  const tag = items[0].ordered ? 'ol' : 'ul';
+  const lis = items.map(
+    (it) => `<li>${inlineHtml(it.text)}${it.kids.length ? listHtml(it.kids) : ''}</li>`,
+  );
+  return `<${tag}>${lis.join('')}</${tag}>`;
+}
+
+export function markdownHtml(text, projectId) {
+  const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) {
+      i++;
+    } else if (/^\s*```/.test(line)) {
+      const code = [];
+      for (i++; i < lines.length && !/^\s*```/.test(lines[i]); i++) code.push(lines[i]);
+      i++;
+      out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+    } else if (/^\s*---+\s*$/.test(line)) {
+      out.push('<hr>');
+      i++;
+    } else if (/^#{1,3}\s/.test(line)) {
+      const level = line.match(/^#+/)[0].length + 2;
+      out.push(`<h${level}>${inlineHtml(line.replace(/^#+\s+/, ''))}</h${level}>`);
+      i++;
+    } else if (line.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      const row = (cells, tag) =>
+        `<tr>${cells.map((c) => `<${tag}>${inlineHtml(c)}</${tag}>`).join('')}</tr>`;
+      const rows = [row(tableCells(line), 'th')];
+      for (i += 2; i < lines.length && lines[i].includes('|') && lines[i].trim(); i++) {
+        rows.push(row(tableCells(lines[i]), 'td'));
+      }
+      out.push(`<div class="tablebox"><table>${rows.join('')}</table></div>`);
+    } else if (LIST_ITEM.test(line)) {
+      const items = [];
+      for (; i < lines.length && LIST_ITEM.test(lines[i]); i++) {
+        const [, indent, , num, body] = lines[i].match(LIST_ITEM);
+        const item = { ordered: Boolean(num), text: body, kids: [] };
+        if (indent.length >= 2 && items.length) items[items.length - 1].kids.push(item);
+        else items.push(item);
+      }
+      out.push(listHtml(items));
+    } else {
+      const para = [];
+      for (
+        ;
+        i < lines.length && lines[i].trim() && !/^\s*(```|---+\s*$|#{1,3}\s)/.test(lines[i]);
+        i++
+      ) {
+        if (para.length && LIST_ITEM.test(lines[i])) break;
+        para.push(inlineHtml(lines[i]));
+      }
+      out.push(`<p>${para.join('<br>')}</p>`);
+    }
+  }
+  return linkDocs(out.join(''), projectId);
+}
+
 function messageHtml(m, ctx, index) {
   if (m.kind === 'request') {
     const done = m.taskId
@@ -191,6 +273,9 @@ function messageHtml(m, ctx, index) {
   const note = m.kind === 'note';
   const cls = m.role === 'you' ? 'me' : 'pm';
   const who = m.role === 'you' ? '' : '<small>PM</small>';
+  if (m.role !== 'you' && !note) {
+    return `<div class="msg pm md">${who}${markdownHtml(m.text, ctx.project)}</div>`;
+  }
   return `<div class="msg ${cls}${note ? ' note' : ''}">${note ? '' : who}${linkDocs(esc(m.text), ctx.project)}</div>`;
 }
 

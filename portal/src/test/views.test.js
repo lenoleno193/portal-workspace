@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { esc, linkDocs, pmPage, taskPlacement } from '../views.js';
+import { chatHtml, esc, linkDocs, markdownHtml, pmPage, taskPlacement } from '../views.js';
 
 const sampleTask = (active, label) => ({
   id: 't1',
@@ -103,4 +103,70 @@ test('終わってすぐ（10 分以内）は、画面の下にも結果を 1 �
   assert.equal(taskPlacement(old, { from: '' }).activeHtml, '');
   const ng = { ...just, state: 'failed', label: '失敗', result: '変更がありませんでした' };
   assert.match(taskPlacement(ng, { from: '' }).activeHtml, /class="taskdone ng"/);
+});
+
+test('見出し・太字・行の中のコード・横線・段落が変わる', () => {
+  assert.equal(markdownHtml('# 大\n## 中\n### 小', 'p'), '<h3>大</h3><h4>中</h4><h5>小</h5>');
+  assert.equal(
+    markdownHtml('**太** と `code` です\n次の行\n\n別の段落', 'p'),
+    '<p><strong>太</strong> と <code>code</code> です<br>次の行</p><p>別の段落</p>',
+  );
+  assert.equal(markdownHtml('上\n\n---\n\n下', 'p'), '<p>上</p><hr><p>下</p>');
+  assert.equal(markdownHtml('`**x**`', 'p'), '<p><code>**x**</code></p>');
+});
+
+test('箇条書き・番号付きは、字下げで 1 段だけ入れ子になる', () => {
+  assert.equal(markdownHtml('- a\n- b', 'p'), '<ul><li>a</li><li>b</li></ul>');
+  assert.equal(markdownHtml('1. a\n2. b', 'p'), '<ol><li>a</li><li>b</li></ol>');
+  assert.equal(
+    markdownHtml('- a\n  - a1\n- b', 'p'),
+    '<ul><li>a<ul><li>a1</li></ul></li><li>b</li></ul>',
+  );
+});
+
+test('表は見出し行と本文の行になる', () => {
+  const out = markdownHtml('| 名前 | **値** |\n| --- | --- |\n| a | `b` |\n\n後', 'p');
+  assert.equal(
+    out,
+    '<div class="tablebox"><table><tr><th>名前</th><th><strong>値</strong></th></tr><tr><td>a</td><td><code>b</code></td></tr></table></div><p>後</p>',
+  );
+});
+
+test('コードの塊の中は変換せず、HTML も無害', () => {
+  const out = markdownHtml('前\n```js\n# not **h** <b>x</b>\n- no\n```\n後', 'p');
+  assert.equal(
+    out,
+    '<p>前</p><pre><code># not **h** &lt;b&gt;x&lt;/b&gt;\n- no</code></pre><p>後</p>',
+  );
+});
+
+test('HTML を埋め込もうとしても、どの形でもタグにならない', () => {
+  const md =
+    '# <img src=x onerror=1>\n**<script>**\n- <b>x</b>\n| <i> |\n| --- |\n| <u> |\n`<a>`\n```\n<s>\n```';
+  const out = markdownHtml(md, 'p');
+  for (const t of ['<img', '<script', '<b>', '<i>', '<u>', '<a>', '<s>']) {
+    assert.ok(!out.includes(t), t);
+  }
+});
+
+test('コードの中の資料の場所もリンクになる', () => {
+  assert.equal(
+    markdownHtml('`portal/docs/plan.html` を見て', 'portal'),
+    '<p><code><a href="/p/portal/docs/plan.html">portal/docs/plan.html</a></code> を見て</p>',
+  );
+});
+
+test('PM の通常の返事だけ変換し、自分・お知らせ・依頼はそのまま', () => {
+  const ctx = { base: '/p/portal/pm', from: '', project: 'portal' };
+  const html = chatHtml(
+    [
+      { role: 'pm', text: '**a**' },
+      { role: 'you', text: '**b**' },
+      { role: 'pm', kind: 'note', text: '**c**' },
+      { role: 'pm', kind: 'request', text: '**d**' },
+    ],
+    ctx,
+  );
+  assert.match(html, /<strong>a<\/strong>/);
+  assert.ok(html.includes('**b**') && html.includes('**c**') && html.includes('**d**'));
 });
