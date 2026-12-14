@@ -82,3 +82,8 @@ th{background:#e8eef9}
 
 .msg.note{align-self:center;max-width:94%;font-size:.85rem;color:#555}
 .think{margin:.4em 0}
+/* 直す担当への依頼・作業の札 */
+.msg.request{background:#fff8e1;border-color:#e0a000}
+.msg.request form{margin:.5em 0 0}
+.card.task .row form{margin:0}
+.tlog{margin:.3em 0;padding-left:1.2em;font-size:.85rem;color:#555}

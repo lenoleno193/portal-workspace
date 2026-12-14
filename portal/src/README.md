@@ -19,13 +19,18 @@ npm start          # 既定はポート 8800
 
 ## 環境変数
 
-| 名前            | 既定                   | 意味                                 |
-| --------------- | ---------------------- | ------------------------------------ |
-| PORT            | 8800                   | 待ち受けの番号                       |
-| REPO_DIR        | このリポジトリの最上位 | `projects/` と `portal/` を探す場所  |
-| PORTAL_DATA_DIR | ~/.portal-data         | auth.json と会話（chats/）を置く場所 |
-| CLAUDE_BIN      | ~/.local/bin/claude    | PM を呼ぶ claude の場所              |
-| PORTAL_GIT_PUSH | （未設定＝push する）  | 0 なら資料の書き戻しで push しない   |
+| 名前               | 既定                       | 意味                                                                                 |
+| ------------------ | -------------------------- | ------------------------------------------------------------------------------------ |
+| PORT               | 8800                       | 待ち受けの番号                                                                       |
+| REPO_DIR           | このリポジトリの最上位     | `projects/` と `portal/` を探す場所                                                  |
+| PORTAL_DATA_DIR    | ~/.portal-data             | auth.json と会話（chats/）を置く場所                                                 |
+| CLAUDE_BIN         | ~/.local/bin/claude        | PM を呼ぶ claude の場所                                                              |
+| PORTAL_GIT_PUSH    | （未設定＝push する）      | 0 なら資料の書き戻しで push しない                                                   |
+| PORTAL_WORK_DIR    | ~/portal-work              | 直す担当の作業場所（worktree）を作る場所                                             |
+| PORTAL_TRIAL_PORT  | 8801                       | 試作の番号                                                                           |
+| PORTAL_RELEASE_CMD | sudo systemd-run …（下記） | 本番の入れ替えを切り離して動かす命令                                                 |
+| PORTAL_RELEASES    | ~/portal-releases          | `history.log` のある場所（反映の結果を読む）                                         |
+| PORTAL_NPM         | npm                        | 作業場所で `npm ci` / `npm test` / `npm run lint` を動かす命令（テストで差し替える） |
 
 `GET /health` はログイン不要で `ok` を返します（見張り役用）。
 
@@ -40,6 +45,31 @@ npm start          # 既定はポート 8800
 - 同じプロジェクトでは同時に 1 つだけ動かします。10 分で時間切れ。画面の「中止する」で止められます。
 - テストでは CLAUDE_BIN に偽物の .js（test/fake-claude.js）を渡せます（.js は node で動かします）。
 - ログインが切れているときは、そう表示します（直し方は第 2 段）。
+
+## 直す担当（第 2 段の最初の一歩）
+
+PM は資料しか書けません。コードの直しが要るときは、PM が返事の最後に `[依頼]` … `[/依頼]` の塊で指示を書きます。
+画面では、塊を除いた文の下に指示の本文と「直す担当に頼む」ボタンが出ます（対象はプロジェクト「ポータル」だけ。ほかは「次の段で」と出ます）。
+
+```
+頼む → 準備中 → 直している → 確かめている → 試作で確認待ち → 反映中 → 反映した
+                   (claude -p・sonnet)  (npm test・npm run lint)   (8801 番)  (release.sh)
+                失敗・やめた はどこからでも。終わったら作業場所と枝を片付ける
+```
+
+- 同時に動かす作業は全体で 1 つ。進んでいる間（確認待ち・反映中を含む）は、新しい依頼を断ります。
+- 準備：REPO_DIR の今の HEAD から `git worktree add <PORTAL_WORK_DIR>/<id> -b task/<id>`、`portal/src` で `npm ci`。
+- 直す：作業場所で `claude -p … --model sonnet`。許すのは読む・`portal/src` の書き換え・`npm test` / `npm run lint` / `npx prettier` だけ。20 分で時間切れ。
+- 確かめる：ポータル自身が `npm test` と `npm run lint` を動かす。だめなら 1 回だけ、失敗の出力の末尾 3000 文字を付けて `--resume` で直させる。変更が無ければ失敗。
+- コミットは `portal/src` だけ（`[portal] <指示の 1 行目>`）。
+- 試作：作業場所の `node server.js` を `PORT=8801`（`PORTAL_TRIAL_PORT`）、`PORTAL_GIT_PUSH=0`、`CLAUDE_BIN=/bin/false`、本物の `auth.json` を写した置き場で起動し、`/health` を確かめてから「試作で確認待ち」にします。URL は今見ているページの Host に番号を付けたもの。動いている試作は 1 つだけ。
+- 反映：試作を止める → main に `git merge --no-edit task/<id>`（ぶつかったら `merge --abort` して失敗）→ push → `PORTAL_RELEASE_CMD` で `release.sh` を切り離して動かし「反映中」。
+  結果は `history.log` から、マージ後の HEAD（または作業のコミット）の短い番号を含む「成功」「失敗」の行を探して決めます。ポータルの起動時と状態を見に来たときに確かめ、5 分たっても無ければ「結果が分かりません。記録を見てください」。
+- やめる：どの状態でも押せます（反映中だけは、もう main に入っているので押せません）。直す担当・試作を止め、作業場所・枝・`<id>-data` を消します。
+- 作業は `PORTAL_DATA_DIR/tasks/<id>.json` に保存。ポータルが再起動したとき、途中だった作業は失敗にして片付けます（反映中は結果を読みに行きます）。
+- `PORTAL_RELEASE_CMD` の `{id}` `{repo}` `{releases}` は置き換えられます。既定は
+  `sudo systemd-run --quiet --collect --unit=portal-release-{id} --uid=lenon --setenv=HOME=/home/lenon {repo}/portal/deploy/release.sh`。
+- テストでは偽の claude（`test/fake-claude.js`）・偽の npm（`test/fake-npm.js`）・偽の release（`test/fake-release.js`）と、一時の git リポジトリを使います。
 
 ## プロジェクトを起こす
 

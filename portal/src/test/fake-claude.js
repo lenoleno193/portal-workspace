@@ -1,20 +1,33 @@
 // テスト用の偽物の claude。受け取った引数を FAKE_LOG に記録し、決まった JSON を返す
 // FAKE_MODE：ok（既定）／slow（長く待つ）／fail（失敗）／login（ログイン切れ）
-// FAKE_WRITE：「相対パス」を , で区切って渡すと、そのファイルを作る（資料の書き換えの真似）
+// FAKE_WRITE：「相対パス」を , で区切って渡すと、そのファイルを作る（資料や portal/src の書き換えの真似）
+// FAKE_TASK_WRITE：直す担当（--model sonnet）のときだけ書くファイル（FAKE_WRITE は PM のとき用）
+// FAKE_TASK_MODE：直す担当のときだけ使う FAKE_MODE
+// FAKE_CONTENT：書くファイルの中身（既定は「書き換えた」）
+// FAKE_REPLY：PM（--model opus）の返事の本文を決める（[依頼] の塊を返したいとき）
+// FAKE_MODE=badfirst：最初の呼び出しでは中身を bad にして書き、--resume のときは good2 にして書く（1 回目はテストが落ちる版）
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const args = process.argv.slice(2);
 if (process.env.FAKE_LOG) appendFileSync(process.env.FAKE_LOG, `${JSON.stringify(args)}\n`);
 
-const mode = process.env.FAKE_MODE ?? 'ok';
+const isTask = args.includes('sonnet'); // 直す担当の呼び出し
+const mode = (isTask && process.env.FAKE_TASK_MODE) || process.env.FAKE_MODE || 'ok';
 const resumeAt = args.indexOf('--resume');
 const sessionId = resumeAt >= 0 ? args[resumeAt + 1] : 'sess-1';
 const out = (obj) => process.stdout.write(JSON.stringify(obj));
 
-for (const rel of (process.env.FAKE_WRITE ?? '').split(',').filter(Boolean)) {
+const content =
+  mode === 'badfirst'
+    ? resumeAt >= 0
+      ? 'good2'
+      : 'bad'
+    : (process.env.FAKE_CONTENT ?? '書き換えた\n');
+const writes = isTask ? process.env.FAKE_TASK_WRITE : process.env.FAKE_WRITE;
+for (const rel of (writes ?? '').split(',').filter(Boolean)) {
   mkdirSync(path.dirname(rel), { recursive: true });
-  writeFileSync(rel, '書き換えた\n');
+  writeFileSync(rel, content);
 }
 
 if (mode === 'slow') {
@@ -30,5 +43,6 @@ if (mode === 'slow') {
   });
   process.exit(1);
 } else {
-  out({ is_error: false, result: `返事：${args[1]}`, session_id: sessionId });
+  const reply = args.includes('opus') && process.env.FAKE_REPLY;
+  out({ is_error: false, result: reply || `返事：${args[1]}`, session_id: sessionId });
 }

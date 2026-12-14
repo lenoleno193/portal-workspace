@@ -9,6 +9,7 @@ import {
   listProjects,
   getProject,
   listDocs,
+  PORTAL_ID,
   resolveDocFile,
   validateNewProject,
   createProjectFiles,
@@ -25,9 +26,13 @@ import {
   pmPage,
   pmLink,
   newProjectPage,
+  chatHtml,
+  taskCardHtml,
 } from './views.js';
 import { PmRunner } from './pm.js';
-import { loadChat } from './chats.js';
+import { loadChat, saveChat } from './chats.js';
+import { TaskManager, STATES } from './tasks.js';
+import { MAX_REQUEST_TEXT } from './requests.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const defaultRepoDir = path.resolve(here, '..', '..');
@@ -113,6 +118,15 @@ export function createPortalServer(options = {}) {
     timeoutMs: options.pmTimeoutMs,
     env: options.pmEnv,
   });
+  const tasks = new TaskManager({
+    repoDir,
+    dataDir,
+    claudeBin: options.claudeBin,
+    push: options.push,
+    now: options.now,
+    env: options.pmEnv,
+    ...options.taskOptions,
+  });
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
@@ -150,6 +164,10 @@ export function createPortalServer(options = {}) {
     }
     let m = /^\/projects\/([^/]+)\/pm(?:\/(status|cancel))?$/.exec(pathname);
     if (m) return handlePm(req, res, method, m[1], m[2], url);
+    m = /^\/projects\/([^/]+)\/pm\/request$/.exec(pathname);
+    if (m) return handleRequest(req, res, method, m[1]);
+    m = /^\/projects\/([^/]+)\/task\/([A-Za-z0-9-]+)\/(reflect|cancel)$/.exec(pathname);
+    if (m) return handleTask(req, res, method, m[1], m[2], m[3]);
     if (pathname === '/projects/new') return handleNew(req, res, method);
     if (method === 'POST') return notFound(res);
 
@@ -158,16 +176,23 @@ export function createPortalServer(options = {}) {
     const askPortal = { project: 'portal', from: current };
     if (pathname === '/') return send(res, 200, homePage(askPortal));
     if (pathname === '/projects') {
-      return send(res, 200, projectsPage(await listProjects(repoDir), askPortal));
+      await tasks.refresh();
+      return send(res, 200, projectsPage(await listProjects(repoDir), askPortal, liveView(req)));
     }
     m = /^\/projects\/([^/]+)$/.exec(pathname);
     if (m) {
       const project = await getProject(repoDir, m[1]);
       if (!project) return notFound(res);
+      await tasks.refresh();
       return send(
         res,
         200,
-        projectPage(project, await listDocs(project), { project: project.id, from: current }),
+        projectPage(
+          project,
+          await listDocs(project),
+          { project: project.id, from: current },
+          liveView(req),
+        ),
       );
     }
     m = /^\/p\/([^/]+)\/docs\/(.+)$/.exec(req.url.split('?')[0]);
@@ -218,14 +243,31 @@ export function createPortalServer(options = {}) {
 
     if (action === 'status' && method !== 'POST') {
       const chat = await loadChat(dataDir, id);
-      return send(res, 200, JSON.stringify({ ...pm.status(id), messages: chat.messages }), {
-        'Content-Type': 'application/json; charset=utf-8',
-      });
+      const from = cleanFrom(url.searchParams.get('from'));
+      await tasks.refresh(); // 反映中なら、history.log から結果を読む
+      const task = taskView(req, id);
+      return send(
+        res,
+        200,
+        JSON.stringify({
+          ...pm.status(id),
+          messages: chat.messages,
+          chatHtml: chatHtml(chat.messages, { base: pmBase(id), from }),
+          task,
+          taskHtml: taskCardHtml(task, { from }),
+        }),
+        { 'Content-Type': 'application/json; charset=utf-8' },
+      );
     }
     if (!action && method !== 'POST') {
       const from = cleanFrom(url.searchParams.get('from'));
       const chat = await loadChat(dataDir, id);
-      return send(res, 200, pmPage({ project, chat, status: pm.status(id), from }));
+      await tasks.refresh();
+      return send(
+        res,
+        200,
+        pmPage({ project, chat, status: pm.status(id), from, task: taskView(req, id) }),
+      );
     }
     if (method !== 'POST' || (action && action !== 'cancel')) return notFound(res);
 
@@ -262,6 +304,104 @@ export function createPortalServer(options = {}) {
     const result = await pm.start(id, text, from);
     if (result.busy) return page(409, '前の返事を待っています。終わってから送ってください');
     return redirect(res, back);
+  }
+
+  const pmBase = (id) => `/projects/${encodeURIComponent(id)}/pm`;
+
+  // 画面に出す作業の形（試作の URL は、見ているページの Host から作る）
+  function taskView(req, project) {
+    const t = tasks.forProject(project);
+    return t ? tasks.view(t, req.headers.host ?? '') : null;
+  }
+
+  // 一覧に小さく出す、いま動いている作業
+  function liveView(req) {
+    const t = tasks.activeTask();
+    return t ? tasks.view(t, req.headers.host ?? '') : null;
+  }
+
+  // 「直す担当に頼む」：会話の依頼の項目から、作業を 1 つ作る
+  async function handleRequest(req, res, method, name) {
+    if (method !== 'POST') return notFound(res);
+    const project = await getProject(repoDir, name);
+    if (!project) return notFound(res);
+    const id = project.id;
+    let form;
+    try {
+      form = await readForm(req, MAX_PM_BODY);
+    } catch {
+      return send(res, 400, 'Bad Request', { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    const from = cleanFrom(form.get('from'));
+    const back = pmLink(id, from);
+    const refuse = async (status, notice) =>
+      send(
+        res,
+        status,
+        pmPage({
+          project,
+          chat: await loadChat(dataDir, id),
+          status: pm.status(id),
+          from,
+          notice,
+          task: taskView(req, id),
+        }),
+      );
+    if (id !== PORTAL_ID) return refuse(400, 'このプロジェクトの直す担当は次の段で作ります');
+    if (pm.status(id).running)
+      return refuse(409, 'PM の返事を待っています。終わってから押してください');
+    const chat = await loadChat(dataDir, id);
+    const item = chat.messages[Number(form.get('index'))];
+    if (!item || item.kind !== 'request' || item.taskId) {
+      return refuse(400, 'この依頼は、もう頼んであるか、見つかりません');
+    }
+    const result = await tasks.create({
+      project: id,
+      instruction: String(item.text).slice(0, MAX_REQUEST_TEXT),
+    });
+    if (result.busy) {
+      return refuse(
+        409,
+        `いま作業（${result.task.id}・${STATES[result.task.state]}）が進んでいます。終わるか、やめてから頼んでください`,
+      );
+    }
+    item.taskId = result.task.id;
+    await saveChat(dataDir, id, chat);
+    return redirect(res, back);
+  }
+
+  // 「本番に反映」「やめる」
+  async function handleTask(req, res, method, name, taskId, action) {
+    if (method !== 'POST') return notFound(res);
+    const project = await getProject(repoDir, name);
+    if (!project) return notFound(res);
+    const id = project.id;
+    await tasks.ready();
+    const task = tasks.get(taskId);
+    if (!task || task.project !== id) return notFound(res);
+    let form;
+    try {
+      form = await readForm(req, MAX_PM_BODY);
+    } catch {
+      return send(res, 400, 'Bad Request', { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    const from = cleanFrom(form.get('from'));
+    const result = action === 'reflect' ? await tasks.reflect(taskId) : await tasks.cancel(taskId);
+    if (!result.ok) {
+      return send(
+        res,
+        409,
+        pmPage({
+          project,
+          chat: await loadChat(dataDir, id),
+          status: pm.status(id),
+          from,
+          notice: result.error,
+          task: taskView(req, id),
+        }),
+      );
+    }
+    return redirect(res, pmLink(id, from));
   }
 
   // プロジェクトを起こす：確かめる → フォルダを作る → commit → PM の最初の発言
@@ -315,6 +455,7 @@ export function createPortalServer(options = {}) {
     return send(res, 200, data, { 'Content-Type': type });
   }
 
+  // 起動したら、途中で止まった作業の片付けと、反映中の結果の確認をする
   const server = http.createServer((req, res) => {
     handle(req, res).catch((err) => {
       console.error(err);
@@ -322,6 +463,9 @@ export function createPortalServer(options = {}) {
         send(res, 500, 'Internal Server Error', { 'Content-Type': 'text/plain; charset=utf-8' });
       } else res.end();
     });
+  });
+  server.on('listening', () => {
+    tasks.refresh().catch((err) => console.error(err));
   });
   return server;
 }

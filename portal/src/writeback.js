@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 // 同時に git を触ると index.lock で失敗するので、1 つずつ順番に行う
 let queue = Promise.resolve();
 
-function git(repoDir, args) {
+export function git(repoDir, args) {
   return new Promise((resolve) => {
     execFile(
       'git',
@@ -86,6 +86,14 @@ async function runNewProject(repoDir, name, push) {
 
 export function commitNewProject({ repoDir, name, push }) {
   const job = queue.then(() => runNewProject(repoDir, name, push));
+  queue = job.catch(() => {});
+  return job;
+}
+
+// 作業の枝のマージなど、ほかの場所からも同じ順番待ちを通して git を触る
+// fn は、その順番が来たときに動く。複数の git をまとめて 1 つの順番にできる
+export function inGitQueue(fn) {
+  const job = queue.then(fn);
   queue = job.catch(() => {});
   return job;
 }

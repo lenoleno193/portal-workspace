@@ -1,15 +1,15 @@
 // PM（claude -p）を呼ぶ。プロジェクトごとに同時には 1 つだけ動かす
-import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { loadChat, saveChat } from './chats.js';
 import { writeBack } from './writeback.js';
 import { PORTAL_ID } from './projects.js';
+import { runCommand } from './proc.js';
+import { splitRequests } from './requests.js';
 
 export const TIMEOUT_MS = 10 * 60 * 1000;
 export const LOGIN_MESSAGE =
   'ラズパイの Claude のログインが切れています（直し方は第 2 段で作ります）';
-const MAX_OUTPUT = 4 * 1024 * 1024;
 const LOGIN_RE = /oauth|authenticate|\b401\b|log ?in|logged in/i;
 
 export const defaultClaudeBin = path.join(os.homedir(), '.local', 'bin', 'claude');
@@ -22,10 +22,20 @@ export function docsRelPath(name) {
 export function buildArgs({ text, name, from, sessionId }) {
   const docs = docsRelPath(name);
   const where = from || '（指定なし）';
+  const canFix = name === PORTAL_ID;
+  const fixRule = canFix
+    ? 'コードの直しが必要なときは、直す担当（別の Claude）への指示を、返事の最後に次の形で書いてください。' +
+      '持ち主が「直す担当に頼む」ボタンを押すと、直す担当が直して、試作で見せます。' +
+      '指示は短く具体的に（何を・どこを・どう確かめるか）。コードは portal/src の中だけが対象です。\n' +
+      '[依頼]\n（指示の本文）\n[/依頼]'
+    : 'コードの直しが必要なときは、「このプロジェクトの直す担当は次の段で作ります」と伝えてください。' +
+      '[依頼] の形は書かないでください。';
   const system =
     `あなたは開発ポータルのプロジェクト「${name}」の PM です。` +
     '最初に README.md と common/rules.md と、そのプロジェクトの docs/ を読んでください。' +
-    `書き換えてよいのはそのプロジェクトの ${docs}/ だけです。` +
+    `書き換えてよいのはそのプロジェクトの ${docs}/ の資料だけです。` +
+    'あなたはコードを直せません。「直せます」「直しておきます」と言わないでください。' +
+    `${fixRule} ` +
     `持ち主はいま「${where}」を見ています。返事は日本語で短くしてください。`;
   const args = ['-p', text.startsWith('-') ? ` ${text}` : text, '--output-format', 'json'];
   args.push('--model', 'opus');
@@ -134,7 +144,15 @@ export class PmRunner {
       const parsed = parseOutput(outcome);
       if (parsed.ok) {
         if (parsed.sessionId) chat.sessionId = parsed.sessionId;
-        add(parsed.text || '（返事は空でした）');
+        const { text: reply, requests } = splitRequests(parsed.text);
+        if (reply || requests.length === 0) add(reply || '（返事は空でした）');
+        for (const body of requests) {
+          if (name === PORTAL_ID) {
+            chat.messages.push({ role: 'pm', kind: 'request', text: body, at: at() });
+          } else {
+            add(`このプロジェクトの直す担当は次の段で作ります。（PM が出した指示：${body}）`);
+          }
+        }
       } else {
         add(parsed.text);
       }
@@ -160,48 +178,11 @@ export class PmRunner {
   }
 
   #spawn(entry, args) {
-    return new Promise((resolve) => {
-      const isScript = /\.(c|m)?js$/i.test(this.claudeBin); // テスト用の偽物は node で動かす
-      const cmd = isScript ? process.execPath : this.claudeBin;
-      const full = isScript ? [this.claudeBin, ...args] : args;
-      let child;
-      try {
-        child = spawn(cmd, full, {
-          cwd: this.repoDir,
-          env: this.env,
-          stdio: ['ignore', 'pipe', 'pipe'], // 標準入力は閉じる
-          windowsHide: true,
-        });
-      } catch (err) {
-        resolve({ code: -1, stdout: '', stderr: String(err.message) });
-        return;
-      }
-      entry.child = child;
-      if (entry.cancelled) child.kill(); // 起動の途中で中止が押されたとき
-      let stdout = '';
-      let stderr = '';
-      const timer = setTimeout(() => {
-        entry.timedOut = true;
-        child.kill();
-      }, this.timeoutMs);
-      child.stdout.on('data', (c) => {
-        if (stdout.length < MAX_OUTPUT) stdout += c;
-      });
-      child.stderr.on('data', (c) => {
-        if (stderr.length < MAX_OUTPUT) stderr += c;
-      });
-      let finished = false;
-      const finish = (code) => {
-        if (finished) return;
-        finished = true;
-        clearTimeout(timer);
-        resolve({ code, stdout, stderr });
-      };
-      child.on('error', (err) => {
-        stderr += String(err.message);
-        finish(-1);
-      });
-      child.on('close', (code) => finish(code ?? -1));
+    return runCommand(this.claudeBin, args, {
+      cwd: this.repoDir,
+      env: this.env,
+      timeoutMs: this.timeoutMs,
+      control: entry,
     });
   }
 }

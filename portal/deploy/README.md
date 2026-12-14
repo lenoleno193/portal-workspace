@@ -39,6 +39,16 @@ portal/deploy/release.sh
 返事が 30 秒以内に来なければ、前の版に自動で戻って終了コード 1 で終わります。
 `--port 番号` で確かめる番号を変えられます。環境変数 `PORTAL_RELEASES`（置き場）、`PORTAL_SERVICE`（サービス名）で試験用に切り替えられます。
 
+## 画面の「本番に反映」から入れ替える
+
+直す担当の作業を「本番に反映」で押すと、ポータルが main にマージしたあと `release.sh` を動かします。
+`release.sh` はポータル自身（portal-dev）を再起動するので、ポータルの子プロセスにはしません。
+`PORTAL_RELEASE_CMD`（既定は `sudo systemd-run --quiet --collect --unit=portal-release-<id> --uid=lenon --setenv=HOME=/home/lenon <REPO_DIR>/portal/deploy/release.sh`）で、systemd の別のユニットとして切り離して動かします。
+
+- sudo がパスワードなしで `systemd-run` を使えること（ユーザー lenon）が前提です。
+- 結果は `~/portal-releases/history.log`（`PORTAL_RELEASES` で変更）の「成功」「失敗」の行を、ポータルが起動したあとに読んで画面に出します。
+- 動いている最中の様子は `journalctl -u portal-release-<id>` でも見られます。
+
 ## 手で前の版に戻す
 
 ```

@@ -83,12 +83,12 @@ export function homePage(ask) {
   });
 }
 
-export function projectsPage(projects, ask) {
+export function projectsPage(projects, ask, live = null) {
   const rows = projects
     .map(
       (
         p,
-      ) => `<div class="card"><div class="row"><h3><a href="/projects/${esc(p.id)}">${esc(p.title)}</a></h3></div>
+      ) => `<div class="card"><div class="row"><h3><a href="/projects/${esc(p.id)}">${esc(p.title)}</a></h3>${live?.project === p.id ? taskPill(live) : ''}</div>
 <p class="small">資料 ${p.docCount} 件 ／ 最終更新 ${esc(formatDate(p.updated))}</p></div>`,
     )
     .join('\n');
@@ -104,7 +104,7 @@ ${rows || '<p class="small">プロジェクトはまだありません。</p>'}`
 
 const later = '<p class="small">次の版で使えるようになります。</p>';
 
-export function projectPage(project, docs, ask) {
+export function projectPage(project, docs, ask, live = null) {
   const id = esc(project.id);
   const hasOverview = docs.some((d) => d.name === 'overview.html');
   const overview = hasOverview
@@ -122,7 +122,7 @@ export function projectPage(project, docs, ask) {
     ask,
     title: project.title,
     body: `<div class="crumb"><a href="/">トップ</a> ＞ <a href="/projects">作る</a> ＞ ${esc(project.title)}</div>
-<h1>${esc(project.title)}</h1>
+<h1>${esc(project.title)}</h1>${live?.project === project.id ? `<p>${taskPill(live)}</p>` : ''}
 <div class="boxes">
 <details class="box" open><summary>1. 概要</summary>${overview}</details>
 <details class="box"><summary>2. 既存のものの使い方</summary>${later}</details>
@@ -152,30 +152,95 @@ export function notFoundPage() {
   });
 }
 
-function messageHtml(m) {
+// 作業の状態の色（色だけに頼らず、文字も出す）
+const STATE_PILL = {
+  preparing: 'p-b',
+  fixing: 'p-b',
+  checking: 'p-b',
+  trial: 'p-y',
+  releasing: 'p-b',
+  done: 'p-g',
+  failed: 'p-r',
+  cancelled: 'p-n',
+};
+
+export function formatElapsed(sec) {
+  const m = Math.floor(sec / 60);
+  return m > 0 ? `${m} 分 ${sec % 60} 秒` : `${sec} 秒`;
+}
+
+function messageHtml(m, ctx, index) {
+  if (m.kind === 'request') {
+    const done = m.taskId
+      ? `<span class="small">頼みました（作業 ${esc(m.taskId)}）</span>`
+      : `<form method="post" action="${ctx.base}/request"><input type="hidden" name="from" value="${esc(ctx.from)}"><input type="hidden" name="index" value="${index}"><button class="btn sm" type="submit">直す担当に頼む</button></form>`;
+    return `<div class="msg pm request"><small>直す担当への依頼</small>${esc(m.text)}${done}</div>`;
+  }
   const note = m.kind === 'note';
   const cls = m.role === 'you' ? 'me' : 'pm';
   const who = m.role === 'you' ? '' : '<small>PM</small>';
   return `<div class="msg ${cls}${note ? ' note' : ''}">${note ? '' : who}${esc(m.text)}</div>`;
 }
 
+// 会話の中身（画面の初めと、2 秒ごとの様子見の両方で同じものを使う）
+export function chatHtml(messages, ctx) {
+  return messages.map((m, i) => messageHtml(m, ctx, i)).join('\n');
+}
+
+// 「作業」の札。ctx = { from }。経過時間は、画面の script が .tsec に入れる
+export function taskCardHtml(t, ctx, withSec = false) {
+  if (!t) return '';
+  const act = `/projects/${encodeURIComponent(t.project)}/task/${encodeURIComponent(t.id)}`;
+  const hidden = `<input type="hidden" name="from" value="${esc(ctx.from)}">`;
+  const log = t.log.length
+    ? `<ul class="tlog">${t.log.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`
+    : '';
+  const trial = t.trialUrl
+    ? `<p><a class="btn sub sm" href="${esc(t.trialUrl)}" target="_blank" rel="noopener">試作を開く（別の窓）</a> <span class="small">${esc(t.trialUrl)}</span></p>`
+    : '';
+  const result = t.result ? `<div class="note">${esc(t.result)}</div>` : '';
+  const buttons = [];
+  if (t.canReflect) {
+    buttons.push(
+      `<form method="post" action="${act}/reflect">${hidden}<button class="btn" type="submit">本番に反映</button></form>`,
+    );
+  }
+  if (t.canCancel) {
+    buttons.push(
+      `<form method="post" action="${act}/cancel">${hidden}<button class="btn sub" type="submit">やめる</button></form>`,
+    );
+  }
+  const sec = withSec ? formatElapsed(t.elapsedSec) : '';
+  return `<div class="card task"><div class="row"><h3>作業</h3><span class="pill ${STATE_PILL[t.state] ?? 'p-n'}">${esc(t.label)}</span><span class="small">経過 <span class="tsec">${sec}</span></span></div>
+<p class="small">指示：${esc(t.instruction)}</p>${trial}${log}${result}<div class="row">${buttons.join('')}</div></div>`;
+}
+
+// プロジェクトの一覧・画面に出す、小さな札
+export function taskPill(t) {
+  if (!t || !t.active) return '';
+  const text =
+    t.state === 'trial' ? '試作で確認待ち' : t.state === 'releasing' ? '反映中' : '作業中';
+  return `<span class="pill ${STATE_PILL[t.state]}">${text}</span>`;
+}
+
 // PM との相談の画面。JS が無くても、再読み込みで使える
-export function pmPage({ project, chat, status, from, notice = '', draft = '' }) {
+export function pmPage({ project, chat, status, from, notice = '', draft = '', task = null }) {
   const id = encodeURIComponent(project.id);
   const base = `/projects/${id}/pm`;
   const back = from
     ? `<a id="back" href="${esc(from)}">← 元の画面へ戻る</a>`
     : `<a id="back" href="/projects/${id}">← プロジェクトへ戻る</a>`;
-  const msgs = chat.messages.map(messageHtml).join('\n');
+  const msgs = chatHtml(chat.messages, { base, from });
   const slow = status.elapsedSec > 20;
   const waiting = status.running
     ? `<div class="think" id="think">${slow ? 'もう少しかかっています' : '考え中'}<span class="dots"></span> <span id="sec">${status.elapsedSec}</span> 秒</div>
 <form method="post" action="${base}/cancel" id="cancelform"><input type="hidden" name="from" value="${esc(from)}"><button class="btn sub sm" type="submit">中止する</button></form>`
     : '';
   const err = notice ? `<div class="err">${esc(notice)}</div>` : '';
-  const refresh = status.running
-    ? `<noscript><meta http-equiv="refresh" content="5"></noscript>`
-    : '';
+  const refresh =
+    status.running || task?.active
+      ? `<noscript><meta http-equiv="refresh" content="5"></noscript>`
+      : '';
   const page = layout({
     title: `PM との相談（${project.title}）`,
     body: `<div class="crumb">${back}</div>
@@ -184,6 +249,7 @@ export function pmPage({ project, chat, status, from, notice = '', draft = '' })
 <p class="small">「${esc(project.title)}」の会話です。返事は数十秒かかることがあります。</p>
 ${err}
 <div class="chat" id="chat">${msgs || '<p class="small" id="empty">まだ会話はありません。</p>'}</div>
+<div id="taskbox">${taskCardHtml(task, { from }, true)}</div>
 <div id="wait">${waiting}</div>
 <form class="chatform" method="post" action="${base}" id="sendform">
 <input type="hidden" name="from" value="${esc(from)}">
@@ -195,32 +261,35 @@ ${err}
   return page.replace('</head>', `${refresh}</head>`);
 }
 
-// 2 秒ごとに状態を見て、変わったら会話を描き直す
+// 2 秒ごとに状態を見て、変わったら会話と作業の札を描き直す
 const PM_SCRIPT = `
 (function () {
   var base = '__BASE__';
   var chat = document.getElementById('chat');
   var wait = document.getElementById('wait');
+  var taskbox = document.getElementById('taskbox');
   var t = document.getElementById('t');
   var sb = document.getElementById('sb');
   var from = document.querySelector('#sendform input[name=from]').value;
-  var shown = chat.querySelectorAll('.msg').length;
+  var lastChat = null;
+  var lastTask = null;
   var wasRunning = !!document.getElementById('think');
+  function fmt(sec) {
+    var m = Math.floor(sec / 60);
+    return m > 0 ? m + ' 分 ' + (sec % 60) + ' 秒' : sec + ' 秒';
+  }
   function render(s) {
-    if (s.messages.length !== shown) {
-      chat.textContent = '';
-      s.messages.forEach(function (m) {
-        var d = document.createElement('div');
-        d.className = 'msg ' + (m.role === 'you' ? 'me' : 'pm') + (m.kind === 'note' ? ' note' : '');
-        if (m.role !== 'you' && m.kind !== 'note') {
-          var sm = document.createElement('small'); sm.textContent = 'PM'; d.appendChild(sm);
-        }
-        d.appendChild(document.createTextNode(m.text));
-        chat.appendChild(d);
-      });
-      shown = s.messages.length;
-      window.scrollTo(0, document.body.scrollHeight);
+    if (lastChat !== null && s.chatHtml !== lastChat) window.scrollTo(0, document.body.scrollHeight);
+    if (s.chatHtml !== lastChat) {
+      chat.innerHTML = s.chatHtml || '<p class="small" id="empty">まだ会話はありません。</p>';
+      lastChat = s.chatHtml;
     }
+    if (s.taskHtml !== lastTask) {
+      taskbox.innerHTML = s.taskHtml;
+      lastTask = s.taskHtml;
+    }
+    var ts = taskbox.querySelector('.tsec');
+    if (ts && s.task) ts.textContent = fmt(s.task.elapsedSec);
     wait.textContent = '';
     if (s.running) {
       var d = document.createElement('div'); d.className = 'think';
@@ -235,7 +304,7 @@ const PM_SCRIPT = `
     wasRunning = s.running;
   }
   function poll() {
-    fetch(base + '/status', { credentials: 'same-origin', cache: 'no-store' })
+    fetch(base + '/status?from=' + encodeURIComponent(from), { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) { return r.ok ? r.json() : null; })
       .then(function (s) { if (s) render(s); })
       .catch(function () {});
