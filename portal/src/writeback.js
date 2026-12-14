@@ -59,3 +59,33 @@ export function writeBack({ repoDir, name, docsRel, push }) {
   queue = job.catch(() => {});
   return job;
 }
+
+// 新しいプロジェクトの project.json と docs/.gitkeep だけを commit（と push）する
+// 同じ順番待ちを使うので、PM の書き戻しと同時には git を触らない
+// 失敗したら index に足したものを戻して { ok: false, error } を返す（フォルダの片づけは呼んだ側）
+async function runNewProject(repoDir, name, push) {
+  const rel = `projects/${name}`;
+  const files = [`${rel}/project.json`, `${rel}/docs/.gitkeep`];
+  const add = await git(repoDir, ['add', '--', ...files]);
+  if (!add.ok) return { ok: false, error: `記録（add）に失敗しました：${firstLine(add.stderr)}` };
+  const commit = await git(repoDir, ['commit', '-m', `[${name}] プロジェクトを起こす`, '--', rel]);
+  if (!commit.ok) {
+    await git(repoDir, ['reset', '-q', '--', ...files]);
+    return {
+      ok: false,
+      error: `記録（commit）に失敗しました：${firstLine(commit.stderr || commit.stdout)}`,
+    };
+  }
+  if (!push) return { ok: true, pushError: '' };
+  const pushed = await git(repoDir, ['push']);
+  return {
+    ok: true,
+    pushError: pushed.ok ? '' : firstLine(pushed.stderr) || 'push に失敗しました',
+  };
+}
+
+export function commitNewProject({ repoDir, name, push }) {
+  const job = queue.then(() => runNewProject(repoDir, name, push));
+  queue = job.catch(() => {});
+  return job;
+}

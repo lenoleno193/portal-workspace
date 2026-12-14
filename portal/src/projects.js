@@ -1,5 +1,5 @@
 // プロジェクトの読み取りと、資料（docs/）の安全な取り出し
-import { readdir, stat, realpath } from 'node:fs/promises';
+import { readdir, stat, realpath, readFile, mkdir, writeFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 export const NAME_RE = /^[A-Za-z0-9_-]+$/;
@@ -11,6 +11,22 @@ function projectFor(repoDir, id) {
     return { id, title: 'ポータル', dir: path.join(repoDir, 'portal') };
   }
   return { id, title: id, dir: path.join(repoDir, 'projects', id) };
+}
+
+// project.json の表示名。無い・壊れている・空のときは null
+async function readTitle(dir) {
+  try {
+    const data = JSON.parse(await readFile(path.join(dir, 'project.json'), 'utf8'));
+    const t = typeof data?.title === 'string' ? data.title.trim() : '';
+    return t || null;
+  } catch {
+    return null;
+  }
+}
+
+async function withTitle(project) {
+  if (project.id === PORTAL_ID) return project;
+  return { ...project, title: (await readTitle(project.dir)) ?? project.title };
 }
 
 async function isDir(p) {
@@ -45,6 +61,7 @@ export async function listDocs(project) {
 }
 
 async function summarize(project) {
+  project = await withTitle(project);
   const docs = await listDocs(project);
   const updated = docs.length ? docs[0].mtime : null;
   return { ...project, docCount: docs.length, updated };
@@ -74,7 +91,7 @@ export async function getProject(repoDir, id) {
   if (!NAME_RE.test(id)) return null;
   const project = projectFor(repoDir, id);
   if (!(await isDir(project.dir))) return null;
-  return project;
+  return withTitle(project);
 }
 
 export function isInside(root, target) {
@@ -119,3 +136,61 @@ export async function resolveDocFile(project, rawSegments) {
     return null;
   }
 }
+
+// ---- プロジェクトを起こす ----
+export const NEW_NAME_RE = /^[a-z][a-z0-9-]{1,39}$/;
+export const MAX_TITLE = 40;
+export const MAX_IDEA = 2000;
+
+// 入力を確かめる。問題があれば { error }、よければ { name, title, idea }
+export async function validateNewProject(repoDir, input) {
+  const name = String(input.name ?? '').trim();
+  const title = String(input.title ?? '').trim();
+  const idea = String(input.idea ?? '')
+    .replace(/\r\n/g, '\n')
+    .trim();
+  if (!NEW_NAME_RE.test(name)) {
+    return {
+      error:
+        'フォルダ名は、英小文字・数字・ハイフンだけで、先頭は英小文字、2〜40 文字にしてください（例：step-dojo）',
+    };
+  }
+  if (name === PORTAL_ID) return { error: '「portal」は使えません。ほかの名前にしてください' };
+  if (await isDir(path.join(repoDir, 'projects', name))) {
+    return { error: `「${name}」はもうあります。ほかの名前にしてください` };
+  }
+  if (title.length < 1 || title.length > MAX_TITLE) {
+    return { error: `表示名は 1〜${MAX_TITLE} 文字で入れてください` };
+  }
+  if (idea.length > MAX_IDEA) {
+    return { error: `思いつきは ${MAX_IDEA} 文字までです（いま ${idea.length} 文字）` };
+  }
+  return { name, title, idea };
+}
+
+// フォルダと 2 つのファイルを作る（src/ は作らない）。同じ名前が先にできていたら { exists: true }
+export async function createProjectFiles(repoDir, { name, title }, now = new Date()) {
+  const dir = path.join(repoDir, 'projects', name);
+  await mkdir(path.join(repoDir, 'projects'), { recursive: true });
+  try {
+    await mkdir(dir);
+  } catch (err) {
+    if (err.code === 'EEXIST') return { exists: true };
+    throw err;
+  }
+  try {
+    await mkdir(path.join(dir, 'docs'));
+    await writeFile(
+      path.join(dir, 'project.json'),
+      JSON.stringify({ title, createdAt: now.toISOString() }, null, 2) + '\n',
+      'utf8',
+    );
+    await writeFile(path.join(dir, 'docs', '.gitkeep'), '');
+  } catch (err) {
+    await rm(dir, { recursive: true, force: true });
+    throw err;
+  }
+  return { exists: false, dir };
+}
+
+export const removeProjectDir = (dir) => rm(dir, { recursive: true, force: true });

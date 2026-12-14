@@ -97,7 +97,7 @@ export function projectsPage(projects, ask) {
     title: 'プロジェクト一覧',
     body: `<div class="crumb"><a href="/">トップ</a> ＞ 作る</div>
 <h1>プロジェクト一覧</h1>
-<span class="btn off">＋ 新しいプロジェクトを起こす（次の版で）</span>
+<p><a class="btn" href="/projects/new">＋ 新しいプロジェクトを起こす</a></p>
 ${rows || '<p class="small">プロジェクトはまだありません。</p>'}`,
   });
 }
@@ -243,3 +243,25 @@ const PM_SCRIPT = `
   setInterval(poll, 2000);
 })();
 `;
+
+// プロジェクトを起こす画面。入力を間違えたときは、入れた内容を残して理由を出す
+export function newProjectPage({ values = {}, error = '' } = {}) {
+  const err = error ? `<div class="err">${esc(error)}</div>` : '';
+  return layout({
+    title: 'プロジェクトを起こす',
+    body: `<div class="crumb"><a href="/">トップ</a> ＞ <a href="/projects">作る</a> ＞ 起こす</div>
+<h1>プロジェクトを起こす</h1>
+${err}
+<form method="post" action="/projects/new">
+<label for="n">フォルダ名</label>
+<input id="n" name="name" type="text" required maxlength="40" pattern="[a-z][a-z0-9\\-]{1,39}" autocapitalize="none" autocomplete="off" placeholder="例：step-dojo" value="${esc(values.name ?? '')}">
+<p class="small">英小文字・数字・ハイフンだけ。先頭は英小文字で、2〜40 文字。あとから変えられません。</p>
+<label for="t">表示名</label>
+<input id="t" name="title" type="text" required maxlength="40" placeholder="例：歩数道場" value="${esc(values.title ?? '')}">
+<label for="i">ざっくりした思いつき</label>
+<textarea id="i" name="idea" maxlength="2000" placeholder="例：毎月の出費をスマホでさっと記録して、月末に見返したい">${esc(values.idea ?? '')}</textarea>
+<p class="small">短くても大丈夫です（2000 文字まで）。この後、PM が質問します。</p>
+<p><button class="btn big" type="submit">PM に相談して始める</button></p>
+</form>`,
+  });
+}

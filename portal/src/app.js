@@ -5,7 +5,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
 import { loadAuth, verifyLogin, LoginLimiter, SessionStore, SESSION_MS, LOCK_MS } from './auth.js';
-import { listProjects, getProject, listDocs, resolveDocFile } from './projects.js';
+import {
+  listProjects,
+  getProject,
+  listDocs,
+  resolveDocFile,
+  validateNewProject,
+  createProjectFiles,
+  removeProjectDir,
+} from './projects.js';
+import { commitNewProject } from './writeback.js';
 import {
   loginPage,
   homePage,
@@ -15,6 +24,7 @@ import {
   notFoundPage,
   pmPage,
   pmLink,
+  newProjectPage,
 } from './views.js';
 import { PmRunner } from './pm.js';
 import { loadChat } from './chats.js';
@@ -140,6 +150,7 @@ export function createPortalServer(options = {}) {
     }
     let m = /^\/projects\/([^/]+)\/pm(?:\/(status|cancel))?$/.exec(pathname);
     if (m) return handlePm(req, res, method, m[1], m[2], url);
+    if (pathname === '/projects/new') return handleNew(req, res, method);
     if (method === 'POST') return notFound(res);
 
     // どの画面にも付く「PM に相談」の帯。ポータル全体の話は、ポータルの PM につなぐ
@@ -251,6 +262,42 @@ export function createPortalServer(options = {}) {
     const result = await pm.start(id, text, from);
     if (result.busy) return page(409, '前の返事を待っています。終わってから送ってください');
     return redirect(res, back);
+  }
+
+  // プロジェクトを起こす：確かめる → フォルダを作る → commit → PM の最初の発言
+  async function handleNew(req, res, method) {
+    if (method !== 'POST') return send(res, 200, newProjectPage());
+    let form;
+    try {
+      form = await readForm(req, MAX_PM_BODY);
+    } catch {
+      return send(res, 400, 'Bad Request', { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    const values = {
+      name: (form.get('name') ?? '').trim(),
+      title: (form.get('title') ?? '').trim(),
+      idea: form.get('idea') ?? '',
+    };
+    const fail = (status, error) => send(res, status, newProjectPage({ values, error }));
+    const checked = await validateNewProject(repoDir, values);
+    if (checked.error) return fail(400, checked.error);
+    const { name, title, idea } = checked;
+
+    const made = await createProjectFiles(repoDir, { name, title }, new Date(now()));
+    if (made.exists) return fail(400, `「${name}」はもうあります。ほかの名前にしてください`);
+    const result = await commitNewProject({ repoDir, name, push: pm.push });
+    if (!result.ok) {
+      await removeProjectDir(made.dir); // 途中のまま残さない（同じ名前でやり直せるように）
+      return fail(500, result.error);
+    }
+    if (result.pushError) console.error(`push に失敗しました（${name}）：${result.pushError}`);
+
+    const first =
+      `新しいプロジェクト『${title}』を起こしました。思いつき：${idea || '（まだ書いていません）'}。` +
+      '誰が使うか・何ができたら成功かなどを 1 つずつ質問して、' +
+      '決まったら docs/overview.html（概要。共通ルールの資料の書き方に従う）を書いてください。';
+    await pm.start(name, first, '/projects/new');
+    return redirect(res, pmLink(name, ''));
   }
 
   async function handleDoc(res, repo, name, rest) {
