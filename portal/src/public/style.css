@@ -57,7 +57,8 @@ ul,ol{margin:.4em 0;padding-left:1.4em}
 .dots::after{content:"";animation:d 1.2s steps(4) infinite}
 @keyframes d{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
 .chatform{position:sticky;bottom:0;background:#f6f7f9;padding:.5em 0;display:flex;gap:.5em}
-.chatform textarea{min-height:3em;height:3em}
+.chatform textarea{min-height:6em;height:6em}
+.chatform .btn{flex-shrink:0;white-space:nowrap}
 .ctx{background:#eaf1ff;border:1.5px solid #3b6fd4;border-radius:8px;padding:.4em .8em;font-size:.9rem}
 .tablebox{overflow-x:auto;margin:.8em 0}
 table{border-collapse:collapse;width:100%;background:#fff;font-size:.93rem;min-width:520px}
