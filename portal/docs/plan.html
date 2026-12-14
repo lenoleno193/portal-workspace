@@ -116,6 +116,7 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <h2 id="s3">3. 並行して、または後で片付けること</h2>
 <div class="tablebox"><table>
 <tr><th>やること</th><th>いつ</th></tr>
+<tr><td>PM と話す画面の直し（2026-12-14 に持ち主から）：①入力欄を縦に大きくする（いまは高さ 3 行ぶん）。②「送る」ボタンの文字が縦に折り返す。入力欄が横幅いっぱいを取り、ボタンが押しつぶされるため。直し方の案：<code>portal/src/public/style.css</code> の <code>.chatform textarea</code> の高さを 6 行ぶん程度に広げ、<code>.chatform .btn</code> に <code>flex-shrink:0; white-space:nowrap</code> を付ける</td><td>次に portal/src を直せるとき</td></tr>
 <tr><td>共通ルールを CLAUDE.md（PC・ラズパイ）に反映し、CLAUDE.md は「portal-workspace の入口（README）を読む」形に薄くする（2026-12-14 に済み）</td><td>① の前後。早いほどよい</td></tr>
 <tr><td>「設計の段階で試作を作る」を共通ルールに入れるか決める</td><td>② の前</td></tr>
 <tr><td>ラズパイに開発の道具（.NET・lint など）を入れ、出先でどこまで組み立てられるか確かめる</td><td>④ の前</td></tr>
