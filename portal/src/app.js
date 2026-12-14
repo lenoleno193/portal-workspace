@@ -46,7 +46,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 export const defaultRepoDir = path.resolve(here, '..', '..');
 export const defaultDataDir = path.join(os.homedir(), '.portal-data');
 
-const COOKIE = 'portal_sid';
+// ログインの印の名前。ブラウザは番号（ポート）が違っても同じ住所なら印を共有するので、
+// 本番（8800）と試作（8801）で上書きし合わないよう、名前に番号を入れる
+export const cookieNameFor = (port) => `portal_sid_${port || 8800}`;
+const COOKIE = cookieNameFor(process.env.PORT);
 const MAX_BODY = 4096;
 const MAX_PM_BODY = 64 * 1024; // 日本語は % で書かれて長くなるので広めにとる
 const MAX_PM_TEXT = 4000; // 発言の最大の文字数
