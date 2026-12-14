@@ -171,3 +171,11 @@ test('資料：docs/ の外を指すシンボリックリンクは 404', () =>
       }
     },
   ));
+
+test('ログインの印の名前は番号ごとに分ける（本番と試作で上書きし合わない）', async () => {
+  const { cookieNameFor } = await import('../app.js');
+  assert.equal(cookieNameFor('8800'), 'portal_sid_8800');
+  assert.equal(cookieNameFor('8801'), 'portal_sid_8801');
+  assert.notEqual(cookieNameFor('8800'), cookieNameFor('8801'));
+  assert.equal(cookieNameFor(undefined), 'portal_sid_8800');
+});
