@@ -90,7 +90,7 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <div class="fig"><svg viewBox="0 0 440 196" role="img" aria-label="次にやることの順"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="bx" x="8" y="8" width="424" height="44" rx="8"/><text class="ts b" x="20" y="35">1. スマホから使えるか試す</text><text class="te z sm" x="420" y="35">持ち主</text><line class="arrow" x1="220" y1="52" x2="220" y2="72"/><rect class="bx" x="8" y="72" width="424" height="44" rx="8"/><text class="ts b" x="20" y="99">2. PM と話す画面を直す</text><text class="te z sm" x="420" y="99">PM・下の AI</text><line class="arrow" x1="220" y1="116" x2="220" y2="136"/><rect class="bx" x="8" y="136" width="424" height="44" rx="8"/><text class="ts b" x="20" y="163">3. 出先から PM と進める形へ</text><text class="te z sm" x="420" y="163">持ち主・PM</text></svg><p class="cap">上から順に。</p></div>
 <ol>
 <li>パスワードを決めて、スマホから第 1 段を試す（ラズパイの 8800 番）。気づいたことは PM に伝える</li>
-<li>PM と話す画面の直し（2026-12-14 に持ち主から）：入力欄を縦に大きくし、「送る」の文字が縦に折り返さないようにする。原因と直し方は下の「3. 並行・後で」の表を見る</li>
+<li>PM と話す画面の直し（2026-12-14 に持ち主から）：入力欄を縦に大きくし、「送る」の文字が縦に折り返さないようにする。原因と直し方は下の「3. 並行・後で」の表を見る。あわせて、PM の返事の中の資料をリンクで開けるようにする（2026-12-15 に持ち主から）</li>
 <li>ここまで済んだら、出先からラズパイの PM と進める形に移り、④ 第 2 段に入る</li>
 </ol>
 <p>まだ決めていないのは「下の AI の呼び方（第 2 段で決める）」と「本番ポータルの URL・番号（本番を作るとき）」の 2 つだけ。</p>
@@ -117,6 +117,7 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <div class="tablebox"><table>
 <tr><th>やること</th><th>いつ</th></tr>
 <tr><td>PM と話す画面の直し（2026-12-14 に持ち主から）：①入力欄を縦に大きくする（いまは高さ 3 行ぶん）。②「送る」ボタンの文字が縦に折り返す。入力欄が横幅いっぱいを取り、ボタンが押しつぶされるため。直し方の案：<code>portal/src/public/style.css</code> の <code>.chatform textarea</code> の高さを 6 行ぶん程度に広げ、<code>.chatform .btn</code> に <code>flex-shrink:0; white-space:nowrap</code> を付ける</td><td>次に portal/src を直せるとき</td></tr>
+<tr><td>PM の返事の中の資料をリンクで開けるようにする（2026-12-15 に持ち主から）。いまは返事をただの文字として出しているので（<code>portal/src/views.js</code> の 182 行目）、リンクにならない。直し方の案：文字を安全に変換したあと、<code>portal/docs/〜.html</code> や <code>docs/〜.html</code> のような資料の場所を、資料を見る画面（<code>/p/&lt;プロジェクト&gt;/docs/&lt;名前&gt;</code>）へのリンクに置き換える。単体テストも一緒に書く</td><td>次に portal/src を直せるとき</td></tr>
 <tr><td>共通ルールを CLAUDE.md（PC・ラズパイ）に反映し、CLAUDE.md は「portal-workspace の入口（README）を読む」形に薄くする（2026-12-14 に済み）</td><td>① の前後。早いほどよい</td></tr>
 <tr><td>「設計の段階で試作を作る」を共通ルールに入れるか決める</td><td>② の前</td></tr>
 <tr><td>ラズパイに開発の道具（.NET・lint など）を入れ、出先でどこまで組み立てられるか確かめる</td><td>④ の前</td></tr>
