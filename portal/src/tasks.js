@@ -8,7 +8,7 @@ import path from 'node:path';
 import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { git, inGitQueue } from './writeback.js';
 import { runCommand, resolveCommand } from './proc.js';
-import { defaultClaudeBin, parseOutput } from './pm.js';
+import { defaultClaudeBin, parseOutput, pathRule } from './pm.js';
 import { writeJson } from './store.js';
 
 export const STATES = {
@@ -42,12 +42,13 @@ export const AGENT_SYSTEM =
   '最後に npm test と npm run lint を通してください。' +
   '何をしたかを日本語で 3 行以内で答えてください。';
 
-const AGENT_TOOLS = [
+// 書き込みの許可は作業場所の絶対の場所で渡す（直す担当が cd しても範囲がずれないように）
+export const agentTools = (workDir) => [
   'Read',
   'Glob',
   'Grep',
-  'Edit(portal/src/**)',
-  'Write(portal/src/**)',
+  pathRule('Edit', workDir, SRC_REL),
+  pathRule('Write', workDir, SRC_REL),
   'Bash(npm test:*)',
   'Bash(npm run lint:*)',
   'Bash(npx prettier:*)',
@@ -55,6 +56,20 @@ const AGENT_TOOLS = [
 
 // 予想した失敗（画面にそのまま出せる文を持つ）
 class Failure extends Error {}
+
+// claude の出力（JSON）から、許可が下りなかった操作の対象を取り出す
+export function deniedPaths(stdout) {
+  try {
+    const list = JSON.parse(stdout)?.permission_denials;
+    if (!Array.isArray(list)) return [];
+    return list.map((d) => {
+      const i = d?.tool_input ?? {};
+      return `${d?.tool_name ?? '?'} ${i.file_path ?? i.command ?? ''}`.trim().slice(0, 120);
+    });
+  } catch {
+    return [];
+  }
+}
 
 const tailOf = (s, n) => (s.length > n ? s.slice(-n) : s);
 const firstLine = (s) =>
@@ -317,7 +332,12 @@ export class TaskManager {
     const args = ['-p', prompt.startsWith('-') ? ` ${prompt}` : prompt];
     args.push('--output-format', 'json', '--model', 'sonnet');
     if (resume) args.push('--resume', task.sessionId);
-    args.push('--append-system-prompt', AGENT_SYSTEM, '--allowedTools', ...AGENT_TOOLS);
+    args.push(
+      '--append-system-prompt',
+      AGENT_SYSTEM,
+      '--allowedTools',
+      ...agentTools(task.workDir),
+    );
     control.timedOut = false;
     const out = await runCommand(this.claudeBin, args, {
       cwd: task.workDir,
@@ -334,6 +354,13 @@ export class TaskManager {
     const parsed = parseOutput(out);
     if (!parsed.ok) throw new Failure(`直す担当の呼び出しに失敗しました：${parsed.text}`);
     if (parsed.sessionId) task.sessionId = parsed.sessionId;
+    const denied = deniedPaths(out.stdout);
+    if (denied.length) {
+      await this.#log(
+        task,
+        `許可が下りなかった操作が ${denied.length} 件ありました：${denied.slice(0, 3).join('、')}`,
+      );
+    }
     task.summary = parsed.text.slice(0, 600);
     await this.#log(task, `直す担当の答え：${firstLine(parsed.text) || '（空でした）'}`);
   }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, writeFileSync, appendFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TaskManager, splitCommand } from '../tasks.js';
+import { TaskManager, splitCommand, deniedPaths } from '../tasks.js';
 import { makeGitEnv, git, freePort, waitFor } from './helper.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -116,7 +116,9 @@ test('直す → 確かめる → 試作 → 反映 → 反映した（portal/sr
       assert.equal(args[0], '-p');
       assert.match(args[1], /画面の文言を直してください/);
       assert.ok(args.includes('sonnet'));
-      assert.ok(args.includes('Edit(portal/src/**)'));
+      // 書き込みの許可は作業場所の絶対の場所（cd されてもずれない）
+      const edit = args.find((a) => a.startsWith('Edit('));
+      assert.match(edit, /^Edit\(\/\/.*\/portal\/src\/\*\*\)$/);
       assert.ok(args.includes('Bash(npm test:*)'));
       assert.ok(args.includes('--append-system-prompt'));
       assert.match(args[args.indexOf('--append-system-prompt') + 1], /あなたは直す担当/);
@@ -340,3 +342,11 @@ test('再起動したとき、途中で止まった作業は失敗にして片�
     assert.ok(!existsSync(workPath(r.task.id)));
     void env;
   }));
+
+test('許可が下りなかった操作を、出力から取り出す', () => {
+  const out = JSON.stringify({
+    permission_denials: [{ tool_name: 'Edit', tool_input: { file_path: '/w/portal/src/a.js' } }],
+  });
+  assert.deepEqual(deniedPaths(out), ['Edit /w/portal/src/a.js']);
+  assert.deepEqual(deniedPaths('JSON ではない'), []);
+});

@@ -78,6 +78,10 @@ test('引数：--resume は会話の番号があるときだけ。allowedTools �
   ]);
   const prompt = first[first.indexOf('--append-system-prompt') + 1];
   assert.match(prompt, /プロジェクト「alpha」の PM/);
+  // repoDir があれば、絶対の場所の形（「//」で始まる）にする
+  const abs = buildArgs({ text: 'x', name: 'alpha', from: '', repoDir: '/home/u/repo' });
+  const edit = abs.find((x) => x.startsWith('Edit('));
+  assert.match(edit, /^Edit\(\/\/.*home\/u\/repo\/projects\/alpha\/docs\/\*\*\)$/);
   assert.match(prompt, /common\/rules\.md/);
   assert.match(prompt, /「\/projects\/alpha」を見ています/);
   assert.equal(buildArgs({ text: '-x', name: 'a', from: '' })[1], ' -x');

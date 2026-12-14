@@ -19,7 +19,15 @@ export function docsRelPath(name) {
   return name === PORTAL_ID ? 'portal/docs' : `projects/${name}/docs`;
 }
 
-export function buildArgs({ text, name, from, sessionId }) {
+// 書き込みの許可の決まり。repoDir があれば絶対の場所で書く（「//」で始まる形）。
+// 相手が cd で場所を移しても、許可の範囲がずれないようにするため
+export function pathRule(tool, repoDir, rel) {
+  if (!repoDir) return `${tool}(${rel}/**)`;
+  const abs = path.resolve(repoDir, rel).split(path.sep).join('/');
+  return `${tool}(/${abs.startsWith('/') ? abs : `/${abs}`}/**)`;
+}
+
+export function buildArgs({ text, name, from, sessionId, repoDir }) {
   const docs = docsRelPath(name);
   const where = from || '（指定なし）';
   const canFix = name === PORTAL_ID;
@@ -47,8 +55,8 @@ export function buildArgs({ text, name, from, sessionId }) {
     'Read',
     'Glob',
     'Grep',
-    `Edit(${docs}/**)`,
-    `Write(${docs}/**)`,
+    pathRule('Edit', repoDir, docs),
+    pathRule('Write', repoDir, docs),
   );
   return args;
 }
@@ -129,7 +137,7 @@ export class PmRunner {
   }
 
   async #run(name, entry, chat, text, from) {
-    const args = buildArgs({ text, name, from, sessionId: chat.sessionId });
+    const args = buildArgs({ text, name, from, sessionId: chat.sessionId, repoDir: this.repoDir });
     const outcome = await this.#spawn(entry, args);
     const at = () => new Date(this.now()).toISOString();
     const add = (t) => chat.messages.push({ role: 'pm', text: t, at: at() });
