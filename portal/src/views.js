@@ -14,10 +14,19 @@ export function formatDate(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+export function pmLink(project, from) {
+  const q = from ? `?from=${encodeURIComponent(from)}` : '';
+  return `/projects/${encodeURIComponent(project)}/pm${q}`;
+}
+
 // 全ページの枠。loggedIn のときだけ「ログアウト」を出す
-export function layout({ title, body, loggedIn = true }) {
+// ask があれば、下の帯に「PM に相談」を出す（ask = { project, from }）
+export function layout({ title, body, loggedIn = true, ask = null }) {
   const logout = loggedIn
     ? '<form method="post" action="/logout"><button class="out" type="submit">ログアウト</button></form>'
+    : '';
+  const askbar = ask
+    ? `<div class="askbar"><div class="in"><small>いま見ている画面：<br>${esc(title)}</small><a class="btn pm" href="${esc(pmLink(ask.project, ask.from))}">PM に相談</a></div></div>`
     : '';
   return `<!DOCTYPE html>
 <html lang="ja">
@@ -32,6 +41,7 @@ export function layout({ title, body, loggedIn = true }) {
 <main>
 ${body}
 </main>
+${askbar}
 </body></html>
 `;
 }
@@ -59,8 +69,9 @@ ${form}`,
   });
 }
 
-export function homePage() {
+export function homePage(ask) {
   return layout({
+    ask,
     title: '開発ポータル',
     body: `<h1>開発ポータル</h1>
 <p>どちらに進みますか。</p>
@@ -72,7 +83,7 @@ export function homePage() {
   });
 }
 
-export function projectsPage(projects) {
+export function projectsPage(projects, ask) {
   const rows = projects
     .map(
       (
@@ -82,6 +93,7 @@ export function projectsPage(projects) {
     )
     .join('\n');
   return layout({
+    ask,
     title: 'プロジェクト一覧',
     body: `<div class="crumb"><a href="/">トップ</a> ＞ 作る</div>
 <h1>プロジェクト一覧</h1>
@@ -92,7 +104,7 @@ ${rows || '<p class="small">プロジェクトはまだありません。</p>'}`
 
 const later = '<p class="small">次の版で使えるようになります。</p>';
 
-export function projectPage(project, docs) {
+export function projectPage(project, docs, ask) {
   const id = esc(project.id);
   const hasOverview = docs.some((d) => d.name === 'overview.html');
   const overview = hasOverview
@@ -107,6 +119,7 @@ export function projectPage(project, docs) {
         .join('')}</ul>`
     : '<p>まだありません</p>';
   return layout({
+    ask,
     title: project.title,
     body: `<div class="crumb"><a href="/">トップ</a> ＞ <a href="/projects">作る</a> ＞ ${esc(project.title)}</div>
 <h1>${esc(project.title)}</h1>
@@ -116,7 +129,7 @@ export function projectPage(project, docs) {
 <details class="box" open><summary>3. 設計書と資料</summary>${docList}</details>
 <details class="box"><summary>4. やることリスト</summary>${later}</details>
 <details class="box"><summary>5. プロジェクトだけのルール</summary>${later}</details>
-<details class="box"><summary>6. PM との相談</summary>${later}</details>
+<details class="box" open><summary>6. PM との相談</summary><p>このプロジェクトの会話です。資料の直しもここで頼めます。</p><p><a class="btn pm" href="${esc(pmLink(project.id, `/projects/${project.id}`))}">PM と話す</a></p></details>
 </div>`,
   });
 }
@@ -138,3 +151,95 @@ export function notFoundPage() {
 <p><a href="/">トップへ戻る</a></p>`,
   });
 }
+
+function messageHtml(m) {
+  const note = m.kind === 'note';
+  const cls = m.role === 'you' ? 'me' : 'pm';
+  const who = m.role === 'you' ? '' : '<small>PM</small>';
+  return `<div class="msg ${cls}${note ? ' note' : ''}">${note ? '' : who}${esc(m.text)}</div>`;
+}
+
+// PM との相談の画面。JS が無くても、再読み込みで使える
+export function pmPage({ project, chat, status, from, notice = '', draft = '' }) {
+  const id = encodeURIComponent(project.id);
+  const base = `/projects/${id}/pm`;
+  const back = from
+    ? `<a id="back" href="${esc(from)}">← 元の画面へ戻る</a>`
+    : `<a id="back" href="/projects/${id}">← プロジェクトへ戻る</a>`;
+  const msgs = chat.messages.map(messageHtml).join('\n');
+  const slow = status.elapsedSec > 20;
+  const waiting = status.running
+    ? `<div class="think" id="think">${slow ? 'もう少しかかっています' : '考え中'}<span class="dots"></span> <span id="sec">${status.elapsedSec}</span> 秒</div>
+<form method="post" action="${base}/cancel" id="cancelform"><input type="hidden" name="from" value="${esc(from)}"><button class="btn sub sm" type="submit">中止する</button></form>`
+    : '';
+  const err = notice ? `<div class="err">${esc(notice)}</div>` : '';
+  const refresh = status.running
+    ? `<noscript><meta http-equiv="refresh" content="5"></noscript>`
+    : '';
+  const page = layout({
+    title: `PM との相談（${project.title}）`,
+    body: `<div class="crumb">${back}</div>
+<h1>PM との相談</h1>
+<div class="ctx">いま見ている画面：${esc(from || '（指定なし）')}</div>
+<p class="small">「${esc(project.title)}」の会話です。返事は数十秒かかることがあります。</p>
+${err}
+<div class="chat" id="chat">${msgs || '<p class="small" id="empty">まだ会話はありません。</p>'}</div>
+<div id="wait">${waiting}</div>
+<form class="chatform" method="post" action="${base}" id="sendform">
+<input type="hidden" name="from" value="${esc(from)}">
+<textarea id="t" name="text" placeholder="PM に伝えたいこと" required${status.running ? ' disabled' : ''}>${esc(draft)}</textarea>
+<button class="btn" id="sb" type="submit"${status.running ? ' disabled' : ''}>送る</button>
+</form>
+<script>${PM_SCRIPT.replace('__BASE__', base)}</script>`,
+  });
+  return page.replace('</head>', `${refresh}</head>`);
+}
+
+// 2 秒ごとに状態を見て、変わったら会話を描き直す
+const PM_SCRIPT = `
+(function () {
+  var base = '__BASE__';
+  var chat = document.getElementById('chat');
+  var wait = document.getElementById('wait');
+  var t = document.getElementById('t');
+  var sb = document.getElementById('sb');
+  var from = document.querySelector('#sendform input[name=from]').value;
+  var shown = chat.querySelectorAll('.msg').length;
+  var wasRunning = !!document.getElementById('think');
+  function render(s) {
+    if (s.messages.length !== shown) {
+      chat.textContent = '';
+      s.messages.forEach(function (m) {
+        var d = document.createElement('div');
+        d.className = 'msg ' + (m.role === 'you' ? 'me' : 'pm') + (m.kind === 'note' ? ' note' : '');
+        if (m.role !== 'you' && m.kind !== 'note') {
+          var sm = document.createElement('small'); sm.textContent = 'PM'; d.appendChild(sm);
+        }
+        d.appendChild(document.createTextNode(m.text));
+        chat.appendChild(d);
+      });
+      shown = s.messages.length;
+      window.scrollTo(0, document.body.scrollHeight);
+    }
+    wait.textContent = '';
+    if (s.running) {
+      var d = document.createElement('div'); d.className = 'think';
+      d.textContent = (s.elapsedSec > 20 ? 'もう少しかかっています' : '考え中') + '… ' + s.elapsedSec + ' 秒';
+      var f = document.createElement('form'); f.method = 'post'; f.action = base + '/cancel';
+      var h = document.createElement('input'); h.type = 'hidden'; h.name = 'from'; h.value = from;
+      var b = document.createElement('button'); b.type = 'submit'; b.className = 'btn sub sm'; b.textContent = '中止する';
+      f.appendChild(h); f.appendChild(b); wait.appendChild(d); wait.appendChild(f);
+    }
+    t.disabled = sb.disabled = s.running;
+    if (wasRunning && !s.running) t.focus();
+    wasRunning = s.running;
+  }
+  function poll() {
+    fetch(base + '/status', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (s) { if (s) render(s); })
+      .catch(function () {});
+  }
+  setInterval(poll, 2000);
+})();
+`;

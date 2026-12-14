@@ -13,7 +13,11 @@ import {
   projectPage,
   markdownPage,
   notFoundPage,
+  pmPage,
+  pmLink,
 } from './views.js';
+import { PmRunner } from './pm.js';
+import { loadChat } from './chats.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const defaultRepoDir = path.resolve(here, '..', '..');
@@ -21,6 +25,8 @@ export const defaultDataDir = path.join(os.homedir(), '.portal-data');
 
 const COOKIE = 'portal_sid';
 const MAX_BODY = 4096;
+const MAX_PM_BODY = 64 * 1024; // 日本語は % で書かれて長くなるので広めにとる
+const MAX_PM_TEXT = 4000; // 発言の最大の文字数
 
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -56,13 +62,13 @@ function send(res, status, body, headers = {}) {
 const redirect = (res, to, headers = {}) => send(res, 302, '', { Location: to, ...headers });
 const notFound = (res) => send(res, 404, notFoundPage());
 
-function readForm(req) {
+function readForm(req, limit = MAX_BODY) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
     req.on('data', (c) => {
       size += c.length;
-      if (size > MAX_BODY) {
+      if (size > limit) {
         reject(new Error('too large'));
         req.destroy();
       } else chunks.push(c);
@@ -89,6 +95,14 @@ export function createPortalServer(options = {}) {
   const now = options.now ?? Date.now;
   const limiter = new LoginLimiter(now);
   const sessions = new SessionStore(now);
+  const pm = new PmRunner({
+    repoDir,
+    dataDir,
+    claudeBin: options.claudeBin,
+    push: options.push,
+    timeoutMs: options.pmTimeoutMs,
+    env: options.pmEnv,
+  });
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
@@ -124,17 +138,26 @@ export function createPortalServer(options = {}) {
       sessions.destroy(sid);
       return redirect(res, '/login', { 'Set-Cookie': cookie('', 0) });
     }
+    let m = /^\/projects\/([^/]+)\/pm(?:\/(status|cancel))?$/.exec(pathname);
+    if (m) return handlePm(req, res, method, m[1], m[2], url);
     if (method === 'POST') return notFound(res);
 
-    if (pathname === '/') return send(res, 200, homePage());
+    // どの画面にも付く「PM に相談」の帯。ポータル全体の話は、ポータルの PM につなぐ
+    const current = pathname + url.search;
+    const askPortal = { project: 'portal', from: current };
+    if (pathname === '/') return send(res, 200, homePage(askPortal));
     if (pathname === '/projects') {
-      return send(res, 200, projectsPage(await listProjects(repoDir)));
+      return send(res, 200, projectsPage(await listProjects(repoDir), askPortal));
     }
-    let m = /^\/projects\/([^/]+)$/.exec(pathname);
+    m = /^\/projects\/([^/]+)$/.exec(pathname);
     if (m) {
       const project = await getProject(repoDir, m[1]);
       if (!project) return notFound(res);
-      return send(res, 200, projectPage(project, await listDocs(project)));
+      return send(
+        res,
+        200,
+        projectPage(project, await listDocs(project), { project: project.id, from: current }),
+      );
     }
     m = /^\/p\/([^/]+)\/docs\/(.+)$/.exec(req.url.split('?')[0]);
     if (m) return handleDoc(res, repoDir, m[1], m[2]);
@@ -169,6 +192,65 @@ export function createPortalServer(options = {}) {
     const after = limiter.waitSeconds();
     const message = after > 0 ? lockMessage(after) : 'ユーザー名かパスワードが違います';
     return send(res, 401, loginPage({ message }));
+  }
+
+  // 戻り先・「見ている画面」は、このポータルの中のパスだけを受け付ける
+  function cleanFrom(v) {
+    const s = String(v ?? '').slice(0, 200);
+    return /^\/(?!\/)[A-Za-z0-9_\-./%?=&]*$/.test(s) ? s : '';
+  }
+
+  async function handlePm(req, res, method, name, action, url) {
+    const project = await getProject(repoDir, name);
+    if (!project) return notFound(res);
+    const id = project.id;
+
+    if (action === 'status' && method !== 'POST') {
+      const chat = await loadChat(dataDir, id);
+      return send(res, 200, JSON.stringify({ ...pm.status(id), messages: chat.messages }), {
+        'Content-Type': 'application/json; charset=utf-8',
+      });
+    }
+    if (!action && method !== 'POST') {
+      const from = cleanFrom(url.searchParams.get('from'));
+      const chat = await loadChat(dataDir, id);
+      return send(res, 200, pmPage({ project, chat, status: pm.status(id), from }));
+    }
+    if (method !== 'POST' || (action && action !== 'cancel')) return notFound(res);
+
+    let form;
+    try {
+      form = await readForm(req, MAX_PM_BODY);
+    } catch {
+      return send(res, 400, 'Bad Request', { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    const from = cleanFrom(form.get('from'));
+    const back = pmLink(id, from);
+    if (action === 'cancel') {
+      pm.cancel(id);
+      return redirect(res, back);
+    }
+    const text = (form.get('text') ?? '').trim();
+    if (!text) return redirect(res, back);
+    const page = async (status, notice) =>
+      send(
+        res,
+        status,
+        pmPage({
+          project,
+          chat: await loadChat(dataDir, id),
+          status: pm.status(id),
+          from,
+          notice,
+          draft: text,
+        }),
+      );
+    if (text.length > MAX_PM_TEXT) {
+      return page(400, `長すぎます（${MAX_PM_TEXT} 文字までです）。分けて送ってください`);
+    }
+    const result = await pm.start(id, text, from);
+    if (result.busy) return page(409, '前の返事を待っています。終わってから送ってください');
+    return redirect(res, back);
   }
 
   async function handleDoc(res, repo, name, rest) {

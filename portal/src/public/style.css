@@ -78,3 +78,6 @@ th{background:#e8eef9}
 .hero .off b{display:block;font-size:1.4rem;color:#777}
 .err{background:#fde3e0;border:1.5px solid #c0392b;border-radius:8px;padding:.5em .8em;margin:.6em 0}
 .btn.off{background:#aab;cursor:default;pointer-events:none}
+
+.msg.note{align-self:center;max-width:94%;font-size:.85rem;color:#555}
+.think{margin:.4em 0}

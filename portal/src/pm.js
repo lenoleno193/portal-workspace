@@ -1,0 +1,207 @@
+// PM（claude -p）を呼ぶ。プロジェクトごとに同時には 1 つだけ動かす
+import { spawn } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
+import { loadChat, saveChat } from './chats.js';
+import { writeBack } from './writeback.js';
+import { PORTAL_ID } from './projects.js';
+
+export const TIMEOUT_MS = 10 * 60 * 1000;
+export const LOGIN_MESSAGE =
+  'ラズパイの Claude のログインが切れています（直し方は第 2 段で作ります）';
+const MAX_OUTPUT = 4 * 1024 * 1024;
+const LOGIN_RE = /oauth|authenticate|\b401\b|log ?in|logged in/i;
+
+export const defaultClaudeBin = path.join(os.homedir(), '.local', 'bin', 'claude');
+
+// 資料フォルダ（REPO_DIR からの相対パス。区切りは / ）
+export function docsRelPath(name) {
+  return name === PORTAL_ID ? 'portal/docs' : `projects/${name}/docs`;
+}
+
+export function buildArgs({ text, name, from, sessionId }) {
+  const docs = docsRelPath(name);
+  const where = from || '（指定なし）';
+  const system =
+    `あなたは開発ポータルのプロジェクト「${name}」の PM です。` +
+    '最初に README.md と common/rules.md と、そのプロジェクトの docs/ を読んでください。' +
+    `書き換えてよいのはそのプロジェクトの ${docs}/ だけです。` +
+    `持ち主はいま「${where}」を見ています。返事は日本語で短くしてください。`;
+  const args = ['-p', text.startsWith('-') ? ` ${text}` : text, '--output-format', 'json'];
+  args.push('--model', 'opus');
+  if (sessionId) args.push('--resume', sessionId);
+  args.push(
+    '--append-system-prompt',
+    system,
+    '--allowedTools',
+    'Read',
+    'Glob',
+    'Grep',
+    `Edit(${docs}/**)`,
+    `Write(${docs}/**)`,
+  );
+  return args;
+}
+
+// claude の出力（JSON）を読む。失敗の種類も見分ける
+export function parseOutput({ code, stdout, stderr }) {
+  let json = null;
+  try {
+    json = JSON.parse(stdout);
+  } catch {
+    // JSON でなければ下で失敗として扱う
+  }
+  const resultText = typeof json?.result === 'string' ? json.result : '';
+  const failed = code !== 0 || !json || json.is_error === true;
+  if (!failed) {
+    return { ok: true, text: resultText, sessionId: json.session_id ?? null };
+  }
+  const detail = [resultText, stderr, json ? '' : stdout].join('\n');
+  if (LOGIN_RE.test(detail)) return { ok: false, login: true, text: LOGIN_MESSAGE };
+  const line = detail.split('\n').find((l) => l.trim()) ?? '';
+  return {
+    ok: false,
+    text: `PM の呼び出しに失敗しました（終了コード ${code}）${line ? `：${line.slice(0, 200)}` : ''}`,
+  };
+}
+
+export class PmRunner {
+  constructor({ repoDir, dataDir, claudeBin, push, timeoutMs, env, now } = {}) {
+    this.repoDir = repoDir;
+    this.dataDir = dataDir;
+    this.claudeBin = claudeBin ?? process.env.CLAUDE_BIN ?? defaultClaudeBin;
+    this.push = push ?? process.env.PORTAL_GIT_PUSH !== '0';
+    this.timeoutMs = timeoutMs ?? TIMEOUT_MS;
+    this.env = env ?? process.env;
+    this.now = now ?? Date.now;
+    this.running = new Map(); // 名前 → { child, startedAt, cancelled, timedOut, done }
+  }
+
+  status(name) {
+    const r = this.running.get(name);
+    return {
+      running: Boolean(r),
+      elapsedSec: r ? Math.floor((this.now() - r.startedAt) / 1000) : 0,
+    };
+  }
+
+  // 発言を会話に足して、裏で PM を呼ぶ。すぐ戻る。動いている最中なら { busy: true }
+  async start(name, text, from = '') {
+    if (this.running.has(name)) return { busy: true };
+    const entry = { child: null, startedAt: this.now(), cancelled: false, timedOut: false };
+    this.running.set(name, entry); // await の前に押さえて、同時の 2 つ目を防ぐ
+    try {
+      const chat = await loadChat(this.dataDir, name);
+      chat.messages.push({ role: 'you', text, at: new Date(this.now()).toISOString() });
+      await saveChat(this.dataDir, name, chat);
+      entry.done = this.#run(name, entry, chat, text, from).finally(() => {
+        this.running.delete(name);
+      });
+    } catch (err) {
+      this.running.delete(name);
+      throw err;
+    }
+    return { busy: false };
+  }
+
+  // 動いている子プロセスだけを止める
+  cancel(name) {
+    const r = this.running.get(name);
+    if (!r) return false;
+    r.cancelled = true;
+    r.child?.kill();
+    return true;
+  }
+
+  // 終わるまで待つ（テスト用）
+  async wait(name) {
+    await this.running.get(name)?.done;
+  }
+
+  async #run(name, entry, chat, text, from) {
+    const args = buildArgs({ text, name, from, sessionId: chat.sessionId });
+    const outcome = await this.#spawn(entry, args);
+    const at = () => new Date(this.now()).toISOString();
+    const add = (t) => chat.messages.push({ role: 'pm', text: t, at: at() });
+
+    if (entry.cancelled) {
+      add('中止しました。');
+    } else if (entry.timedOut) {
+      add(
+        `時間切れです（${Math.round(this.timeoutMs / 60000)} 分待ちました）。もう一度送ってください。`,
+      );
+    } else {
+      const parsed = parseOutput(outcome);
+      if (parsed.ok) {
+        if (parsed.sessionId) chat.sessionId = parsed.sessionId;
+        add(parsed.text || '（返事は空でした）');
+      } else {
+        add(parsed.text);
+      }
+    }
+    // 中止・失敗でも、途中で資料を書いていれば書き戻す
+    try {
+      const note = await writeBack({
+        repoDir: this.repoDir,
+        name,
+        docsRel: docsRelPath(name),
+        push: this.push,
+      });
+      if (note) chat.messages.push({ role: 'pm', kind: 'note', text: note, at: at() });
+    } catch (err) {
+      chat.messages.push({
+        role: 'pm',
+        kind: 'note',
+        text: `資料の書き戻しに失敗しました：${err.message}`,
+        at: at(),
+      });
+    }
+    await saveChat(this.dataDir, name, chat);
+  }
+
+  #spawn(entry, args) {
+    return new Promise((resolve) => {
+      const isScript = /\.(c|m)?js$/i.test(this.claudeBin); // テスト用の偽物は node で動かす
+      const cmd = isScript ? process.execPath : this.claudeBin;
+      const full = isScript ? [this.claudeBin, ...args] : args;
+      let child;
+      try {
+        child = spawn(cmd, full, {
+          cwd: this.repoDir,
+          env: this.env,
+          stdio: ['ignore', 'pipe', 'pipe'], // 標準入力は閉じる
+          windowsHide: true,
+        });
+      } catch (err) {
+        resolve({ code: -1, stdout: '', stderr: String(err.message) });
+        return;
+      }
+      entry.child = child;
+      if (entry.cancelled) child.kill(); // 起動の途中で中止が押されたとき
+      let stdout = '';
+      let stderr = '';
+      const timer = setTimeout(() => {
+        entry.timedOut = true;
+        child.kill();
+      }, this.timeoutMs);
+      child.stdout.on('data', (c) => {
+        if (stdout.length < MAX_OUTPUT) stdout += c;
+      });
+      child.stderr.on('data', (c) => {
+        if (stderr.length < MAX_OUTPUT) stderr += c;
+      });
+      let finished = false;
+      const finish = (code) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        resolve({ code, stdout, stderr });
+      };
+      child.on('error', (err) => {
+        stderr += String(err.message);
+        finish(-1);
+      });
+      child.on('close', (code) => finish(code ?? -1));
+    });
+  }
+}
