@@ -169,6 +169,18 @@ export function formatElapsed(sec) {
   return m > 0 ? `${m} 分 ${sec % 60} 秒` : `${sec} 秒`;
 }
 
+// 返事の中の資料の場所（docs/〜.html、.md）を、資料を見る画面へのリンクにする。esc のあとの文字に使う
+const DOC_PATH =
+  /(?<![\p{L}\p{N}_./-])(?:projects\/([\w-]+)\/|portal\/)?docs\/[\p{L}\p{N}_./-]+\.(?:html|md)(?![\p{L}\p{N}_])/gu;
+
+export function linkDocs(escaped, projectId) {
+  return escaped.replace(DOC_PATH, (all, id) => {
+    if (all.includes('..')) return all;
+    const name = all.slice(all.indexOf('docs/') + 5);
+    return `<a href="/p/${encodeURIComponent(id || projectId)}/docs/${encodeURIComponent(name)}">${all}</a>`;
+  });
+}
+
 function messageHtml(m, ctx, index) {
   if (m.kind === 'request') {
     const done = m.taskId
@@ -179,7 +191,7 @@ function messageHtml(m, ctx, index) {
   const note = m.kind === 'note';
   const cls = m.role === 'you' ? 'me' : 'pm';
   const who = m.role === 'you' ? '' : '<small>PM</small>';
-  return `<div class="msg ${cls}${note ? ' note' : ''}">${note ? '' : who}${esc(m.text)}</div>`;
+  return `<div class="msg ${cls}${note ? ' note' : ''}">${note ? '' : who}${linkDocs(esc(m.text), ctx.project)}</div>`;
 }
 
 // 会話の中身（画面の初めと、2 秒ごとの様子見の両方で同じものを使う）
@@ -230,7 +242,7 @@ export function pmPage({ project, chat, status, from, notice = '', draft = '', t
   const back = from
     ? `<a id="back" href="${esc(from)}">← 元の画面へ戻る</a>`
     : `<a id="back" href="/projects/${id}">← プロジェクトへ戻る</a>`;
-  const msgs = chatHtml(chat.messages, { base, from });
+  const msgs = chatHtml(chat.messages, { base, from, project: project.id });
   const slow = status.elapsedSec > 20;
   const waiting = status.running
     ? `<div class="think" id="think">${slow ? 'もう少しかかっています' : '考え中'}<span class="dots"></span> <span id="sec">${status.elapsedSec}</span> 秒</div>

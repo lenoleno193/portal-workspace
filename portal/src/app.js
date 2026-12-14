@@ -252,7 +252,7 @@ export function createPortalServer(options = {}) {
         JSON.stringify({
           ...pm.status(id),
           messages: chat.messages,
-          chatHtml: chatHtml(chat.messages, { base: pmBase(id), from }),
+          chatHtml: chatHtml(chat.messages, { base: pmBase(id), from, project: id }),
           task,
           taskHtml: taskCardHtml(task, { from }),
         }),
