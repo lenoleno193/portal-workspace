@@ -228,11 +228,18 @@ export function taskCardHtml(t, ctx, withSec = false) {
 }
 
 // 作業の札の置き場所を分ける。進んでいる作業は会話の下（ボタンを押すため）、終わった作業は会話の上の閉じた枠
+// 終わった作業の結果を、画面の下に出しておく時間（秒）
+export const RECENT_DONE_SEC = 10 * 60;
+
 export function taskPlacement(t, ctx, withSec = false) {
   if (!t) return { activeHtml: '', doneHtml: '' };
   if (t.active) return { activeHtml: taskCardHtml(t, ctx, withSec), doneHtml: '' };
+  // 終わってすぐは、札があった場所（画面の下）に結果を 1 行で出す。見ていた場所で終わったと分かるように
+  const recent = t.finishedAgoSec !== null && t.finishedAgoSec < RECENT_DONE_SEC;
   return {
-    activeHtml: '',
+    activeHtml: recent
+      ? `<div class="taskdone ${t.state === 'done' ? 'ok' : 'ng'}">作業が終わりました：${esc(t.label)}${t.result ? `（${esc(t.result)}）` : ''}</div>`
+      : '',
     doneHtml: `<details class="prevtask"><summary>前の作業：${esc(t.label)}</summary>${taskCardHtml(t, ctx, withSec)}</details>`,
   };
 }

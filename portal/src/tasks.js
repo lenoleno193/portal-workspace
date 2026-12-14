@@ -237,6 +237,9 @@ export class TaskManager {
       trialUrl: trialUp && hostName ? `http://${hostName}:${task.trialPort}/` : null,
       result: task.result ?? '',
       summary: task.summary ?? '',
+      finishedAgoSec: active
+        ? null
+        : Math.max(0, Math.floor((this.now() - (task.finishedAt ?? task.updatedAt)) / 1000)),
       canReflect: task.state === 'trial',
       canCancel: active && task.state !== 'releasing',
     };

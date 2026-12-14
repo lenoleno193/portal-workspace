@@ -88,3 +88,19 @@ test('相談の画面の様子見は、ログイン切れとつながらない�
   assert.ok(html.includes('r.redirected'));
   assert.ok(html.includes('30000'));
 });
+
+test('終わってすぐ（10 分以内）は、画面の下にも結果を 1 行で出す', () => {
+  const just = {
+    ...sampleTask(false, '反映した'),
+    finishedAgoSec: 30,
+    result: '本番に反映しました',
+  };
+  const p = taskPlacement(just, { from: '' });
+  assert.match(p.activeHtml, /作業が終わりました：反映した（本番に反映しました）/);
+  assert.match(p.activeHtml, /class="taskdone ok"/);
+  assert.match(p.doneHtml, /前の作業：反映した/);
+  const old = { ...just, finishedAgoSec: 11 * 60 };
+  assert.equal(taskPlacement(old, { from: '' }).activeHtml, '');
+  const ng = { ...just, state: 'failed', label: '失敗', result: '変更がありませんでした' };
+  assert.match(taskPlacement(ng, { from: '' }).activeHtml, /class="taskdone ng"/);
+});

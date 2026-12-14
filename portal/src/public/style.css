@@ -87,3 +87,6 @@ th{background:#e8eef9}
 .msg.request form{margin:.5em 0 0}
 .card.task .row form{margin:0}
 .tlog{margin:.3em 0;padding-left:1.2em;font-size:.85rem;color:#555}
+.taskdone{margin:.6em 0;padding:.6em .8em;border-radius:8px;font-weight:bold}
+.taskdone.ok{background:#e3f4e8;border:1.5px solid #3a9a5b;color:#1f5c34}
+.taskdone.ng{background:#fde8e8;border:1.5px solid #c0392b;color:#7a1f16}
