@@ -1,0 +1,8 @@
+[Unit]
+Description=開発ポータルの見張り役（返事がなければ前の版に戻す）
+
+[Service]
+Type=oneshot
+User=lenon
+Environment=HOME=/home/lenon
+ExecStart=/home/lenon/portal-releases/watchdog.sh

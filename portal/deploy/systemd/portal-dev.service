@@ -1,0 +1,18 @@
+[Unit]
+Description=開発ポータル（版 current から動かす）
+After=network.target
+
+[Service]
+Type=simple
+User=lenon
+WorkingDirectory=/home/lenon/portal-releases/current
+Environment=HOME=/home/lenon
+Environment=REPO_DIR=/home/lenon/portal-workspace
+Environment=PORT=8800
+EnvironmentFile=-/home/lenon/.config/claude-oauth.env
+ExecStart=/usr/local/bin/node server.js
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
