@@ -227,6 +227,16 @@ export function taskCardHtml(t, ctx, withSec = false) {
 <p class="small">指示：${esc(t.instruction)}</p>${trial}${log}${result}<div class="row">${buttons.join('')}</div></div>`;
 }
 
+// 作業の札の置き場所を分ける。進んでいる作業は会話の下（ボタンを押すため）、終わった作業は会話の上の閉じた枠
+export function taskPlacement(t, ctx, withSec = false) {
+  if (!t) return { activeHtml: '', doneHtml: '' };
+  if (t.active) return { activeHtml: taskCardHtml(t, ctx, withSec), doneHtml: '' };
+  return {
+    activeHtml: '',
+    doneHtml: `<details class="prevtask"><summary>前の作業：${esc(t.label)}</summary>${taskCardHtml(t, ctx, withSec)}</details>`,
+  };
+}
+
 // プロジェクトの一覧・画面に出す、小さな札
 export function taskPill(t) {
   if (!t || !t.active) return '';
@@ -249,6 +259,7 @@ export function pmPage({ project, chat, status, from, notice = '', draft = '', t
 <form method="post" action="${base}/cancel" id="cancelform"><input type="hidden" name="from" value="${esc(from)}"><button class="btn sub sm" type="submit">中止する</button></form>`
     : '';
   const err = notice ? `<div class="err">${esc(notice)}</div>` : '';
+  const { activeHtml, doneHtml } = taskPlacement(task, { from }, true);
   const refresh =
     status.running || task?.active
       ? `<noscript><meta http-equiv="refresh" content="5"></noscript>`
@@ -260,8 +271,9 @@ export function pmPage({ project, chat, status, from, notice = '', draft = '', t
 <div class="ctx">いま見ている画面：${esc(from || '（指定なし）')}</div>
 <p class="small">「${esc(project.title)}」の会話です。返事は数十秒かかることがあります。</p>
 ${err}
+<div id="donebox">${doneHtml}</div>
 <div class="chat" id="chat">${msgs || '<p class="small" id="empty">まだ会話はありません。</p>'}</div>
-<div id="taskbox">${taskCardHtml(task, { from }, true)}</div>
+<div id="taskbox">${activeHtml}</div>
 <div id="wait">${waiting}</div>
 <form class="chatform" method="post" action="${base}" id="sendform">
 <input type="hidden" name="from" value="${esc(from)}">
@@ -280,27 +292,49 @@ const PM_SCRIPT = `
   var chat = document.getElementById('chat');
   var wait = document.getElementById('wait');
   var taskbox = document.getElementById('taskbox');
+  var donebox = document.getElementById('donebox');
   var t = document.getElementById('t');
   var sb = document.getElementById('sb');
   var from = document.querySelector('#sendform input[name=from]').value;
   var lastChat = null;
   var lastTask = null;
+  var lastDone = null;
   var wasRunning = !!document.getElementById('think');
   function fmt(sec) {
     var m = Math.floor(sec / 60);
     return m > 0 ? m + ' 分 ' + (sec % 60) + ' 秒' : sec + ' 秒';
   }
+  // 最後の PM の返事の先頭を上に出す。自分の発言で PM が考え中なら、考え中が見えるよう一番下へ
+  function scrollToReply(running) {
+    var last = chat.lastElementChild;
+    if (running && last && last.classList.contains('me')) {
+      window.scrollTo(0, document.body.scrollHeight);
+      return;
+    }
+    var pms = chat.querySelectorAll('.msg.pm');
+    if (pms.length) pms[pms.length - 1].scrollIntoView({ block: 'start' });
+  }
+  scrollToReply(wasRunning);
   function render(s) {
-    if (lastChat !== null && s.chatHtml !== lastChat) window.scrollTo(0, document.body.scrollHeight);
-    if (s.chatHtml !== lastChat) {
+    var chatChanged = s.chatHtml !== lastChat;
+    if (chatChanged) {
       chat.innerHTML = s.chatHtml || '<p class="small" id="empty">まだ会話はありません。</p>';
+      if (lastChat !== null) scrollToReply(s.running);
       lastChat = s.chatHtml;
     }
     if (s.taskHtml !== lastTask) {
       taskbox.innerHTML = s.taskHtml;
       lastTask = s.taskHtml;
     }
-    var ts = taskbox.querySelector('.tsec');
+    if (s.doneHtml !== lastDone) {
+      // 開いていた枠は、閉じ直さない
+      var wasOpen = donebox.querySelector('details[open]');
+      donebox.innerHTML = s.doneHtml;
+      var d0 = donebox.querySelector('details');
+      if (wasOpen && d0) d0.open = true;
+      lastDone = s.doneHtml;
+    }
+    var ts = document.querySelector('#taskbox .tsec, #donebox .tsec');
     if (ts && s.task) ts.textContent = fmt(s.task.elapsedSec);
     wait.textContent = '';
     if (s.running) {

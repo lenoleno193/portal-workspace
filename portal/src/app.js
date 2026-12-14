@@ -35,7 +35,7 @@ import {
   pmLink,
   newProjectPage,
   chatHtml,
-  taskCardHtml,
+  taskPlacement,
 } from './views.js';
 import { PmRunner } from './pm.js';
 import { loadChat, saveChat } from './chats.js';
@@ -260,6 +260,7 @@ export function createPortalServer(options = {}) {
       const from = cleanFrom(url.searchParams.get('from'));
       await tasks.refresh(); // 反映中なら、history.log から結果を読む
       const task = taskView(req, id);
+      const { activeHtml, doneHtml } = taskPlacement(task, { from });
       return send(
         res,
         200,
@@ -268,7 +269,8 @@ export function createPortalServer(options = {}) {
           messages: chat.messages,
           chatHtml: chatHtml(chat.messages, { base: pmBase(id), from, project: id }),
           task,
-          taskHtml: taskCardHtml(task, { from }),
+          taskHtml: activeHtml,
+          doneHtml,
         }),
         { 'Content-Type': 'application/json; charset=utf-8' },
       );

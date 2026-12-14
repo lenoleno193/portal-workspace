@@ -1,6 +1,46 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { esc, linkDocs, pmPage } from '../views.js';
+import { esc, linkDocs, pmPage, taskPlacement } from '../views.js';
+
+const sampleTask = (active, label) => ({
+  id: 't1',
+  project: 'portal',
+  state: active ? 'trial' : 'done',
+  label,
+  active,
+  instruction: '直す',
+  log: [],
+  elapsedSec: 5,
+  canReflect: active,
+  canCancel: active,
+});
+
+test('進んでいる作業は会話の下、終わった作業は会話の上の閉じた枠に置く', () => {
+  const run = taskPlacement(sampleTask(true, '試作で確認待ち'), { from: '' });
+  assert.match(run.activeHtml, /本番に反映/);
+  assert.equal(run.doneHtml, '');
+  const fin = taskPlacement(sampleTask(false, '反映した'), { from: '' });
+  assert.equal(fin.activeHtml, '');
+  assert.match(fin.doneHtml, /^<details class="prevtask"><summary>前の作業：反映した<\/summary>/);
+  assert.ok(!fin.doneHtml.includes('<details open'));
+  assert.deepEqual(taskPlacement(null, { from: '' }), { activeHtml: '', doneHtml: '' });
+});
+
+test('相談の画面では、終わった作業の枠が会話の前、進んでいる作業の札が会話の後ろに来る', () => {
+  const page = (task) =>
+    pmPage({
+      project: { id: 'portal', title: 'ポータル' },
+      chat: { messages: [] },
+      status: { running: false, elapsedSec: 0 },
+      from: '',
+      task,
+    });
+  const fin = page(sampleTask(false, '失敗'));
+  assert.ok(fin.indexOf('前の作業：失敗') < fin.indexOf('id="chat"'));
+  const run = page(sampleTask(true, '試作で確認待ち'));
+  assert.ok(run.indexOf('id="chat"') < run.indexOf('本番に反映</button>'));
+  assert.ok(!run.includes('前の作業'));
+});
 
 test('資料の場所は、その会話のプロジェクトの資料を見る画面へのリンクになる', () => {
   assert.equal(
