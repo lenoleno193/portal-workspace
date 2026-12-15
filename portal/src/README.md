@@ -75,6 +75,18 @@ PM は資料しか書けません。コードの直しが要るときは、PM �
   `sudo systemd-run --quiet --collect --unit=portal-release-{id} --uid=lenon --setenv=HOME=/home/lenon {repo}/portal/deploy/release.sh`。
 - テストでは偽の claude（`test/fake-claude.js`）・偽の npm（`test/fake-npm.js`）・偽の release（`test/fake-release.js`）と、一時の git リポジトリを使います。
 
+## 使用率のメーター
+
+ヘッダー（ログイン後の全画面）に、Claude の使用率（5 時間・週）を丸いメーターで出します。押すと、リセットの時刻（日本時間）と「今すぐ更新」の欄が開きます。
+
+- 値は `claude -p`（`--model haiku`、約 800 トークン）を呼んで、出力の `rate_limit_event` の行から読みます。終了コードが 0 でなくても、その行があれば使います。
+- **画面を見ている人がいるときだけ**呼びます（定期タイマーは無し）。画面か `GET /usage` が開かれたとき、値が 2 分より古い、またはリセットの時刻を過ぎた枠があれば、裏で 1 回取り直します。
+- 同時に動かすのは 1 つだけ。失敗していても、前の試みから 2 分たつまでは呼び直しません。手で更新する（`POST /usage/refresh`）ときも、前の試みから 15 秒以内は呼びません。時間切れは 60 秒。
+- 失敗したら前の値を残し、画面に「取れませんでした」と出します。
+- 最後の値は `PORTAL_DATA_DIR/usage.json` に保存し、再起動しても出ます（作業場所は `PORTAL_DATA_DIR`）。
+- 画面の JS は `/usage.js`。30 秒ごと（取り直し中は 3 秒ごと）に `/usage` を見ます。タブが隠れている間は見に行きません。
+- テストの `startServer` は、既定ではこの取り直しを切ります（偽の claude の呼び出し回数が狂わないように）。使うときは `usageOptions: { enabled: true }` を渡します。
+
 ## プロジェクトを起こす
 
 一覧の「新しいプロジェクトを起こす」（`/projects/new`）から、フォルダ名・表示名・思いつきを入れます。

@@ -40,6 +40,8 @@ import {
   wishesParts,
   wishesLink,
   FIXER_OFF,
+  usageHtml,
+  USAGE_MARK,
 } from './views.js';
 import {
   loadWishes,
@@ -54,6 +56,7 @@ import { PmRunner } from './pm.js';
 import { loadChat, saveChat } from './chats.js';
 import { TaskManager, STATES } from './tasks.js';
 import { MAX_REQUEST_TEXT } from './requests.js';
+import { UsageMonitor, usageDisplay } from './usage.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const defaultRepoDir = path.resolve(here, '..', '..');
@@ -64,6 +67,7 @@ export const defaultDataDir = path.join(os.homedir(), '.portal-data');
 export const cookieNameFor = (port) => `portal_sid_${port || 8800}`;
 const COOKIE = cookieNameFor(process.env.PORT);
 const MAX_BODY = 4096;
+const JSON_TYPE = { 'Content-Type': 'application/json; charset=utf-8' };
 const MAX_PM_BODY = 64 * 1024; // 日本語は % で書かれて長くなるので広めにとる
 const MAX_PM_TEXT = 4000; // 発言の最大の文字数
 
@@ -71,6 +75,7 @@ const TYPES = {
   '.html': 'text/html; charset=utf-8',
   '.md': 'text/markdown; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
@@ -88,7 +93,11 @@ function parseCookies(header = '') {
   return out;
 }
 
+// ログイン後の画面にあるメーターの印（layout が入れる）を、今の値の HTML に差し替える
 function send(res, status, body, headers = {}) {
+  if (typeof body === 'string' && res.usageHtml && body.includes(USAGE_MARK)) {
+    body = body.replace(USAGE_MARK, () => res.usageHtml());
+  }
   res.writeHead(status, {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
@@ -153,7 +162,18 @@ export function createPortalServer(options = {}) {
     ...options.taskOptions,
   });
 
+  // 使用率の確認（claude の呼び出し）。画面を見ている人がいるときだけ取り直す
+  const usage = new UsageMonitor({
+    dataDir,
+    claudeBin: options.claudeBin,
+    env: options.pmEnv,
+    now: options.now,
+    ...options.usageOptions,
+  });
+  const usageView = () => usageDisplay(usage.get(), now());
+
   async function handle(req, res) {
+    res.usageHtml = () => usageHtml(usageView());
     const url = new URL(req.url, 'http://localhost');
     const pathname = url.pathname;
     const method = req.method;
@@ -185,6 +205,18 @@ export function createPortalServer(options = {}) {
     const sid = parseCookies(req.headers.cookie)[COOKIE];
     if (!sessions.isValid(sid, authMark(await loadAuth(dataDir)))) return redirect(res, '/login');
 
+    if (pathname === '/usage.js' && method !== 'POST') {
+      const js = await readFile(path.join(here, 'public', 'usage.js'));
+      return send(res, 200, js, { 'Content-Type': TYPES['.js'] });
+    }
+    if (pathname === '/usage' && method !== 'POST') {
+      return send(res, 200, JSON.stringify(usageView()), JSON_TYPE);
+    }
+    if (pathname === '/usage/refresh') {
+      if (method !== 'POST') return notFound(res);
+      usage.refresh();
+      return send(res, 200, JSON.stringify(usageDisplay(usage.snapshot(), now())), JSON_TYPE);
+    }
     if (pathname === '/logout' && method === 'POST') {
       sessions.destroy(sid);
       await sessions.saved();
@@ -696,6 +728,7 @@ export function createPortalServer(options = {}) {
   server.on('listening', () => {
     tasks.refresh().catch((err) => console.error(err));
   });
+  server.on('close', () => usage.close()); // 動いている使用率の確認を止める
   server.on('close', () => tasks.close()); // 反映中の見回りのタイマーを止める
   return server;
 }

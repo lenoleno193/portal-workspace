@@ -26,4 +26,17 @@ export default [
       'no-var': 'error',
     },
   },
+  {
+    // ブラウザで動く JS（public/）は module ではなく、document などを使う
+    files: ['public/**/*.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: {
+        document: 'readonly',
+        fetch: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+      },
+    },
+  },
 ];

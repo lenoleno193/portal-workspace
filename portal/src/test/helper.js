@@ -28,7 +28,11 @@ export async function makeEnv({ withAuth = true } = {}) {
 }
 
 export async function startServer(options) {
-  const server = createPortalServer(options);
+  // 使用率の取り直しは、試験では既定で切る（偽の claude の呼び出し回数が狂わないように）
+  const server = createPortalServer({
+    ...options,
+    usageOptions: { enabled: false, ...options?.usageOptions },
+  });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const { port } = server.address();
   return {

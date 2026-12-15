@@ -5,12 +5,29 @@
 // FAKE_TASK_MODE：直す担当のときだけ使う FAKE_MODE
 // FAKE_CONTENT：書くファイルの中身（既定は「書き換えた」）
 // FAKE_REPLY：PM（--model opus）の返事の本文を決める（[依頼] の塊を返したいとき）
+// 使用率の確認（--output-format stream-json で呼ばれたとき）：FAKE_USAGE（出力の全文。無ければ 6% と 22%）、FAKE_USAGE_EXIT（終了コード）
 // FAKE_MODE=badfirst：最初の呼び出しでは中身を bad にして書き、--resume のときは good2 にして書く（1 回目はテストが落ちる版）
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const args = process.argv.slice(2);
 if (process.env.FAKE_LOG) appendFileSync(process.env.FAKE_LOG, `${JSON.stringify(args)}\n`);
+
+if (args.includes('stream-json')) {
+  const win = (u, r) => ({ utilization: u, resetsAt: r, status: 'allowed' });
+  const event = {
+    type: 'rate_limit_event',
+    rate_limit_info: {
+      status: 'allowed',
+      unifiedWindows: { five_hour: win(0.06, 1797341400), seven_day: win(0.22, 1797760800) },
+    },
+  };
+  const lines = [{ type: 'system', subtype: 'init' }, event, { type: 'result', result: '1' }];
+  process.stdout.write(
+    process.env.FAKE_USAGE ?? `${lines.map((l) => JSON.stringify(l)).join('\n')}\n`,
+  );
+  process.exit(Number(process.env.FAKE_USAGE_EXIT ?? 0));
+}
 
 const isTask = args.includes('sonnet'); // 直す担当の呼び出し
 const mode = (isTask && process.env.FAKE_TASK_MODE) || process.env.FAKE_MODE || 'ok';

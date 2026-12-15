@@ -169,7 +169,7 @@ test('相談の画面：上に固定する帯と、開いたとき一番下へ�
     from: '',
   });
   assert.ok(!html.includes('pmbar'));
-  assert.match(html, /class="fixtop"[\s\S]*class="crumb"[\s\S]*PM との相談[\s\S]*<main>/);
+  assert.match(html, /class="fixtop"[\s\S]*class="crumb"[\s\S]*PM との相談[\s\S]*<main[ >]/);
   assert.ok(!html.includes('戻る'));
   assert.match(html, /window\.scrollTo\(0, document\.body\.scrollHeight\)/);
   assert.ok(!html.includes('scrollIntoView'));
@@ -541,4 +541,48 @@ test('相談の画面の script は、構文エラーにならない', () => {
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   assert.ok(scripts.length > 0);
   for (const code of scripts) assert.doesNotThrow(() => new Function(code));
+});
+
+test('左の案内：今いる場所に印が付き、下の帯と同じ行き先・from になる', () => {
+  const project = { id: 'alpha', title: 'A' };
+  const ask = { project: 'alpha', from: '/projects/alpha' };
+  const html = projectPage(project, [], ask);
+  const side = /<nav class="side"[\s\S]*?<\/nav>/.exec(html)[0];
+  assert.match(side, /<span class="on" aria-current="page">概要<\/span>/);
+  assert.match(side, /<a href="\/projects">プロジェクト一覧<\/a>/);
+  assert.match(side, /<a href="\/projects\/alpha\/wishes">要望<\/a>/);
+  // 下の帯の「PM に相談」と同じ行き先（from 付き）
+  const bar = /class="btn pm" href="([^"]+)"/.exec(html)[1];
+  assert.ok(side.includes(`<a href="${bar}">PM相談</a>`));
+  assert.equal((side.match(/aria-current/g) ?? []).length, 1);
+  // 一覧・トップ・新規では、プロジェクトの項目は出ない
+  assert.ok(!projectsPage([], { project: 'portal', from: '/projects' }).includes('sidename'));
+  assert.match(
+    homePage({ project: 'portal', from: '/' }),
+    /<span class="on" aria-current="page">トップ</,
+  );
+  assert.match(newProjectPage(), /<span class="on" aria-current="page">＋ 新規プロジェクト</);
+});
+
+test('左の案内：相談の画面は PM相談 が、要望の画面は 要望 が今いる場所', () => {
+  const project = { id: 'alpha', title: 'A' };
+  const pm = pmPage({
+    project,
+    chat: { messages: [] },
+    status: { running: false, elapsedSec: 0 },
+    from: '/projects/alpha/wishes',
+  });
+  assert.match(pm, /<span class="on" aria-current="page">PM相談<\/span>/);
+  assert.match(pm, /<main class="pm">/);
+  assert.equal((pm.match(/id="taskbox"/g) ?? []).length, 1);
+  const wishes = wishesPage({ project, wishes: [], task: null, records: [], canFix: true });
+  assert.match(wishes, /<span class="on" aria-current="page">要望<\/span>/);
+  assert.match(wishes, /class="cols"/);
+});
+
+test('ログイン画面には左の案内もメーターも出ない', () => {
+  const html = loginPage();
+  assert.ok(!html.includes('class="side"'));
+  assert.ok(!html.includes('<!--usage-->'));
+  assert.match(html, /<body class="guest">/);
 });

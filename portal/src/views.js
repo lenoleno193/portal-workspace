@@ -73,14 +73,73 @@ function askbarHtml(ask) {
   return `<div class="askbar"><div class="in">${links}<a class="btn pm" href="${esc(pmLink(ask.project, ask.from))}" aria-label="PM に相談（${esc(ask.name)}）">PM相談</a></div></div>`;
 }
 
+// 使用率のメーター（ヘッダー用）。d は usage.js の usageDisplay の形
+// 丸いリングは上から時計回りに伸びる。数字・文字でも分かるようにしてある
+// 棒・文字は JS（public/usage.js）が data-w / data-f の印を目当てに書き換える
+const RING_R = 15;
+function gaugeHtml(w) {
+  return `<span class="gauge lv-${w.level}${w.num.length > 2 ? ' wide' : ''}" data-w="${w.key}"><span class="ring"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="track" cx="18" cy="18" r="${RING_R}"/><circle class="fill" cx="18" cy="18" r="${RING_R}" pathLength="100" stroke-dasharray="${w.fill} 100"/></svg><b data-f="num">${esc(w.num)}</b></span><span class="gtxt"><i>${esc(w.name)}</i><em data-f="left">${esc(w.left)}</em></span></span>`;
+}
+function usageRowHtml(w) {
+  return `<div class="urow lv-${w.level}" data-w="${w.key}"><div class="uname">${esc(w.name)}</div><div class="bar"><span data-f="bar" style="width:${w.fill}%"></span></div><div data-f="used">${esc(w.used)}</div><div class="small" data-f="reset">${esc(w.reset)}</div></div>`;
+}
+export function usageHtml(d) {
+  return `<details class="usage" id="usage"><summary aria-label="${esc(d.aria)}">${d.windows.map(gaugeHtml).join('')}</summary>
+<div class="usagebox">${d.windows.map(usageRowHtml).join('')}
+<p class="small" data-f="note">${esc(d.note)}</p>
+<p class="uerr" data-f="error"${d.error ? '' : ' hidden'}>${esc(d.error)}</p>
+<button class="btn sm" type="button" data-f="refresh" hidden${d.refreshing ? ' disabled' : ''}>今すぐ更新</button></div>
+</details>
+<script src="/usage.js" defer></script>`;
+}
+
+// 左の案内：トップ・一覧・新規。プロジェクトの中では、その下にプロジェクト名と「概要・資料・要望・PM相談」
+// 下の帯（askbarHtml）と同じ行き先・from にする。今いる場所は aria-current と太字・色で示す
+function sideHtml({ here = '', project = null, from = '' }) {
+  const item = (name, href, key) =>
+    key === here
+      ? `<span class="on" aria-current="page">${esc(name)}</span>`
+      : `<a href="${esc(href)}">${esc(name)}</a>`;
+  const main = [
+    item('トップ', '/', 'home'),
+    item('プロジェクト一覧', '/projects', 'projects'),
+    item('＋ 新規プロジェクト', '/projects/new', 'new'),
+  ].join('');
+  let sub = '';
+  if (project) {
+    const base = `/projects/${encodeURIComponent(project.id)}`;
+    sub = `<div class="sidename">${esc(project.title)}</div>${[
+      item('概要', `${base}#overview`, 'project'),
+      item('資料', `${base}#docs`, 'docs'),
+      item('要望', wishesLink(project.id), 'wishes'),
+      item('PM相談', pmLink(project.id, from), 'pm'),
+    ].join('')}`;
+  }
+  return `<nav class="side" aria-label="案内">${main}${sub}</nav>`;
+}
+
 // 全ページの枠。loggedIn のときだけ「ログアウト」を出す
 // crumb（[名前, リンク先] の並び）があれば、上の帯と一緒に固定の塊にして出す
 // ask があれば、下の帯を出す（上は「今どこか」、下は「どこへ行けるか・何ができるか」）
-export function layout({ title, body, loggedIn = true, ask = null, crumb = [] }) {
+export const USAGE_MARK = '<!--usage-->';
+// side = { here, project, from }：左の案内（幅 1000px 以上で出る）。here は今いる場所、project は { id, title }
+// mainClass は本文の枠に付ける名前（画面ごとの PC の並べ方に使う）
+export function layout({
+  title,
+  body,
+  loggedIn = true,
+  ask = null,
+  crumb = [],
+  side = null,
+  mainClass = '',
+}) {
   const logout = loggedIn
     ? '<form method="post" action="/logout"><button class="out" type="submit">ログアウト</button></form>'
     : '';
+  const meter = loggedIn ? USAGE_MARK : ''; // 中身はサーバーが send で差し替える
   const askbar = ask ? askbarHtml(ask) : '';
+  const sideNav = loggedIn ? sideHtml(side ?? {}) : '';
+  const mainCls = [ask ? 'withbar' : '', mainClass].filter(Boolean).join(' ');
   const crumbBar = crumb.length
     ? `<nav class="crumb"><div class="in">${crumbHtml(crumb)}</div></nav>\n`
     : '';
@@ -92,11 +151,12 @@ export function layout({ title, body, loggedIn = true, ask = null, crumb = [] })
 <title>${esc(title)}</title>
 <link rel="stylesheet" href="/style.css">
 </head>
-<body>
+<body class="${loggedIn ? 'app' : 'guest'}">
 <div class="fixtop">
-<header class="top"><div class="in"><a href="/">開発ポータル</a><span class="env">開発用</span><span class="sp"></span>${logout}</div></header>
+<header class="top"><div class="in"><a href="/">開発ポータル</a><span class="env">開発用</span><span class="sp"></span>${meter}${logout}</div></header>
 ${crumbBar}</div>
-<main${ask ? ' class="withbar"' : ''}>
+${sideNav}
+<main${mainCls ? ` class="${mainCls}"` : ''}>
 ${body}
 </main>
 ${askbar}
@@ -131,6 +191,8 @@ const portalAsk = (ask, links = []) => ask && { ...ask, name: 'ポータル', li
 
 export function homePage(ask) {
   return layout({
+    side: { here: 'home' },
+    mainClass: 'home',
     ask: portalAsk(ask),
     title: '開発ポータル',
     body: `<h1>開発ポータル</h1>
@@ -153,11 +215,12 @@ export function projectsPage(projects, ask, live = null) {
     )
     .join('\n');
   return layout({
+    side: { here: 'projects' },
     ask: portalAsk(ask, [['新規', '/projects/new', '＋ 新しいプロジェクト']]),
     title: 'プロジェクト一覧',
     crumb: [TOP, ['作る']],
     body: `<h1>プロジェクト一覧</h1>
-${rows || '<p class="small">プロジェクトはまだありません。</p>'}`,
+<div class="cards">${rows || '<p class="small">プロジェクトはまだありません。</p>'}</div>`,
   });
 }
 
@@ -195,12 +258,13 @@ export function projectPage(project, docs, ask, live = null) {
         .join('')}</ul>`
     : '<p>まだありません</p>';
   return layout({
+    side: { here: 'project', project, from: ask?.from },
     ask: projectAsk(project, ask, 'project'),
     title: project.title,
     crumb: [TOP, LIST, [project.title]],
     body: `<h1>${esc(project.title)}</h1>${live?.project === project.id ? `<p>${taskPill(live)}</p>` : ''}
 <div class="boxes">
-<details class="box" open><summary>1. 概要</summary>${overview}</details>
+<details class="box" id="overview" open><summary>1. 概要</summary>${overview}</details>
 <details class="box"><summary>2. 既存のものの使い方</summary>${later}</details>
 <details class="box" id="docs" open><summary>3. 設計書と資料</summary>${docList}</details>
 <details class="box"><summary>4. やることリスト</summary>${later}</details>
@@ -211,6 +275,7 @@ export function projectPage(project, docs, ask, live = null) {
 // .md はそのまま表示する
 export function markdownPage(project, name, text, ask) {
   return layout({
+    side: { here: 'docs', project, from: ask?.from },
     ask: projectAsk(project, ask, 'docs'),
     title: name,
     crumb: [...projectCrumb(project), [name]],
@@ -460,15 +525,17 @@ export function pmPage({ project, chat, status, from, notice = '', draft = '', t
       ? `<noscript><meta http-equiv="refresh" content="5"></noscript>`
       : '';
   const page = layout({
+    side: { here: 'pm', project, from },
+    mainClass: 'pm',
     title: `PM との相談（${project.title}）`,
     crumb: pmCrumb(project, from),
     body: `<h1>PM との相談</h1>
 <div class="ctx">いま見ている画面：${esc(from || '（指定なし）')}</div>
 <p class="small">「${esc(project.title)}」の会話です。返事は数十秒かかることがあります。</p>
 ${err}
-<div id="donebox">${doneHtml}</div>
 <div class="chat" id="chat">${msgs || '<p class="small" id="empty">まだ会話はありません。</p>'}</div>
-<div id="taskbox">${activeHtml}</div>
+<div class="pmside"><div id="donebox">${doneHtml}</div><div id="taskbox">${activeHtml}</div>
+<div class="pmhint"><b>作業の札</b><p class="small">PM が直しを頼める形にすると、進んでいる作業がここに出ます。ためておきたい要望は、「要望と作業の記録」へ。</p><a class="btn sub sm" href="${esc(wishesLink(project.id))}">要望と作業の記録</a></div></div>
 <div id="wait">${waiting}</div>
 <div class="chatdock">
 <p class="small wishlink"><a class="btn sub sm" href="${esc(wishesLink(project.id))}" aria-label="要望と作業の記録">要望</a></p>
@@ -715,12 +782,15 @@ export function wishesPage({
   const p = wishesParts({ project, wishes, task, records, canFix }, true);
   const err = notice ? `<div class="err">${esc(notice)}</div>` : '';
   const page = layout({
+    side: { here: 'wishes', project, from: base },
+    mainClass: 'wishes',
     ask: projectAsk(project, { project: project.id, from: base }, 'wishes'),
     title: `要望と作業の記録（${project.title}）`,
     crumb: [...projectCrumb(project), ['要望と作業の記録']],
     body: `<h1>要望と作業の記録</h1>
 <p class="small">「${esc(project.title)}」の要望です。ためて、選んで、まとめて作れます。</p>
 ${err}
+<div class="cols"><div>
 <details class="sec" open data-sec="add"><summary>要望を足す</summary>
 <form method="post" action="${base}/add">
 <textarea name="text" maxlength="${MAX_WISH_TEXT}" placeholder="作ってほしいこと（${MAX_WISH_TEXT} 文字まで）" required>${esc(draft)}</textarea>
@@ -728,12 +798,14 @@ ${err}
 </form></details>
 <details class="sec" open data-sec="saved"><summary>ためた要望</summary>
 <div id="wsaved">${p.savedHtml}</div></details>
+</div><div>
 <details class="sec" open data-sec="going"><summary>進んでいる作業</summary>
 <div id="wgoing">${p.goingHtml}</div><div id="wtask">${p.taskHtml}</div></details>
 <details class="sec" open data-sec="done"><summary>済んだ要望</summary>
 <div id="wdone">${p.doneHtml}</div></details>
 <details class="sec" open data-sec="records"><summary>作業の記録</summary>
 <div id="wrecords">${p.recordsHtml}</div></details>
+</div></div>
 <script>${WISHES_SCRIPT.replace('__BASE__', base)}</script>`,
   });
   return task
@@ -745,6 +817,8 @@ ${err}
 export function newProjectPage({ values = {}, error = '' } = {}) {
   const err = error ? `<div class="err">${esc(error)}</div>` : '';
   return layout({
+    side: { here: 'new' },
+    mainClass: 'newp',
     title: 'プロジェクトを起こす',
     crumb: [TOP, LIST, ['起こす']],
     body: `<h1>プロジェクトを起こす</h1>
