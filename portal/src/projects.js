@@ -4,6 +4,9 @@ import path from 'node:path';
 
 export const NAME_RE = /^[A-Za-z0-9_-]+$/;
 export const PORTAL_ID = 'portal';
+
+// このプロジェクトで直す担当を使えるか。いまはポータルだけ（あとで project.json の設定で広げる）
+export const canUseFixer = (id) => id === PORTAL_ID;
 const DOC_EXT = new Set(['.html', '.md']);
 
 function projectFor(repoDir, id) {

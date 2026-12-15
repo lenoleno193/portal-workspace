@@ -3,9 +3,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadChat, saveChat } from './chats.js';
 import { writeBack } from './writeback.js';
-import { PORTAL_ID } from './projects.js';
+import { PORTAL_ID, canUseFixer } from './projects.js';
 import { runCommand } from './proc.js';
 import { splitRequests } from './requests.js';
+import { splitWishes } from './wishes.js';
 
 export const TIMEOUT_MS = 10 * 60 * 1000;
 export const LOGIN_MESSAGE =
@@ -30,7 +31,7 @@ export function pathRule(tool, repoDir, rel) {
 export function buildArgs({ text, name, from, sessionId, repoDir }) {
   const docs = docsRelPath(name);
   const where = from || '（指定なし）';
-  const canFix = name === PORTAL_ID;
+  const canFix = canUseFixer(name);
   const fixRule = canFix
     ? 'コードの直しが必要なときは、直す担当（別の Claude）への指示を、返事の最後に次の形で書いてください。' +
       '持ち主が「直す担当に頼む」ボタンを押すと、直す担当が直して、試作で見せます。' +
@@ -38,12 +39,17 @@ export function buildArgs({ text, name, from, sessionId, repoDir }) {
       '[依頼]\n（指示の本文）\n[/依頼]'
     : 'コードの直しが必要なときは、「このプロジェクトの直す担当は次の段で作ります」と伝えてください。' +
       '[依頼] の形は書かないでください。';
+  const wishRule =
+    '持ち主の「こうしたい」を、あとでまとめて作るために要望としてためられます。' +
+    '要望として残すとよいことは、返事の最後に次の形で書いてください（1 つにつき 1 つの塊、本文は 500 文字まで）。' +
+    '持ち主が「要望に足す」ボタンを押すと、要望の画面にたまります。\n' +
+    '[要望]\n（要望の本文）\n[/要望]';
   const system =
     `あなたは開発ポータルのプロジェクト「${name}」の PM です。` +
     '最初に README.md と common/rules.md と、そのプロジェクトの docs/ を読んでください。' +
     `書き換えてよいのはそのプロジェクトの ${docs}/ の資料だけです。` +
     'あなたはコードを直せません。「直せます」「直しておきます」と言わないでください。' +
-    `${fixRule} ` +
+    `${fixRule} ${wishRule} ` +
     `持ち主はいま「${where}」を見ています。返事は日本語で短くしてください。`;
   const args = ['-p', text.startsWith('-') ? ` ${text}` : text, '--output-format', 'json'];
   args.push('--model', 'opus');
@@ -152,10 +158,16 @@ export class PmRunner {
       const parsed = parseOutput(outcome);
       if (parsed.ok) {
         if (parsed.sessionId) chat.sessionId = parsed.sessionId;
-        const { text: reply, requests } = splitRequests(parsed.text);
-        if (reply || requests.length === 0) add(reply || '（返事は空でした）');
+        const afterWishes = splitWishes(parsed.text);
+        const { text: reply, requests } = splitRequests(afterWishes.text);
+        if (reply || (requests.length === 0 && afterWishes.wishes.length === 0)) {
+          add(reply || '（返事は空でした）');
+        }
+        for (const body of afterWishes.wishes) {
+          chat.messages.push({ role: 'pm', kind: 'wish', text: body, at: at() });
+        }
         for (const body of requests) {
-          if (name === PORTAL_ID) {
+          if (canUseFixer(name)) {
             chat.messages.push({ role: 'pm', kind: 'request', text: body, at: at() });
           } else {
             add(`このプロジェクトの直す担当は次の段で作ります。（PM が出した指示：${body}）`);

@@ -126,6 +126,7 @@ export class TaskManager {
     this.releasesDir =
       o.releasesDir ?? e.PORTAL_RELEASES ?? path.join(os.homedir(), 'portal-releases');
     this.now = o.now ?? Date.now;
+    this.onState = o.onState ?? null; // 状態が変わったときに呼ぶ（要望の状態を合わせる用）
     this.agentTimeoutMs = o.agentTimeoutMs ?? AGENT_TIMEOUT_MS;
     this.stepTimeoutMs = o.stepTimeoutMs ?? STEP_TIMEOUT_MS;
     this.releaseWaitMs = o.releaseWaitMs ?? RELEASE_WAIT_MS;
@@ -197,6 +198,15 @@ export class TaskManager {
     task.state = state;
     task.updatedAt = this.now();
     await this.#save(task);
+    await this.#notify(task);
+  }
+
+  async #notify(task) {
+    try {
+      await this.onState?.(task);
+    } catch (err) {
+      console.error(err);
+    }
   }
 
   activeTask() {
@@ -219,6 +229,13 @@ export class TaskManager {
       : null;
   }
 
+  // そのプロジェクトの終わった作業（新しい順）
+  finishedFor(project) {
+    return [...this.tasks.values()]
+      .filter((t) => t.project === project && !ACTIVE.has(t.state))
+      .sort((a, b) => (b.finishedAt ?? b.createdAt) - (a.finishedAt ?? a.createdAt));
+  }
+
   // 画面に渡す形。host は見ているページの Host（試作の URL に使う）
   view(task, host = '') {
     const active = ACTIVE.has(task.state);
@@ -237,6 +254,7 @@ export class TaskManager {
       trialUrl: trialUp && hostName ? `http://${hostName}:${task.trialPort}/` : null,
       result: task.result ?? '',
       summary: task.summary ?? '',
+      finishedAt: task.finishedAt ?? null,
       finishedAgoSec: active
         ? null
         : Math.max(0, Math.floor((this.now() - (task.finishedAt ?? task.updatedAt)) / 1000)),
@@ -756,6 +774,7 @@ export class TaskManager {
     task.result = result;
     task.finishedAt = this.now();
     await this.#log(task, `${STATES[state]}：${result}`);
+    await this.#notify(task);
     await this.#cleanup(task);
   }
 

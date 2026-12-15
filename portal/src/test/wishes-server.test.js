@@ -1,0 +1,228 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { makeGitEnv, startServer, request, login, freePort, waitFor } from './helper.js';
+import { loadWishes } from '../wishes.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const fakeClaude = path.join(here, 'fake-claude.js');
+const fakeNpm = path.join(here, 'fake-npm.js');
+const fakeRelease = path.join(here, 'fake-release.js');
+
+const WISH_REPLY = '提案です。\n[要望]\n夜は画面を暗くする\n[/要望]';
+
+async function withServer(fn, { reply = WISH_REPLY } = {}) {
+  const env = await makeGitEnv();
+  const trialPort = await freePort();
+  const srv = await startServer({
+    repoDir: env.repoDir,
+    dataDir: env.dataDir,
+    claudeBin: fakeClaude,
+    push: false,
+    pmEnv: {
+      ...process.env,
+      FAKE_REPLY: reply,
+      FAKE_TASK_WRITE: 'portal/src/value.txt',
+      FAKE_CONTENT: 'new',
+    },
+    taskOptions: {
+      workDir: path.join(env.root, 'work'),
+      npmBin: fakeNpm,
+      trialPort,
+      releasesDir: path.join(env.root, 'releases'),
+      releaseCmd: [process.execPath, fakeRelease, '{repo}', '{releases}', '成功'],
+    },
+  });
+  const cookie = await login(srv.port);
+  const get = (p) => request(srv.port, { path: p, headers: { Cookie: cookie } });
+  // 同じ名前の欄を複数送れるよう、[名前, 値] の並びでも渡せる
+  const post = (p, fields = {}) => {
+    const body = new URLSearchParams(
+      Array.isArray(fields) ? fields : Object.entries(fields),
+    ).toString();
+    return request(srv.port, {
+      method: 'POST',
+      path: p,
+      headers: {
+        Cookie: cookie,
+        Origin: `http://127.0.0.1:${srv.port}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Content-Length': Buffer.byteLength(body),
+      },
+      body,
+    });
+  };
+  const status = async (project = 'portal') =>
+    JSON.parse((await get(`/projects/${project}/pm/status`)).text);
+  const wishes = (project = 'portal') => loadWishes(env.dataDir, project);
+  try {
+    await fn({ env, get, post, status, wishes });
+  } finally {
+    const s = await status().catch(() => null);
+    if (s?.task?.active && s.task.canCancel)
+      await post(`/projects/portal/task/${s.task.id}/cancel`);
+    await waitFor(
+      async () => !(await status().catch(() => ({ task: { active: true } }))).task?.active,
+    );
+    await srv.close();
+    await env.cleanup();
+  }
+}
+
+const addDirect = (post, project, text) => post(`/projects/${project}/wishes/add`, { text });
+
+test('ポータル以外でも、要望をためる・見る・消すはできるが、まとめて作るは断る', () =>
+  withServer(async ({ get, post, wishes }) => {
+    assert.equal((await addDirect(post, 'alpha', 'ボタンを大きく')).status, 302);
+    assert.equal((await addDirect(post, 'alpha', '色を変える')).status, 302);
+    const page = await get('/projects/alpha/wishes');
+    assert.equal(page.status, 200);
+    assert.match(page.text, /ボタンを大きく/);
+    assert.match(page.text, /このプロジェクトの直す担当は、設定を書いたら使えます/);
+    assert.ok(!page.text.includes('まとめて作る'));
+    const list = await wishes('alpha');
+    assert.equal(list.length, 2);
+
+    const make = await post('/projects/alpha/wishes/make', [['id', list[0].id]]);
+    assert.equal(make.status, 400);
+    assert.match(make.text, /設定を書いたら使えます/);
+    assert.deepEqual(
+      (await wishes('alpha')).map((w) => w.state),
+      ['saved', 'saved'],
+    );
+    assert.deepEqual(await wishes('portal'), []); // ほかのプロジェクトには入らない
+
+    const del = await post('/projects/alpha/wishes/delete', { del: list[0].id });
+    assert.equal(del.status, 302);
+    assert.deepEqual(
+      (await wishes('alpha')).map((w) => w.text),
+      ['色を変える'],
+    );
+    // 長すぎる・空は断り、入れた文章は残す
+    const long = await addDirect(post, 'alpha', 'あ'.repeat(501));
+    assert.equal(long.status, 400);
+    assert.match(long.text, /500 文字/);
+    assert.equal((await addDirect(post, 'alpha', '  ')).status, 400);
+    assert.equal((await get('/projects/nothing/wishes')).status, 404);
+  }));
+
+test('まとめて作る → 確認待ち → 本番に反映 → 済（要望の画面から）', () =>
+  withServer(async ({ get, post, status, wishes, env }) => {
+    for (const t of ['ボタンを大きく', '色を変える', '残す要望'])
+      await addDirect(post, 'portal', t);
+    const [a, b] = await wishes();
+    const none = await post('/projects/portal/wishes/make', {});
+    assert.equal(none.status, 400);
+    assert.match(none.text, /選んでください/);
+
+    const made = await post('/projects/portal/wishes/make', [
+      ['id', a.id],
+      ['id', b.id],
+    ]);
+    assert.equal(made.status, 302);
+    assert.equal(made.headers.location, '/projects/portal/wishes');
+    const s = await waitFor(async () => {
+      const x = await status();
+      return x.task?.state === 'trial' ? x : null;
+    });
+    assert.match(
+      s.task.instruction,
+      /^要望 2 件をまとめて直す\n\n1\. ボタンを大きく\n2\. 色を変える$/,
+    );
+    // 画面の状態が先に変わるので、要望の更新を待つ
+    await waitFor(async () => (await wishes())[0].state === 'waiting');
+    assert.deepEqual(
+      (await wishes()).map((w) => w.state),
+      ['waiting', 'waiting', 'saved'],
+    );
+    assert.equal((await wishes())[0].taskId, s.task.id);
+
+    // 動いている間は、もう 1 つは作れない
+    const busy = await post('/projects/portal/wishes/make', [['id', (await wishes())[2].id]]);
+    assert.equal(busy.status, 409);
+    assert.equal((await wishes())[2].state, 'saved');
+
+    const page = (await get('/projects/portal/wishes')).text;
+    assert.match(page, /本番に反映/);
+    assert.match(page, /確認待ち/);
+    const reflect = await post(`/projects/portal/task/${s.task.id}/reflect`, {
+      from: '/projects/portal/wishes',
+    });
+    assert.equal(reflect.status, 302);
+    assert.equal(reflect.headers.location, '/projects/portal/wishes');
+    await waitFor(async () => (await wishes())[0].state === 'done');
+    const list = await wishes();
+    assert.deepEqual(
+      list.map((w) => w.state),
+      ['done', 'done', 'saved'],
+    );
+    assert.ok(list[0].doneAt);
+    assert.equal(readFileSync(path.join(env.repoDir, 'portal', 'src', 'value.txt'), 'utf8'), 'new');
+    // 作業の記録に、閉じた枠で出る
+    const after = (await get('/projects/portal/wishes')).text;
+    assert.match(after, /<details class="prevtask"><summary>[^<]*反映した/);
+    assert.ok(!after.includes('<details open'));
+  }));
+
+test('やめると、要望は「ためた」に戻る。相談の画面には終わった作業の札を出さない', () =>
+  withServer(async ({ get, post, status, wishes }) => {
+    await addDirect(post, 'portal', 'ボタンを大きく');
+    const [w] = await wishes();
+    await post('/projects/portal/wishes/make', [['id', w.id]]);
+    const s = await waitFor(async () => {
+      const x = await status();
+      return x.task?.state === 'trial' ? x : null;
+    });
+    const stop = await post(`/projects/portal/task/${s.task.id}/cancel`, {
+      from: '/projects/portal/wishes',
+    });
+    assert.equal(stop.status, 302);
+    assert.equal(stop.headers.location, '/projects/portal/wishes');
+    const [back] = await wishes();
+    assert.equal(back.state, 'saved');
+    assert.equal(back.taskId, null);
+    const pmPage = (await get('/projects/portal/pm')).text;
+    assert.ok(!pmPage.includes('class="card task"'));
+    assert.match(pmPage, /href="\/projects\/portal\/wishes"/);
+    assert.match((await get('/projects/alpha')).text, /href="\/projects\/alpha\/wishes"/);
+    assert.match((await get('/projects/portal/wishes')).text, /やめた/);
+  }));
+
+test('相談から足す：[要望] は札になり、「要望に足す」で足せて、二度は足せない', () =>
+  withServer(async ({ get, post, status, wishes }) => {
+    for (const project of ['alpha', 'portal']) {
+      const r = await post(`/projects/${project}/pm`, { text: '夜が眩しい' });
+      assert.equal(r.status, 302);
+      const s = await waitFor(async () => {
+        const x = await status(project);
+        return !x.running && x.messages.length >= 3 ? x : null;
+      });
+      assert.equal(s.messages[1].text, '提案です。');
+      const item = s.messages[2];
+      assert.equal(item.kind, 'wish');
+      assert.equal(item.text, '夜は画面を暗くする');
+      assert.ok(
+        !s.messages
+          .map((m) => m.text)
+          .join('')
+          .includes('[要望]'),
+      );
+      assert.match(s.chatHtml, /要望に足す/);
+
+      const add = await post(`/projects/${project}/pm/wish`, { index: '2' });
+      assert.equal(add.status, 302);
+      const list = await wishes(project);
+      assert.equal(list.length, 1);
+      assert.equal(list[0].text, '夜は画面を暗くする');
+      assert.equal(list[0].source, 'pm');
+      assert.match((await status(project)).chatHtml, /足しました/);
+      const again = await post(`/projects/${project}/pm/wish`, { index: '2' });
+      assert.equal(again.status, 400);
+      assert.equal((await wishes(project)).length, 1);
+      assert.match((await get(`/projects/${project}/wishes`)).text, /夜は画面を暗くする/);
+    }
+    const bad = await post('/projects/alpha/pm/wish', { index: '0' });
+    assert.equal(bad.status, 400);
+  }));

@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chatHtml, esc, linkDocs, markdownHtml, pmPage, taskPlacement } from '../views.js';
+import {
+  chatHtml,
+  esc,
+  linkDocs,
+  markdownHtml,
+  pmPage,
+  projectPage,
+  taskPlacement,
+  wishesPage,
+} from '../views.js';
 
 const sampleTask = (active, label) => ({
   id: 't1',
@@ -15,18 +24,16 @@ const sampleTask = (active, label) => ({
   canCancel: active,
 });
 
-test('進んでいる作業は会話の下、終わった作業は会話の上の閉じた枠に置く', () => {
+test('作業の札は、進んでいる作業のときだけ出す（終わった作業は出さない）', () => {
   const run = taskPlacement(sampleTask(true, '試作で確認待ち'), { from: '' });
   assert.match(run.activeHtml, /本番に反映/);
   assert.equal(run.doneHtml, '');
-  const fin = taskPlacement(sampleTask(false, '反映した'), { from: '' });
-  assert.equal(fin.activeHtml, '');
-  assert.match(fin.doneHtml, /^<details class="prevtask"><summary>前の作業：反映した<\/summary>/);
-  assert.ok(!fin.doneHtml.includes('<details open'));
-  assert.deepEqual(taskPlacement(null, { from: '' }), { activeHtml: '', doneHtml: '' });
+  const empty = { activeHtml: '', doneHtml: '' };
+  assert.deepEqual(taskPlacement(sampleTask(false, '反映した'), { from: '' }), empty);
+  assert.deepEqual(taskPlacement(null, { from: '' }), empty);
 });
 
-test('相談の画面では、終わった作業の枠が会話の前、進んでいる作業の札が会話の後ろに来る', () => {
+test('相談の画面では、進んでいる作業の札だけが会話の後ろに来る', () => {
   const page = (task) =>
     pmPage({
       project: { id: 'portal', title: 'ポータル' },
@@ -36,7 +43,7 @@ test('相談の画面では、終わった作業の枠が会話の前、進ん�
       task,
     });
   const fin = page(sampleTask(false, '失敗'));
-  assert.ok(fin.indexOf('前の作業：失敗') < fin.indexOf('id="chat"'));
+  assert.ok(!fin.includes('class="card task"'));
   const run = page(sampleTask(true, '試作で確認待ち'));
   assert.ok(run.indexOf('id="chat"') < run.indexOf('本番に反映</button>'));
   assert.ok(!run.includes('前の作業'));
@@ -89,20 +96,64 @@ test('相談の画面の様子見は、ログイン切れとつながらない�
   assert.ok(html.includes('30000'));
 });
 
-test('終わってすぐ（10 分以内）は、画面の下にも結果を 1 行で出す', () => {
-  const just = {
-    ...sampleTask(false, '反映した'),
-    finishedAgoSec: 30,
-    result: '本番に反映しました',
-  };
-  const p = taskPlacement(just, { from: '' });
-  assert.match(p.activeHtml, /作業が終わりました：反映した（本番に反映しました）/);
-  assert.match(p.activeHtml, /class="taskdone ok"/);
-  assert.match(p.doneHtml, /前の作業：反映した/);
-  const old = { ...just, finishedAgoSec: 11 * 60 };
-  assert.equal(taskPlacement(old, { from: '' }).activeHtml, '');
-  const ng = { ...just, state: 'failed', label: '失敗', result: '変更がありませんでした' };
-  assert.match(taskPlacement(ng, { from: '' }).activeHtml, /class="taskdone ng"/);
+test('要望の画面：足す欄・ためた要望の選択と消す・済・作業の記録（閉じた枠）が出る', () => {
+  const project = { id: 'alpha', title: 'アルファ' };
+  const wishes = [
+    { id: 'w1', text: 'ボタンを大きく', source: 'direct', state: 'saved', createdAt: 0 },
+    { id: 'w2', text: '色を変える', source: 'pm', state: 'saved', createdAt: 0 },
+    { id: 'w3', text: '作っている最中', source: 'direct', state: 'making', createdAt: 0 },
+    { id: 'w4', text: '終わったもの', source: 'direct', state: 'done', createdAt: 0, doneAt: 0 },
+  ];
+  const records = [{ ...sampleTask(false, '反映した'), finishedAt: 0, result: '成功' }];
+  const html = wishesPage({ project, wishes, records, canFix: true });
+  assert.match(html, /action="\/projects\/alpha\/wishes\/add"/);
+  assert.match(html, /name="id" value="w1"/);
+  assert.match(html, /name="id" value="w2"/);
+  assert.ok(!html.includes('value="w3"'));
+  assert.match(html, /まとめて作る/);
+  assert.match(html, /formaction="\/projects\/alpha\/wishes\/delete"/);
+  assert.match(html, /終わったもの/);
+  assert.match(html, /<details class="prevtask"><summary>[^<]*反映した/);
+  assert.ok(!html.includes('<details open'));
+  assert.ok(!html.includes('http-equiv="refresh"'));
+  // 直す担当を使えないプロジェクトでは、ボタンの代わりに案内。ためる・消すは残る
+  const off = wishesPage({ project, wishes, canFix: false });
+  assert.ok(!off.includes('まとめて作る'));
+  assert.match(off, /このプロジェクトの直す担当は、設定を書いたら使えます/);
+  assert.ok(!off.includes('name="id"'));
+  assert.match(off, /formaction="\/projects\/alpha\/wishes\/delete"/);
+  // 進んでいる作業があれば札が出る
+  const live = wishesPage({
+    project,
+    wishes,
+    task: sampleTask(true, '試作で確認待ち'),
+    canFix: true,
+  });
+  assert.match(live, /action="\/projects\/portal\/task\/t1\/reflect"/);
+  assert.match(live, /name="from" value="\/projects\/alpha\/wishes"/);
+});
+
+test('会話の要望の札：足す前はボタン、足したあとは「足しました」', () => {
+  const ctx = { base: '/projects/alpha/pm', from: '', project: 'alpha' };
+  const before = chatHtml([{ role: 'pm', kind: 'wish', text: '夜は暗く' }], ctx);
+  assert.match(before, /<small>要望<\/small>夜は暗く/);
+  assert.match(before, /要望に足す/);
+  assert.match(before, /action="\/projects\/alpha\/pm\/wish"/);
+  const after = chatHtml([{ role: 'pm', kind: 'wish', text: '夜は暗く', wishId: 'w1' }], ctx);
+  assert.match(after, /足しました/);
+  assert.ok(!after.includes('<form'));
+});
+
+test('相談の画面とプロジェクトの画面に、要望と作業の記録へのリンクがある', () => {
+  const project = { id: 'alpha', title: 'アルファ' };
+  const pmHtml = pmPage({
+    project,
+    chat: { messages: [] },
+    status: { running: false, elapsedSec: 0 },
+    from: '',
+  });
+  assert.match(pmHtml, /href="\/projects\/alpha\/wishes"/);
+  assert.match(projectPage(project, []), /href="\/projects\/alpha\/wishes"/);
 });
 
 test('見出し・太字・行の中のコード・横線・段落が変わる', () => {

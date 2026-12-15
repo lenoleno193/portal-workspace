@@ -17,7 +17,7 @@ import {
   listProjects,
   getProject,
   listDocs,
-  PORTAL_ID,
+  canUseFixer,
   resolveDocFile,
   validateNewProject,
   createProjectFiles,
@@ -36,7 +36,19 @@ import {
   newProjectPage,
   chatHtml,
   taskPlacement,
+  wishesPage,
+  wishesLink,
+  FIXER_OFF,
 } from './views.js';
+import {
+  loadWishes,
+  addWish,
+  removeWish,
+  pickSaved,
+  markMaking,
+  applyTaskState,
+  buildBatchInstruction,
+} from './wishes.js';
 import { PmRunner } from './pm.js';
 import { loadChat, saveChat } from './chats.js';
 import { TaskManager, STATES } from './tasks.js';
@@ -136,6 +148,7 @@ export function createPortalServer(options = {}) {
     push: options.push,
     now: options.now,
     env: options.pmEnv,
+    onState: (task) => applyTaskState(dataDir, task, now()),
     ...options.taskOptions,
   });
 
@@ -180,6 +193,10 @@ export function createPortalServer(options = {}) {
     if (m) return handlePm(req, res, method, m[1], m[2], url);
     m = /^\/projects\/([^/]+)\/pm\/request$/.exec(pathname);
     if (m) return handleRequest(req, res, method, m[1]);
+    m = /^\/projects\/([^/]+)\/pm\/wish$/.exec(pathname);
+    if (m) return handleChatWish(req, res, method, m[1]);
+    m = /^\/projects\/([^/]+)\/wishes(?:\/(add|make|delete))?$/.exec(pathname);
+    if (m) return handleWishes(req, res, method, m[1], m[2]);
     m = /^\/projects\/([^/]+)\/task\/([A-Za-z0-9-]+)\/(reflect|cancel)$/.exec(pathname);
     if (m) return handleTask(req, res, method, m[1], m[2], m[3]);
     if (pathname === '/projects/new') return handleNew(req, res, method);
@@ -366,7 +383,7 @@ export function createPortalServer(options = {}) {
           task: taskView(req, id),
         }),
       );
-    if (id !== PORTAL_ID) return refuse(400, 'このプロジェクトの直す担当は次の段で作ります');
+    if (!canUseFixer(id)) return refuse(400, 'このプロジェクトの直す担当は次の段で作ります');
     if (pm.status(id).running)
       return refuse(409, 'PM の返事を待っています。終わってから押してください');
     const chat = await loadChat(dataDir, id);
@@ -406,6 +423,11 @@ export function createPortalServer(options = {}) {
     }
     const from = cleanFrom(form.get('from'));
     const result = action === 'reflect' ? await tasks.reflect(taskId) : await tasks.cancel(taskId);
+    // 要望の画面から押したときは、要望の画面に戻る
+    if (from === wishesLink(id)) {
+      if (result.ok) return redirect(res, from);
+      return send(res, 409, await wishesView(req, project, { notice: result.error }));
+    }
     if (!result.ok) {
       return send(
         res,
@@ -420,6 +442,108 @@ export function createPortalServer(options = {}) {
         }),
       );
     }
+    return redirect(res, pmLink(id, from));
+  }
+
+  // 要望の画面の HTML
+  async function wishesView(req, project, { notice = '', draft = '' } = {}) {
+    const id = project.id;
+    await tasks.refresh();
+    const host = req.headers.host ?? '';
+    const live = taskView(req, id);
+    return wishesPage({
+      project,
+      wishes: await loadWishes(dataDir, id),
+      task: live?.active ? live : null,
+      records: tasks.finishedFor(id).map((t) => tasks.view(t, host)),
+      canFix: canUseFixer(id),
+      notice,
+      draft,
+    });
+  }
+
+  // 要望の画面：足す・まとめて作る・消す。どのプロジェクトでも、ためる・消す・見るはできる
+  async function handleWishes(req, res, method, name, action) {
+    const project = await getProject(repoDir, name);
+    if (!project) return notFound(res);
+    const id = project.id;
+    if (!action) {
+      if (method === 'POST') return notFound(res);
+      return send(res, 200, await wishesView(req, project));
+    }
+    if (method !== 'POST') return notFound(res);
+    let form;
+    try {
+      form = await readForm(req, MAX_PM_BODY);
+    } catch {
+      return send(res, 400, 'Bad Request', { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    const back = wishesLink(id);
+    const refuse = async (status, notice, draft = '') =>
+      send(res, status, await wishesView(req, project, { notice, draft }));
+
+    if (action === 'add') {
+      const text = form.get('text') ?? '';
+      const r = await addWish(dataDir, id, { text, source: 'direct', now: now() });
+      return r.ok ? redirect(res, back) : refuse(400, r.error, text);
+    }
+    if (action === 'delete') {
+      await removeWish(dataDir, id, form.get('del') ?? '');
+      return redirect(res, back);
+    }
+    // まとめて作る
+    if (!canUseFixer(id)) return refuse(400, FIXER_OFF);
+    const picked = await pickSaved(dataDir, id, form.getAll('id'));
+    if (!picked.length) return refuse(400, '作りたい要望を選んでください');
+    const result = await tasks.create({ project: id, instruction: buildBatchInstruction(picked) });
+    if (result.busy) {
+      return refuse(
+        409,
+        `いま作業（${result.task.id}・${STATES[result.task.state]}）が進んでいます。終わるか、やめてから作ってください`,
+      );
+    }
+    await markMaking(
+      dataDir,
+      id,
+      picked.map((w) => w.id),
+      result.task.id,
+    );
+    await applyTaskState(dataDir, result.task, now()); // 印を付ける前に進んだ分を合わせる
+    return redirect(res, back);
+  }
+
+  // 相談の「要望に足す」：会話の要望の項目を、要望に足す
+  async function handleChatWish(req, res, method, name) {
+    if (method !== 'POST') return notFound(res);
+    const project = await getProject(repoDir, name);
+    if (!project) return notFound(res);
+    const id = project.id;
+    let form;
+    try {
+      form = await readForm(req, MAX_PM_BODY);
+    } catch {
+      return send(res, 400, 'Bad Request', { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    const from = cleanFrom(form.get('from'));
+    const chat = await loadChat(dataDir, id);
+    const item = chat.messages[Number(form.get('index'))];
+    if (!item || item.kind !== 'wish' || item.wishId) {
+      return send(
+        res,
+        400,
+        pmPage({
+          project,
+          chat,
+          status: pm.status(id),
+          from,
+          notice: 'この要望は、もう足してあるか、見つかりません',
+          task: taskView(req, id),
+        }),
+      );
+    }
+    const added = await addWish(dataDir, id, { text: item.text, source: 'pm', now: now() });
+    item.wishId = added.wish.id;
+    await saveChat(dataDir, id, chat);
     return redirect(res, pmLink(id, from));
   }
 

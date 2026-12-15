@@ -1,4 +1,5 @@
 // 画面の HTML を組み立てる（試作と同じ作り・見た目）
+import { WISH_STATES, MAX_WISH_TEXT } from './wishes.js';
 
 export function esc(s) {
   return String(s).replace(
@@ -17,6 +18,10 @@ export function formatDate(d) {
 export function pmLink(project, from) {
   const q = from ? `?from=${encodeURIComponent(from)}` : '';
   return `/projects/${encodeURIComponent(project)}/pm${q}`;
+}
+
+export function wishesLink(project) {
+  return `/projects/${encodeURIComponent(project)}/wishes`;
 }
 
 // 全ページの枠。loggedIn のときだけ「ログアウト」を出す
@@ -130,6 +135,7 @@ export function projectPage(project, docs, ask, live = null) {
 <details class="box"><summary>4. やることリスト</summary>${later}</details>
 <details class="box"><summary>5. プロジェクトだけのルール</summary>${later}</details>
 <details class="box" open><summary>6. PM との相談</summary><p>このプロジェクトの会話です。資料の直しもここで頼めます。</p><p><a class="btn pm" href="${esc(pmLink(project.id, `/projects/${project.id}`))}">PM と話す</a></p></details>
+<details class="box" open><summary>7. 要望と作業の記録</summary><p>作ってほしいことをためて、まとめて作れます。</p><p><a class="btn" href="${esc(wishesLink(project.id))}">要望と作業の記録</a></p></details>
 </div>`,
   });
 }
@@ -270,6 +276,12 @@ function messageHtml(m, ctx, index) {
       : `<form method="post" action="${ctx.base}/request"><input type="hidden" name="from" value="${esc(ctx.from)}"><input type="hidden" name="index" value="${index}"><button class="btn sm" type="submit">直す担当に頼む</button></form>`;
     return `<div class="msg pm request"><small>直す担当への依頼</small>${esc(m.text)}${done}</div>`;
   }
+  if (m.kind === 'wish') {
+    const done = m.wishId
+      ? '<span class="small">足しました</span>'
+      : `<form method="post" action="${ctx.base}/wish"><input type="hidden" name="from" value="${esc(ctx.from)}"><input type="hidden" name="index" value="${index}"><button class="btn sm" type="submit">要望に足す</button></form>`;
+    return `<div class="msg pm request"><small>要望</small>${esc(m.text)}${done}</div>`;
+  }
   const note = m.kind === 'note';
   const cls = m.role === 'you' ? 'me' : 'pm';
   const who = m.role === 'you' ? '' : '<small>PM</small>';
@@ -312,21 +324,11 @@ export function taskCardHtml(t, ctx, withSec = false) {
 <p class="small">指示：${esc(t.instruction)}</p>${trial}${log}${result}<div class="row">${buttons.join('')}</div></div>`;
 }
 
-// 作業の札の置き場所を分ける。進んでいる作業は会話の下（ボタンを押すため）、終わった作業は会話の上の閉じた枠
-// 終わった作業の結果を、画面の下に出しておく時間（秒）
-export const RECENT_DONE_SEC = 10 * 60;
-
+// 作業の札は、進んでいる作業のときだけ出す（会話の下。ボタンを押すため）。
+// 終わった作業は、要望の画面の「作業の記録」で見る
 export function taskPlacement(t, ctx, withSec = false) {
-  if (!t) return { activeHtml: '', doneHtml: '' };
-  if (t.active) return { activeHtml: taskCardHtml(t, ctx, withSec), doneHtml: '' };
-  // 終わってすぐは、札があった場所（画面の下）に結果を 1 行で出す。見ていた場所で終わったと分かるように
-  const recent = t.finishedAgoSec !== null && t.finishedAgoSec < RECENT_DONE_SEC;
-  return {
-    activeHtml: recent
-      ? `<div class="taskdone ${t.state === 'done' ? 'ok' : 'ng'}">作業が終わりました：${esc(t.label)}${t.result ? `（${esc(t.result)}）` : ''}</div>`
-      : '',
-    doneHtml: `<details class="prevtask"><summary>前の作業：${esc(t.label)}</summary>${taskCardHtml(t, ctx, withSec)}</details>`,
-  };
+  if (!t || !t.active) return { activeHtml: '', doneHtml: '' };
+  return { activeHtml: taskCardHtml(t, ctx, withSec), doneHtml: '' };
 }
 
 // プロジェクトの一覧・画面に出す、小さな札
@@ -361,7 +363,7 @@ export function pmPage({ project, chat, status, from, notice = '', draft = '', t
     body: `<div class="crumb">${back}</div>
 <h1>PM との相談</h1>
 <div class="ctx">いま見ている画面：${esc(from || '（指定なし）')}</div>
-<p class="small">「${esc(project.title)}」の会話です。返事は数十秒かかることがあります。</p>
+<p class="small">「${esc(project.title)}」の会話です。返事は数十秒かかることがあります。 <a href="${esc(wishesLink(project.id))}">要望と作業の記録</a></p>
 ${err}
 <div id="donebox">${doneHtml}</div>
 <div class="chat" id="chat">${msgs || '<p class="small" id="empty">まだ会話はありません。</p>'}</div>
@@ -483,6 +485,79 @@ const PM_SCRIPT = `
   setInterval(poll, 2000);
 })();
 `;
+
+export const FIXER_OFF = 'このプロジェクトの直す担当は、設定を書いたら使えます';
+
+// 要望の画面。JS が無くても、送信と再読み込みで使える
+// task = 進んでいる作業、records = 終わった作業（新しい順）
+export function wishesPage({
+  project,
+  wishes,
+  task = null,
+  records = [],
+  canFix,
+  notice = '',
+  draft = '',
+}) {
+  const base = wishesLink(project.id);
+  const mark = (w) => (w.source === 'pm' ? 'PM' : '直接');
+  const saved = wishes.filter((w) => w.state === 'saved');
+  const going = wishes.filter((w) => w.state === 'making' || w.state === 'waiting');
+  const done = wishes.filter((w) => w.state === 'done').reverse();
+  const rows = saved
+    .map(
+      (w) =>
+        `<li class="wish">${canFix ? `<label><input type="checkbox" name="id" value="${esc(w.id)}"> ${esc(w.text)}</label>` : esc(w.text)} <span class="small">（${mark(w)}・${esc(formatDate(new Date(w.createdAt)))}）</span> <button class="btn sub sm" type="submit" name="del" value="${esc(w.id)}" formaction="${base}/delete">消す</button></li>`,
+    )
+    .join('');
+  const make = canFix
+    ? '<p><button class="btn" type="submit" formaction="' +
+      base +
+      '/make">選んだ要望をまとめて作る</button></p>'
+    : `<div class="note">${FIXER_OFF}</div>`;
+  const savedHtml = saved.length
+    ? `<form method="post" action="${base}/make">${make}<ul class="wishes">${rows}</ul></form>`
+    : '<p class="small">ためた要望はありません。</p>';
+  const goingHtml = going.length
+    ? `<ul>${going.map((w) => `<li>${esc(w.text)} <span class="pill ${w.state === 'waiting' ? 'p-y' : 'p-b'}">${esc(WISH_STATES[w.state])}</span></li>`).join('')}</ul>`
+    : '';
+  const doneHtml = done.length
+    ? `<ul>${done.map((w) => `<li>${esc(w.text)} <span class="small">（${esc(formatDate(w.doneAt ? new Date(w.doneAt) : null))}）</span></li>`).join('')}</ul>`
+    : '<p class="small">まだありません。</p>';
+  const ctx = { from: base };
+  const recordsHtml = records.length
+    ? records
+        .map(
+          (t) =>
+            `<details class="prevtask"><summary>${esc(formatDate(t.finishedAt ? new Date(t.finishedAt) : null))} ${esc(t.label)}：${esc(t.instruction.split('\n')[0].slice(0, 50))}</summary>${taskCardHtml(t, ctx)}</details>`,
+        )
+        .join('')
+    : '<p class="small">まだありません。</p>';
+  const err = notice ? `<div class="err">${esc(notice)}</div>` : '';
+  const page = layout({
+    title: `要望と作業の記録（${project.title}）`,
+    body: `<div class="crumb"><a href="/projects/${encodeURIComponent(project.id)}">← プロジェクトへ戻る</a></div>
+<h1>要望と作業の記録</h1>
+<p class="small">「${esc(project.title)}」の要望です。ためて、選んで、まとめて作れます。 <a href="${esc(pmLink(project.id, base))}">PM に相談</a></p>
+${err}
+<h2>要望を足す</h2>
+<form method="post" action="${base}/add">
+<textarea name="text" maxlength="${MAX_WISH_TEXT}" placeholder="作ってほしいこと（${MAX_WISH_TEXT} 文字まで）" required>${esc(draft)}</textarea>
+<p><button class="btn" type="submit">ためる</button></p>
+</form>
+<h2>ためた要望</h2>
+${savedHtml}
+<h2>進んでいる作業</h2>
+${going.length ? goingHtml : ''}${task ? taskCardHtml(task, ctx, true) : '<p class="small">進んでいる作業はありません。</p>'}
+<h2>済んだ要望</h2>
+${doneHtml}
+<h2>作業の記録</h2>
+${recordsHtml}`,
+  });
+  return task
+    ? page.replace('</head>', '<noscript><meta http-equiv="refresh" content="5"></noscript></head>')
+    : page;
+}
 
 // プロジェクトを起こす画面。入力を間違えたときは、入れた内容を残して理由を出す
 export function newProjectPage({ values = {}, error = '' } = {}) {
