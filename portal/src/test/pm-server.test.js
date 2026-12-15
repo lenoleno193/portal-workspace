@@ -149,6 +149,8 @@ test('「PM に相談」の帯：トップ・一覧・プロジェクトの画�
   withPm(async ({ get }) => {
     const home = await get('/');
     assert.match(home.text, /class="askbar"/);
+    assert.match(home.text, /class="askbar"[\s\S]*class="btn pm"[^>]*>PM に相談/);
+    assert.ok(!home.text.includes('いま見ている画面'));
     assert.match(home.text, /href="\/projects\/portal\/pm\?from=%2F"/);
     const list = await get('/projects');
     assert.match(list.text, /\/projects\/portal\/pm\?from=%2Fprojects/);

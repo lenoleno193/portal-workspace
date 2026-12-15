@@ -33,7 +33,7 @@ export function layout({ title, body, loggedIn = true, ask = null, crumb = '', l
     ? '<form method="post" action="/logout"><button class="out" type="submit">ログアウト</button></form>'
     : '';
   const askbar = ask
-    ? `<div class="askbar"><div class="in"><small>いま見ている画面：<br>${esc(title)}</small><a class="btn pm" href="${esc(pmLink(ask.project, ask.from))}">PM に相談</a></div></div>`
+    ? `<div class="askbar"><div class="in"><a class="btn pm" href="${esc(pmLink(ask.project, ask.from))}">PM に相談</a></div></div>`
     : '';
   const crumbBar =
     crumb || links
