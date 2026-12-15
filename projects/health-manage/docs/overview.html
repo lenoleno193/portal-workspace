@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>健康管理（health-manage）概要</title>
+<style>
+  :root { --ink:#1f2933; --sub:#52606d; --line:#cbd2d9; --bg:#f5f7fa; --card:#fff; --accent:#1f7a5c; --accent-bg:#e3f4ee; --warn:#b45309; --warn-bg:#fef3e2; --ai:#5b4bb7; --ai-bg:#ece9fb; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif; line-height:1.7; font-size:16px; }
+  main { max-width:860px; margin:0 auto; padding:16px 14px 40px; }
+  h1 { font-size:1.5rem; margin:8px 0 4px; }
+  h2 { font-size:1.2rem; margin:32px 0 10px; padding-left:10px; border-left:5px solid var(--accent); }
+  h3 { font-size:1.05rem; margin:18px 0 6px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:10px 0; }
+  .summary { background:var(--accent-bg); border-color:var(--accent); }
+  .summary p { margin:4px 0; }
+  ul { margin:6px 0; padding-left:1.3em; }
+  li { margin:3px 0; }
+  .fig { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px; margin:10px 0; }
+  .fig svg { width:100%; height:auto; display:block; }
+  .cap { font-size:.85rem; color:var(--sub); margin:4px 4px 0; }
+  .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table { border-collapse:collapse; width:100%; min-width:320px; background:var(--card); }
+  th, td { border:1px solid var(--line); padding:6px 9px; text-align:left; vertical-align:top; font-size:.95rem; }
+  th { background:#eef2f6; white-space:nowrap; }
+  .steps { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); }
+  .steps .card { margin:0; }
+  .tag { display:inline-block; font-size:.8rem; padding:1px 8px; border-radius:99px; background:var(--accent); color:#fff; margin-right:6px; }
+  .tag.s2 { background:#2f6fb3; }
+  .tag.fu { background:#7b8794; }
+  .todo { background:var(--warn-bg); border-color:var(--warn); }
+  footer { margin-top:32px; color:var(--sub); font-size:.9rem; text-align:right; }
+  svg text { font-family:inherit; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>健康管理（health-manage）概要</h1>
+
+<!-- ============ 概要 ============ -->
+<div class="card summary">
+  <p><strong>ひとことで：</strong>通院でもらう紙を写真に撮って上げると、数値・予約日・料金を読み取って保存する。紙を取っておかなくてよくなる。</p>
+  <p><strong>最初に作るもの（第 1 段）：</strong>今通っている病院 1 つ、紙 2 枚（予約日＋領収書、採血結果）。</p>
+  <p><strong>使う人：</strong>自分だけ。スマホ中心で、PC でも見る。</p>
+</div>
+
+<h2>1. 困っていること</h2>
+<div class="card">
+  <ul>
+    <li>4 か月に 1 回通院し、毎回、採血の結果の紙をもらう。</li>
+    <li>次の予約日も紙。スケジュールに入れても「本当に？」と見直して紙を探すことになる。年単位の予約もあり、紙が頼り。</li>
+    <li>予約の紙は領収書と一緒。1 年でいくらかかったかを知りたい。</li>
+    <li>薬はお薬手帳（紙）。健康診断の結果も紙。</li>
+  </ul>
+</div>
+
+<h2>2. 目指すもの</h2>
+<div class="card">
+  <p style="margin:0">紙を写真に撮って上げれば、数値・予約日・料金などを読み取って保存。<strong>紙を取っておかなくてよくなる。</strong></p>
+</div>
+
+<h2>3. 全体の姿（誰が何をするか）</h2>
+<div class="fig">
+<svg viewBox="0 0 700 330" role="img" aria-label="持ち主がスマホか PC から VPN を通ってラズパイの健康管理を使い、ラズパイが外の AI に読み取りを頼む図">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52606d"/>
+    </marker>
+  </defs>
+  <!-- 持ち主 -->
+  <circle cx="60" cy="95" r="22" fill="#fde7c8" stroke="#b45309" stroke-width="2"/>
+  <rect x="30" y="122" width="60" height="44" rx="14" fill="#fde7c8" stroke="#b45309" stroke-width="2"/>
+  <text x="60" y="190" text-anchor="middle" font-size="16" font-weight="700">持ち主</text>
+  <!-- スマホ/PC -->
+  <rect x="170" y="70" width="120" height="100" rx="12" fill="#e6eef7" stroke="#2f6fb3" stroke-width="2"/>
+  <text x="230" y="108" text-anchor="middle" font-size="16" font-weight="700">スマホ / PC</text>
+  <text x="230" y="132" text-anchor="middle" font-size="13">写真を選んで上げる</text>
+  <text x="230" y="152" text-anchor="middle" font-size="13">結果を見る・直す</text>
+  <!-- VPN -->
+  <rect x="320" y="40" width="70" height="160" rx="10" fill="#f0f4f8" stroke="#7b8794" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="355" y="115" text-anchor="middle" font-size="16" font-weight="700">VPN</text>
+  <text x="355" y="137" text-anchor="middle" font-size="11">今ある物</text>
+  <text x="355" y="153" text-anchor="middle" font-size="11">新しく外へ</text>
+  <text x="355" y="169" text-anchor="middle" font-size="11">開かない</text>
+  <!-- ラズパイ -->
+  <rect x="430" y="50" width="250" height="140" rx="12" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="555" y="78" text-anchor="middle" font-size="16" font-weight="700">ラズパイの健康管理</text>
+  <rect x="448" y="92" width="100" height="40" rx="6" fill="#fff" stroke="#1f7a5c"/>
+  <text x="498" y="117" text-anchor="middle" font-size="13">元の写真</text>
+  <rect x="562" y="92" width="100" height="40" rx="6" fill="#fff" stroke="#1f7a5c"/>
+  <text x="612" y="117" text-anchor="middle" font-size="13">保存データ</text>
+  <text x="555" y="158" text-anchor="middle" font-size="13">画面・保存・見比べ</text>
+  <text x="555" y="177" text-anchor="middle" font-size="12" fill="#52606d">写真もデータも残る場所</text>
+  <!-- 外の AI -->
+  <rect x="430" y="250" width="250" height="60" rx="12" fill="#ece9fb" stroke="#5b4bb7" stroke-width="2"/>
+  <text x="555" y="276" text-anchor="middle" font-size="16" font-weight="700">外の AI（Claude）</text>
+  <text x="555" y="297" text-anchor="middle" font-size="13">写真から文字・数値を読み取る</text>
+  <!-- 矢印 -->
+  <line x1="95" y1="120" x2="165" y2="120" stroke="#52606d" stroke-width="2" marker-end="url(#ah)"/>
+  <text x="130" y="108" text-anchor="middle" font-size="12">操作</text>
+  <line x1="290" y1="120" x2="428" y2="120" stroke="#52606d" stroke-width="2" marker-end="url(#ah)" marker-start="url(#ah)"/>
+  <line x1="545" y1="192" x2="545" y2="248" stroke="#5b4bb7" stroke-width="2" marker-end="url(#ah)"/>
+  <text x="535" y="225" text-anchor="end" font-size="12">写真を送る</text>
+  <line x1="600" y1="248" x2="600" y2="194" stroke="#5b4bb7" stroke-width="2" marker-end="url(#ah)"/>
+  <text x="610" y="225" font-size="12">読み取り結果</text>
+</svg>
+<p class="cap">スマホや PC から、今ある VPN を通してラズパイの健康管理につなぐ。読み取りだけ外の AI に頼む。</p>
+</div>
+
+<h2>4. 写真を上げてから保存までの流れ</h2>
+<div class="fig">
+<svg viewBox="0 0 700 520" role="img" aria-label="写真を上げてから保存までのシーケンス図">
+  <defs>
+    <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52606d"/>
+    </marker>
+  </defs>
+  <!-- 見出し -->
+  <rect x="40" y="10" width="130" height="36" rx="8" fill="#fde7c8" stroke="#b45309"/>
+  <text x="105" y="34" text-anchor="middle" font-size="15" font-weight="700">持ち主</text>
+  <rect x="285" y="10" width="130" height="36" rx="8" fill="#e3f4ee" stroke="#1f7a5c"/>
+  <text x="350" y="34" text-anchor="middle" font-size="15" font-weight="700">ラズパイ</text>
+  <rect x="530" y="10" width="130" height="36" rx="8" fill="#ece9fb" stroke="#5b4bb7"/>
+  <text x="595" y="34" text-anchor="middle" font-size="15" font-weight="700">外の AI</text>
+  <!-- 生存線 -->
+  <line x1="105" y1="46" x2="105" y2="505" stroke="#9aa5b1" stroke-dasharray="5 4"/>
+  <line x1="350" y1="46" x2="350" y2="505" stroke="#9aa5b1" stroke-dasharray="5 4"/>
+  <line x1="595" y1="46" x2="595" y2="505" stroke="#9aa5b1" stroke-dasharray="5 4"/>
+  <!-- 1 -->
+  <line x1="105" y1="85" x2="348" y2="85" stroke="#52606d" stroke-width="2" marker-end="url(#ah2)"/>
+  <text x="227" y="75" text-anchor="middle" font-size="13">① 写真を 1 枚上げる</text>
+  <!-- 2 -->
+  <line x1="350" y1="140" x2="597" y2="140" stroke="#5b4bb7" stroke-width="2" marker-end="url(#ah2)"/>
+  <text x="473" y="122" text-anchor="middle" font-size="13">② 写真を送って</text>
+  <text x="473" y="158" text-anchor="middle" font-size="13">読み取りを頼む</text>
+  <!-- 3 -->
+  <rect x="540" y="180" width="110" height="32" rx="6" fill="#ece9fb" stroke="#5b4bb7"/>
+  <text x="595" y="201" text-anchor="middle" font-size="13">③ 読み取る</text>
+  <!-- 4 -->
+  <line x1="595" y1="245" x2="352" y2="245" stroke="#5b4bb7" stroke-width="2" marker-end="url(#ah2)"/>
+  <text x="473" y="235" text-anchor="middle" font-size="13">④ 読み取り結果を返す</text>
+  <!-- 5 -->
+  <line x1="350" y1="295" x2="107" y2="295" stroke="#52606d" stroke-width="2" marker-end="url(#ah2)"/>
+  <text x="228" y="278" text-anchor="middle" font-size="13">⑤ 結果を画面に出す</text>
+  <text x="228" y="312" text-anchor="middle" font-size="12" fill="#52606d">（元の写真も見られる）</text>
+  <!-- 6 -->
+  <rect x="20" y="340" width="170" height="56" rx="6" fill="#fde7c8" stroke="#b45309"/>
+  <text x="105" y="363" text-anchor="middle" font-size="13">⑥ 元の写真と見比べて</text>
+  <text x="105" y="382" text-anchor="middle" font-size="13">確かめる・直す</text>
+  <!-- 7 -->
+  <line x1="105" y1="435" x2="348" y2="435" stroke="#52606d" stroke-width="2" marker-end="url(#ah2)"/>
+  <text x="227" y="425" text-anchor="middle" font-size="13">⑦ 「保存する」</text>
+  <!-- 8 -->
+  <rect x="270" y="455" width="160" height="40" rx="6" fill="#e3f4ee" stroke="#1f7a5c"/>
+  <text x="350" y="472" text-anchor="middle" font-size="13">⑧ データを保存</text>
+  <text x="350" y="488" text-anchor="middle" font-size="12" fill="#52606d">元の写真も残る</text>
+</svg>
+<p class="cap">確かめて直すのは人。保存は、持ち主が「保存する」を押してから。</p>
+</div>
+
+<h2>5. 決まったこと</h2>
+<div class="tablewrap">
+<table>
+  <tr><th>項目</th><th>内容</th></tr>
+  <tr><td>使う人</td><td>自分だけ</td></tr>
+  <tr><td>使う場所</td><td>スマホ中心（撮った写真を保存先から選んで上げる）。PC でも見る</td></tr>
+  <tr><td>外から</td><td>今ある VPN で見る。新しく外へは開かない</td></tr>
+  <tr><td>写真</td><td>1 回の通院で紙が数枚。1 枚ずつ上げる</td></tr>
+  <tr><td>確かめ方</td><td>読み取り結果を画面に出し、確かめて・直してから保存。元の写真も残し、いつでも見比べられる</td></tr>
+  <tr><td>読み取り</td><td>まず外の AI（Claude）で作る。健康情報を外へ送ることは持ち主が了承済み</td></tr>
+  <tr><td>契約が切れたとき</td><td>外の AI の読み取りは使えなくなる。余力があれば、ラズパイの中だけで読む方法（文字読み取りの道具）も作って比べる。保存したデータと写真はラズパイに残る</td></tr>
+  <tr><td>管理の単位</td><td>病院ごとに紙の形式を登録（あとから新しい病院も足せる）。薬は病気ごとに見られるとよい</td></tr>
+</table>
+</div>
+
+<h2>6. 段階</h2>
+<div class="steps">
+  <div class="card">
+    <h3><span class="tag">第 1 段</span>最優先</h3>
+    <p style="margin:0 0 4px">今通っている病院 1 つ。紙は 2 枚。</p>
+    <ul>
+      <li><strong>紙 A</strong>（予約日＋領収書）→ 予約日、医療費。過去の予約日も「行った履歴」として登録してよい。1 年の医療費の合計が分かる。</li>
+      <li><strong>紙 B</strong>（採血結果）→ 採血の数値。移り変わりが見られる。</li>
+      <li>過去の紙もまとめて上げて管理できる。</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3><span class="tag s2">第 2 段</span></h3>
+    <ul>
+      <li>お薬手帳。手帳がないとき、他の病院で画面を見せれば済むように。</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3><span class="tag fu">将来</span></h3>
+    <ul>
+      <li>予約をスケジュールへ自動で入れる</li>
+      <li>LINE で知らせる</li>
+      <li>突発的にかかった病院の追加</li>
+      <li>健康診断の結果</li>
+    </ul>
+  </div>
+</div>
+
+<h2>7. 成功の目安（第 1 段）</h2>
+<div class="card">
+  <ul>
+    <li>次の予約日がすぐ確かめられる（紙を探さない）</li>
+    <li>採血数値の移り変わりが見られる</li>
+    <li>1 年の医療費の合計が分かる</li>
+  </ul>
+</div>
+
+<h2>8. まだ決めていないこと</h2>
+<div class="card todo">
+  <p style="margin:0">次に決める設計：</p>
+  <ul>
+    <li>画面の作り</li>
+    <li>データの持ち方</li>
+    <li>病院ごとの紙の形式の登録の仕方</li>
+    <li>など</li>
+  </ul>
+</div>
+
+<footer>更新日 2026-12-16</footer>
+
+</main>
+</body>
+</html>
