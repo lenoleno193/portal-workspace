@@ -369,8 +369,27 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <div class="summary">
 <p><b>目的</b>：PM との相談の途中で出た要望をためておき、好きなときに選んで（複数可）作り、試作で確かめて、本番に入れ込む。</p>
 <p><b>流れ</b>：ためる → 選ぶ（複数可）→ 作る → 確かめる → 入れ込む。2026-12-15 に持ち主が決めた。</p>
+<p><b>範囲</b>：要望をためる・選ぶ仕組みは、すべてのプロジェクトで使える。「まとめて作る」は、直す担当の設定があるプロジェクトだけ（いまはポータルだけ）。</p>
 </div>
 <p>5 章 c の「直す担当に頼む」仕組み（作業は一度に 1 つ）の上に、要望をためる場所を足す。</p>
+
+<h3>共通にする範囲 <span class="badge b-ok">決定</span></h3>
+<p>2026-12-15 に持ち主が、2 回に分けて共通の機能にすると決めた。</p>
+<div class="tablebox"><table class="narrow">
+<tr><th>部分</th><th>今回（第 2 段）</th><th>あとで</th></tr>
+<tr><td>要望の画面（ためる・選ぶ・済んだ一覧・作業の記録）</td><td>すべてのプロジェクトで使える</td><td>—</td></tr>
+<tr><td>相談の中の [要望] の提案と「要望に足す」</td><td>すべてのプロジェクトで使える</td><td>—</td></tr>
+<tr><td>「要望と作業の記録」へのリンク（相談の画面・プロジェクトの画面）</td><td>すべてのプロジェクトに出す</td><td>—</td></tr>
+<tr><td>「まとめて作る」（直す担当に頼む）</td><td>直す担当の設定があるプロジェクトだけ（いまはポータルだけ）</td><td>各プロジェクトの project.json に直す担当の設定を書けるようにし、書いたプロジェクトから使えるようにする。最初の実例は、新しいプロジェクトを起こすときに一緒に決める</td></tr>
+</table></div>
+<p><b>理由</b>：直す担当は、いまポータル専用の作り（portal/src・npm test・8801 番でポータル自身を動かす試作・ポータル用の release.sh）になっている。ほかのプロジェクトは、言語・動かし方・本番の置き場所が違うため。</p>
+<p>あとで project.json に書けるようにする直す担当の設定は、次の 4 つ。</p>
+<ul>
+<li>直す場所</li>
+<li>確かめるコマンド（テスト・lint）</li>
+<li>試作の動かし方</li>
+<li>本番への入れ方</li>
+</ul>
 
 <h3>登場人物と流れ</h3>
 <div class="fig"><svg viewBox="0 0 440 450" role="img" aria-label="要望の仕組みの登場人物"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="bx user" x="120" y="8" width="200" height="44" rx="8"/><text class="tc b" x="220" y="35">持ち主</text><rect class="bx pm" x="8" y="96" width="150" height="52" rx="8"/><text class="tc b" x="83" y="118">PM</text><text class="tc sm" x="83" y="136">相談の中で提案</text><rect class="bx" x="232" y="96" width="200" height="52" rx="8"/><text class="tc b" x="332" y="118">要望の画面</text><text class="tc sm" x="332" y="136">ためる・選ぶ・記録</text><line class="arrow" x1="170" y1="52" x2="83" y2="96"/><text class="te halo sm" x="120" y="76">相談する</text><line class="arrow" x1="270" y1="52" x2="332" y2="96"/><text class="ts halo sm" x="312" y="76">直接書く・選ぶ</text><line class="arrow" x1="158" y1="122" x2="232" y2="122"/><text class="tc halo sm" x="195" y="112">[要望]の塊</text><rect class="bx ai" x="232" y="200" width="200" height="52" rx="8"/><text class="tc b" x="332" y="222">直す担当</text><text class="tc sm" x="332" y="240">別の Claude</text><line class="arrow" x1="332" y1="148" x2="332" y2="200"/><text class="ts halo sm" x="342" y="178">まとめて作る</text><rect class="bx" x="232" y="290" width="200" height="52" rx="8"/><text class="tc b" x="332" y="312">試作（8801 番）</text><text class="tc sm" x="332" y="330">確かめる場所</text><line class="arrow" x1="332" y1="252" x2="332" y2="290"/><text class="ts halo sm" x="342" y="276">直して起動</text><rect class="bx user" x="8" y="290" width="190" height="52" rx="8"/><text class="tc b" x="103" y="312">持ち主</text><text class="tc sm" x="103" y="330">触って確かめる</text><line class="arrow" x1="232" y1="316" x2="198" y2="316"/><rect class="bx done" x="232" y="380" width="200" height="52" rx="8"/><text class="tc b" x="332" y="402">本番</text><text class="tc sm" x="332" y="420">ふだん使うポータル</text><line class="arrow" x1="332" y1="342" x2="332" y2="380"/><text class="ts halo sm" x="342" y="366">本番に反映</text></svg><p class="cap">矢印は「誰が誰に何をするか」。ためた要望を、選んで作り、試作で確かめて、本番に入れる。</p></div>
@@ -379,17 +398,17 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <tr><td>持ち主</td><td>要望を足す・選ぶ・消す。試作を触って確かめ、「本番に反映」を押す。</td></tr>
 <tr><td>PM</td><td>相談の中で、返事に [要望]…[/要望] の塊を書いて提案する。</td></tr>
 <tr><td>要望の画面</td><td>要望をためる・選ぶ・済んだものと作業の記録を見る。</td></tr>
-<tr><td>直す担当</td><td>選んだ要望を 1 つの指示として受け取り、portal/src を直す（5 章 c）。</td></tr>
-<tr><td>試作（8801 番）</td><td>直した版を動かして確かめる場所。</td></tr>
-<tr><td>本番</td><td>確かめた版を入れ込む先。</td></tr>
+<tr><td>直す担当</td><td>選んだ要望を 1 つの指示として受け取り、直す（5 章 c）。直す担当の設定があるプロジェクトだけ。いまはポータルだけで、portal/src を直す。</td></tr>
+<tr><td>試作（8801 番）</td><td>直した版を動かして確かめる場所。いまはポータル自身の試作だけ。</td></tr>
+<tr><td>本番</td><td>確かめた版を入れ込む先。いまはポータルだけ。</td></tr>
 </table></div>
 
 <h3>要望の画面 <span class="badge b-ok">決定</span></h3>
-<p>場所は <code>/projects/&lt;id&gt;/wishes</code>。いまはプロジェクト「ポータル」だけ（直す担当がポータルだけのため）。</p>
+<p>場所は <code>/projects/&lt;id&gt;/wishes</code>。すべてのプロジェクトで使える。ただし「まとめて作る」は、直す担当の設定があるプロジェクトだけで押せる（いまはポータルだけ）。ほかのプロジェクトでは、ボタンの代わりに「このプロジェクトの直す担当は、設定を書いたら使えます」と出る。</p>
 <div class="tablebox"><table class="narrow">
 <tr><th>上から</th><th>中身</th></tr>
 <tr><td>要望を足す欄</td><td>直接書いて足す。</td></tr>
-<tr><td>ためた要望の一覧</td><td>チェックで選んで「まとめて作る」。消すこともできる。</td></tr>
+<tr><td>ためた要望の一覧</td><td>チェックで選ぶ。消すこともできる。「まとめて作る」は、直す担当の設定があるプロジェクトだけ（ほかでは上の案内が出る）。</td></tr>
 <tr><td>進んでいる作業の札</td><td>「本番に反映」「やめる」のボタン。</td></tr>
 <tr><td>済んだ要望の一覧</td><td>本番に入れ込んだ要望。</td></tr>
 <tr><td>作業の記録</td><td>終わった作業を新しい順に、閉じた形で並べる。</td></tr>
@@ -423,7 +442,8 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <h3>相談の画面とのつながり <span class="badge b-ok">決定</span></h3>
 <ul>
 <li>相談の画面には、進んでいる作業の札だけを出す。終わった作業は出さない。</li>
-<li>相談の画面とプロジェクトの画面に、「要望と作業の記録」へのリンクを置く。</li>
+<li>相談の画面とプロジェクトの画面に、「要望と作業の記録」へのリンクを、すべてのプロジェクトで置く。</li>
+<li>相談の中で PM が [要望] の塊で提案し、「要望に足す」で足す仕組みも、すべてのプロジェクトで使える。</li>
 </ul>
 
 </main>
