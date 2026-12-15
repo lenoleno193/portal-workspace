@@ -133,6 +133,34 @@ test('要望の画面：足す欄・ためた要望の選択と消す・済・�
   assert.match(live, /name="from" value="\/projects\/alpha\/wishes"/);
 });
 
+test('会話の依頼の札：反映済み（done）の作業のものだけ出さない', () => {
+  const msgs = [
+    { role: 'pm', kind: 'request', text: '直す A', taskId: 't1' },
+    { role: 'pm', kind: 'request', text: '直す B', taskId: 't2' },
+  ];
+  const ctx = {
+    base: '/projects/alpha/pm',
+    from: '',
+    project: 'alpha',
+    doneTaskIds: new Set(['t1']),
+  };
+  const html = chatHtml(msgs, ctx);
+  assert.ok(!html.includes('直す A'));
+  assert.match(html, /直す B/);
+});
+
+test('相談の画面：上に固定する帯と、開いたとき一番下へ行く script', () => {
+  const html = pmPage({
+    project: { id: 'alpha', title: 'A' },
+    chat: { messages: [] },
+    status: { running: false, elapsedSec: 0 },
+    from: '',
+  });
+  assert.match(html, /class="crumb pmbar"[^>]*>.*戻る.*要望と作業の記録/);
+  assert.match(html, /window\.scrollTo\(0, document\.body\.scrollHeight\)/);
+  assert.ok(!html.includes('scrollIntoView'));
+});
+
 test('会話の要望の札：足す前はボタン、足したあとは「足しました」', () => {
   const ctx = { base: '/projects/alpha/pm', from: '', project: 'alpha' };
   const before = chatHtml([{ role: 'pm', kind: 'wish', text: '夜は暗く' }], ctx);

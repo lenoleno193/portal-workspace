@@ -271,6 +271,7 @@ export function markdownHtml(text, projectId) {
 
 function messageHtml(m, ctx, index) {
   if (m.kind === 'request') {
+    if (m.taskId && ctx.doneTaskIds?.has(m.taskId)) return '';
     const done = m.taskId
       ? `<span class="small">頼みました（作業 ${esc(m.taskId)}）</span>`
       : `<form method="post" action="${ctx.base}/request"><input type="hidden" name="from" value="${esc(ctx.from)}"><input type="hidden" name="index" value="${index}"><button class="btn sm" type="submit">直す担当に頼む</button></form>`;
@@ -293,7 +294,10 @@ function messageHtml(m, ctx, index) {
 
 // 会話の中身（画面の初めと、2 秒ごとの様子見の両方で同じものを使う）
 export function chatHtml(messages, ctx) {
-  return messages.map((m, i) => messageHtml(m, ctx, i)).join('\n');
+  return messages
+    .map((m, i) => messageHtml(m, ctx, i))
+    .filter(Boolean)
+    .join('\n');
 }
 
 // 「作業」の札。ctx = { from }。経過時間は、画面の script が .tsec に入れる
@@ -346,7 +350,12 @@ export function pmPage({ project, chat, status, from, notice = '', draft = '', t
   const back = from
     ? `<a id="back" href="${esc(from)}">← 元の画面へ戻る</a>`
     : `<a id="back" href="/projects/${id}">← プロジェクトへ戻る</a>`;
-  const msgs = chatHtml(chat.messages, { base, from, project: project.id });
+  const msgs = chatHtml(chat.messages, {
+    base,
+    from,
+    project: project.id,
+    doneTaskIds: chat.doneTaskIds,
+  });
   const slow = status.elapsedSec > 20;
   const waiting = status.running
     ? `<div class="think" id="think">${slow ? 'もう少しかかっています' : '考え中'}<span class="dots"></span> <span id="sec">${status.elapsedSec}</span> 秒</div>
@@ -360,10 +369,10 @@ export function pmPage({ project, chat, status, from, notice = '', draft = '', t
       : '';
   const page = layout({
     title: `PM との相談（${project.title}）`,
-    body: `<div class="crumb">${back}</div>
+    body: `<div class="crumb pmbar">${back}<a href="${esc(wishesLink(project.id))}">要望と作業の記録</a></div>
 <h1>PM との相談</h1>
 <div class="ctx">いま見ている画面：${esc(from || '（指定なし）')}</div>
-<p class="small">「${esc(project.title)}」の会話です。返事は数十秒かかることがあります。 <a href="${esc(wishesLink(project.id))}">要望と作業の記録</a></p>
+<p class="small">「${esc(project.title)}」の会話です。返事は数十秒かかることがあります。</p>
 ${err}
 <div id="donebox">${doneHtml}</div>
 <div class="chat" id="chat">${msgs || '<p class="small" id="empty">まだ会話はありません。</p>'}</div>
@@ -398,22 +407,16 @@ const PM_SCRIPT = `
     var m = Math.floor(sec / 60);
     return m > 0 ? m + ' 分 ' + (sec % 60) + ' 秒' : sec + ' 秒';
   }
-  // 最後の PM の返事の先頭を上に出す。自分の発言で PM が考え中なら、考え中が見えるよう一番下へ
-  function scrollToReply(running) {
-    var last = chat.lastElementChild;
-    if (running && last && last.classList.contains('me')) {
-      window.scrollTo(0, document.body.scrollHeight);
-      return;
-    }
-    var pms = chat.querySelectorAll('.msg.pm');
-    if (pms.length) pms[pms.length - 1].scrollIntoView({ block: 'start' });
+  // 開いたときと、新しい返事・お知らせが来たときは、一番下までスクロールする
+  function scrollToReply() {
+    window.scrollTo(0, document.body.scrollHeight);
   }
-  scrollToReply(wasRunning);
+  scrollToReply();
   function render(s) {
     var chatChanged = s.chatHtml !== lastChat;
     if (chatChanged) {
       chat.innerHTML = s.chatHtml || '<p class="small" id="empty">まだ会話はありません。</p>';
-      if (lastChat !== null) scrollToReply(s.running);
+      if (lastChat !== null) scrollToReply();
       lastChat = s.chatHtml;
     }
     if (s.taskHtml !== lastTask) {

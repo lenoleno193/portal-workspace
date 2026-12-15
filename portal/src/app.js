@@ -270,6 +270,20 @@ export function createPortalServer(options = {}) {
     return /^\/(?!\/)[A-Za-z0-9_\-./%?=&]*$/.test(s) ? s : '';
   }
 
+  // 本番に反映済み（done）の作業の番号。その依頼の札は出さない
+  function doneTaskIds(chat) {
+    const ids = new Set();
+    for (const m of chat.messages) {
+      if (m.kind === 'request' && m.taskId && tasks.get(m.taskId)?.state === 'done') {
+        ids.add(m.taskId);
+      }
+    }
+    return ids;
+  }
+  function withDone(chat) {
+    return { ...chat, doneTaskIds: doneTaskIds(chat) };
+  }
+
   async function handlePm(req, res, method, name, action, url) {
     const project = await getProject(repoDir, name);
     if (!project) return notFound(res);
@@ -287,7 +301,12 @@ export function createPortalServer(options = {}) {
         JSON.stringify({
           ...pm.status(id),
           messages: chat.messages,
-          chatHtml: chatHtml(chat.messages, { base: pmBase(id), from, project: id }),
+          chatHtml: chatHtml(chat.messages, {
+            base: pmBase(id),
+            from,
+            project: id,
+            doneTaskIds: doneTaskIds(chat),
+          }),
           task,
           taskHtml: activeHtml,
           doneHtml,
@@ -302,7 +321,13 @@ export function createPortalServer(options = {}) {
       return send(
         res,
         200,
-        pmPage({ project, chat, status: pm.status(id), from, task: taskView(req, id) }),
+        pmPage({
+          project,
+          chat: withDone(chat),
+          status: pm.status(id),
+          from,
+          task: taskView(req, id),
+        }),
       );
     }
     if (method !== 'POST' || (action && action !== 'cancel')) return notFound(res);
@@ -327,7 +352,7 @@ export function createPortalServer(options = {}) {
         status,
         pmPage({
           project,
-          chat: await loadChat(dataDir, id),
+          chat: withDone(await loadChat(dataDir, id)),
           status: pm.status(id),
           from,
           notice,
@@ -376,7 +401,7 @@ export function createPortalServer(options = {}) {
         status,
         pmPage({
           project,
-          chat: await loadChat(dataDir, id),
+          chat: withDone(await loadChat(dataDir, id)),
           status: pm.status(id),
           from,
           notice,
@@ -434,7 +459,7 @@ export function createPortalServer(options = {}) {
         409,
         pmPage({
           project,
-          chat: await loadChat(dataDir, id),
+          chat: withDone(await loadChat(dataDir, id)),
           status: pm.status(id),
           from,
           notice: result.error,
@@ -533,7 +558,7 @@ export function createPortalServer(options = {}) {
         400,
         pmPage({
           project,
-          chat,
+          chat: withDone(chat),
           status: pm.status(id),
           from,
           notice: 'この要望は、もう足してあるか、見つかりません',
