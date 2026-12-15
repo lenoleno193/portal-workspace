@@ -174,7 +174,7 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <li>PM の質問は何往復でも続けられる。途中で閉じても会話は残る。</li>
 </ul></td></tr>
 <tr><td>プロジェクトの画面</td><td><ul>
-<li>6 つの箱（4 章）は開閉式。最初は「概要」を開き、「やることリスト」と「PM との相談」を目立たせる。</li>
+<li>6 つの箱（4 章）は開閉式。最初は「概要」を開き、「やることリスト」を目立たせる。「PM との相談」と「要望と作業の記録」の欄は、下の帯と重なるので置かない（上の「上の帯・パンくず・下の帯の法則」のとおり）。</li>
 <li>スマホは縦 1 列、広い画面は 2 列。</li>
 <li>「出先で作れるか」は、部品ごとに 1 行。</li>
 <li>既存のものの使い方は、PM との相談で決めて資料に書き戻す。決まる前は「未定」と出す。</li>
@@ -195,6 +195,33 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <tr><td>試作（使う）</td><td>別の窓で開く。</td></tr>
 <tr><td>状態の表示</td><td>色と文字の両方で出す（色だけに頼らない）。</td></tr>
 <tr><td>ログイン切れ</td><td>「ログインし直す」を出す（第 2 段。5 章 d のとおり）。</td></tr>
+</table></div>
+
+<h3>上の帯・パンくず・下の帯の法則 <span class="badge b-ok">決定</span> <span class="badge b-later">第 2 段</span></h3>
+<p>2026-12-15 に持ち主が決めた。役目の分け方は「上は今どこにいるか、下はどこへ行けるか・何ができるか」。本文には、帯と同じリンクを置かない。</p>
+<div class="fig"><svg viewBox="0 0 440 466" role="img" aria-label="上の帯・パンくず・下の帯の役目"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="scr" x="8" y="4" width="214" height="458" rx="14"/><rect class="bx" x="16" y="12" width="198" height="34" rx="6"/><text class="ts sm" x="22" y="33">開発ポータル</text><text class="te sm" x="208" y="33">開発用 ログアウト</text><rect class="bx note" x="16" y="50" width="198" height="44" rx="6"/><rect class="st-b" x="16" y="50" width="99" height="44" rx="6"/><text class="ts sm" x="22" y="77">‹ 親の画面 ＞ 今の画面</text><rect class="card" x="16" y="102" width="198" height="276" rx="8"/><text class="tc b" x="115" y="228">本文</text><text class="tc sm" x="115" y="252">帯と同じリンクは</text><text class="tc sm" x="115" y="270">置かない</text><rect class="bx note" x="16" y="386" width="198" height="68" rx="6"/><text class="ts sm" x="22" y="425">行けるリンク</text><rect class="bx pm" x="106" y="394" width="100" height="52" rx="6"/><text class="tc sm" x="156" y="415">PM に相談</text><text class="tc sm" x="156" y="433">（名前）</text><polyline class="line" points="232,12 238,12 238,94 232,94"/><rect class="bx pm" x="248" y="28" width="188" height="52" rx="8"/><text class="tc b" x="342" y="49">上：今どこにいるか</text><text class="tc sm" x="342" y="68">上の帯＋パンくず（固定）</text><line class="arrow" x1="248" y1="54" x2="238" y2="54"/><rect class="bx" x="248" y="214" width="188" height="52" rx="8"/><text class="tc b" x="342" y="235">本文</text><text class="tc sm" x="342" y="254">帯と同じリンクは置かない</text><polyline class="line" points="232,386 238,386 238,454 232,454"/><rect class="bx pm" x="248" y="394" width="188" height="52" rx="8"/><text class="tc b" x="342" y="415">下：どこへ行けるか</text><text class="tc sm" x="342" y="434">何ができるか（下の帯・固定）</text><line class="arrow" x1="248" y1="420" x2="238" y2="420"/></svg><p class="cap">スマホの画面のイメージ。青い所は、パンくずの行の左半分（どこを押しても親の画面へ行ける）。</p></div>
+<ul>
+<li><b>上の帯</b>（固定・全画面）：開発ポータル（トップへ）・開発用・ログアウト。今のまま。</li>
+<li><b>パンくず</b>（固定・全画面、上の帯の下）：
+<ul>
+<li>PC：トップから今の画面まで全部。最後は今の画面の名前（リンクなし）。「← 戻る」は使わない。</li>
+<li>スマホ（幅 560px 以下）：最後の 2 段だけを「‹ 親の画面 ＞ 今の画面」。親のリンクは省略せず、長いときは今の画面の名前を「…」で切る。</li>
+<li>行の高さは 44px。行の左半分どこでも親の画面へ押せる。</li>
+<li>PM の画面だけは、パンくずの親を「来た元の画面」にする（例：‹ 要望と作業の記録 ＞ PM との相談）。「← 元の画面へ」は要らなくなる。</li>
+</ul></li>
+<li><b>下の帯</b>（固定）：左にその画面から行けるリンク、右に「PM に相談（プロジェクト名）」。</li>
+<li>プロジェクトの画面の「6. PM との相談」「7. 要望と作業の記録」の欄は、下の帯と重なるので消す。</li>
+<li>今回は外す：HTML の資料（ファイルをそのまま見せているため、帯を付けるには別の作りが要る）。作業中の札をヘッダーに出す案（別に相談）。</li>
+</ul>
+<div class="tablebox"><table>
+<tr><th>画面</th><th>パンくず</th><th>下の帯</th></tr>
+<tr><td>トップ</td><td>トップ</td><td>リンクなし・PM に相談（ポータル）</td></tr>
+<tr><td>一覧</td><td>トップ ＞ 作る</td><td>＋ 新しいプロジェクト・PM に相談（ポータル）</td></tr>
+<tr><td>起こす</td><td>トップ ＞ 作る ＞ 起こす</td><td>なし（本文のボタンで始める）</td></tr>
+<tr><td>プロジェクト</td><td>… ＞（名前）</td><td>資料・要望と作業の記録・PM に相談（名前）</td></tr>
+<tr><td>要望と作業の記録</td><td>… ＞（名前）＞ 要望と作業の記録</td><td>資料・<b>要望と作業の記録</b>（今いる画面は太字）・PM に相談（名前）</td></tr>
+<tr><td>.md の資料</td><td>… ＞（名前）＞（資料名）</td><td><b>資料</b>（太字）・要望と作業の記録・PM に相談（名前）</td></tr>
+<tr><td>PM の画面</td><td>親は来た元の画面（例：‹ 要望と作業の記録 ＞ PM との相談）</td><td>入力欄。入力欄のすぐ上か横に「要望と作業の記録」へのリンクを小さく出す。要望の画面とは下で相互に行き来できる（要望の画面の下に PM に相談、PM の画面の下に要望と作業の記録）</td></tr>
 </table></div>
 
 <h2 id="s4">4. 置き場とプロジェクトの形 <span class="badge b-ok">決定</span></h2>
