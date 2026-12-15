@@ -42,7 +42,8 @@
 <!-- ============ 概要 ============ -->
 <div class="card summary">
   <p><strong>ひとことで：</strong>通院でもらう紙を写真に撮って上げると、数値・予約日・料金を読み取って保存する。紙を取っておかなくてよくなる。</p>
-  <p><strong>最初に作るもの（第 1 段）：</strong>今通っている病院 1 つ、紙 2 枚（予約日＋領収書、採血結果）。</p>
+  <p><strong>しくみの柱：</strong>新しい紙は、最初に AI とすり合わせて「紙の型」として登録する。あとは上げるだけ。</p>
+  <p><strong>最初に作るもの（第 1 段）：</strong>紙の型の登録のしくみ ＋ 今通っている病院の紙 2 枚（予約日＋領収書、採血結果）。</p>
   <p><strong>使う人：</strong>自分だけ。スマホ中心で、PC でも見る。</p>
 </div>
 
@@ -109,7 +110,52 @@
 <p class="cap">スマホや PC から、今ある VPN を通してラズパイの健康管理につなぐ。読み取りだけ外の AI に頼む。</p>
 </div>
 
-<h2>4. 写真を上げてから保存までの流れ</h2>
+<h2>4. 紙の型を登録する（新しい紙のとき 1 回だけ）</h2>
+<div class="fig">
+<svg viewBox="0 0 700 250" role="img" aria-label="初回は AI とすり合わせて紙の型を登録し、2 回目からは上げるだけになる図">
+  <defs>
+    <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52606d"/>
+    </marker>
+  </defs>
+  <text x="10" y="24" font-size="14" font-weight="700" fill="#b45309">初回（すり合わせ）</text>
+  <rect x="10" y="36" width="150" height="70" rx="8" fill="#fde7c8" stroke="#b45309"/>
+  <text x="85" y="66" text-anchor="middle" font-size="13">新しい紙を</text>
+  <text x="85" y="86" text-anchor="middle" font-size="13">1 枚上げる</text>
+  <rect x="200" y="36" width="210" height="70" rx="8" fill="#ece9fb" stroke="#5b4bb7"/>
+  <text x="305" y="60" text-anchor="middle" font-size="13">AI が提案</text>
+  <text x="305" y="79" text-anchor="middle" font-size="12">「〇〇病院の健康診断の紙」</text>
+  <text x="305" y="96" text-anchor="middle" font-size="12">「こんな項目があります」</text>
+  <rect x="450" y="36" width="240" height="70" rx="8" fill="#e3f4ee" stroke="#1f7a5c"/>
+  <text x="570" y="60" text-anchor="middle" font-size="13">持ち主が残す項目を選ぶ</text>
+  <text x="570" y="80" text-anchor="middle" font-size="13">→「紙の型」として登録</text>
+  <text x="570" y="98" text-anchor="middle" font-size="11" fill="#52606d">（前の病院の同じ検査とつなぐ）</text>
+  <line x1="160" y1="71" x2="198" y2="71" stroke="#52606d" stroke-width="2" marker-end="url(#ah3)"/>
+  <line x1="410" y1="71" x2="448" y2="71" stroke="#52606d" stroke-width="2" marker-end="url(#ah3)"/>
+  <text x="10" y="150" font-size="14" font-weight="700" fill="#1f7a5c">2 回目から（上げるだけ）</text>
+  <rect x="10" y="162" width="150" height="70" rx="8" fill="#fde7c8" stroke="#b45309"/>
+  <text x="85" y="202" text-anchor="middle" font-size="13">紙を上げる</text>
+  <rect x="200" y="162" width="210" height="70" rx="8" fill="#ece9fb" stroke="#5b4bb7"/>
+  <text x="305" y="190" text-anchor="middle" font-size="13">AI がどの型か見分け、</text>
+  <text x="305" y="210" text-anchor="middle" font-size="13">決めた項目を読み取る</text>
+  <rect x="450" y="162" width="240" height="70" rx="8" fill="#e3f4ee" stroke="#1f7a5c"/>
+  <text x="570" y="190" text-anchor="middle" font-size="13">確かめて保存</text>
+  <text x="570" y="210" text-anchor="middle" font-size="12" fill="#52606d">（下の流れ）</text>
+  <line x1="160" y1="197" x2="198" y2="197" stroke="#52606d" stroke-width="2" marker-end="url(#ah3)"/>
+  <line x1="410" y1="197" x2="448" y2="197" stroke="#52606d" stroke-width="2" marker-end="url(#ah3)"/>
+</svg>
+<p class="cap">突発的にかかった病院や健康診断の紙も、同じように型を登録すれば使える。</p>
+</div>
+<div class="tablewrap">
+<table>
+  <tr><th>残し方</th><th>内容</th></tr>
+  <tr><td>決まった柱</td><td>予約日（スケジュール・通知に使う）、料金（1 年の合計に使う）</td></tr>
+  <tr><td>自由な項目</td><td>「項目名・値・単位」の組で残す。紙ごとに項目が違ってもよい（採血、健康診断など）</td></tr>
+  <tr><td>病院をまたぐとき</td><td>同じ検査でも名前の書き方が違うことがあるので、すり合わせのときに「前の病院の〇〇と同じ」とつなぐ</td></tr>
+</table>
+</div>
+
+<h2>5. 写真を上げてから保存までの流れ</h2>
 <div class="fig">
 <svg viewBox="0 0 700 520" role="img" aria-label="写真を上げてから保存までのシーケンス図">
   <defs>
@@ -160,7 +206,7 @@
 <p class="cap">確かめて直すのは人。保存は、持ち主が「保存する」を押してから。</p>
 </div>
 
-<h2>5. 決まったこと</h2>
+<h2>6. 決まったこと</h2>
 <div class="tablewrap">
 <table>
   <tr><th>項目</th><th>内容</th></tr>
@@ -171,15 +217,15 @@
   <tr><td>確かめ方</td><td>読み取り結果を画面に出し、確かめて・直してから保存。元の写真も残し、いつでも見比べられる</td></tr>
   <tr><td>読み取り</td><td>まず外の AI（Claude）で作る。健康情報を外へ送ることは持ち主が了承済み</td></tr>
   <tr><td>契約が切れたとき</td><td>外の AI の読み取りは使えなくなる。余力があれば、ラズパイの中だけで読む方法（文字読み取りの道具）も作って比べる。保存したデータと写真はラズパイに残る</td></tr>
-  <tr><td>管理の単位</td><td>病院ごとに紙の形式を登録（あとから新しい病院も足せる）。薬は病気ごとに見られるとよい</td></tr>
+  <tr><td>管理の単位</td><td>紙ごとに「紙の型」を AI とすり合わせて登録する（第 1 段から。あとから新しい病院・紙も足せる）。薬は病気ごとに見られるとよい</td></tr>
 </table>
 </div>
 
-<h2>6. 段階</h2>
+<h2>7. 段階</h2>
 <div class="steps">
   <div class="card">
     <h3><span class="tag">第 1 段</span>最優先</h3>
-    <p style="margin:0 0 4px">今通っている病院 1 つ。紙は 2 枚。</p>
+    <p style="margin:0 0 4px">紙の型の登録のしくみを作り、今通っている病院の紙 2 枚をそれで登録する。</p>
     <ul>
       <li><strong>紙 A</strong>（予約日＋領収書）→ 予約日、医療費。過去の予約日も「行った履歴」として登録してよい。1 年の医療費の合計が分かる。</li>
       <li><strong>紙 B</strong>（採血結果）→ 採血の数値。移り変わりが見られる。</li>
@@ -197,28 +243,28 @@
     <ul>
       <li>予約をスケジュールへ自動で入れる</li>
       <li>LINE で知らせる</li>
-      <li>突発的にかかった病院の追加</li>
-      <li>健康診断の結果</li>
+      <li>突発的にかかった病院・健康診断の紙（しくみは第 1 段でできるので、型を登録して使う）</li>
     </ul>
   </div>
 </div>
 
-<h2>7. 成功の目安（第 1 段）</h2>
+<h2>8. 成功の目安（第 1 段）</h2>
 <div class="card">
   <ul>
+    <li>新しい紙を、AI とすり合わせて型として登録できる。2 回目からは上げるだけで読み取れる</li>
     <li>次の予約日がすぐ確かめられる（紙を探さない）</li>
     <li>採血数値の移り変わりが見られる</li>
     <li>1 年の医療費の合計が分かる</li>
   </ul>
 </div>
 
-<h2>8. まだ決めていないこと</h2>
+<h2>9. まだ決めていないこと</h2>
 <div class="card todo">
   <p style="margin:0">次に決める設計：</p>
   <ul>
     <li>画面の作り</li>
     <li>データの持ち方</li>
-    <li>病院ごとの紙の形式の登録の仕方</li>
+    <li>すり合わせの画面のくわしい手順</li>
     <li>など</li>
   </ul>
 </div>
