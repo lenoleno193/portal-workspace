@@ -190,7 +190,7 @@ test('やめると、要望は「ためた」に戻る。相談の画面には�
     assert.match((await get('/projects/portal/wishes')).text, /やめた/);
   }));
 
-test('相談から足す：[要望] は札になり、「要望に足す」で足せて、二度は足せない', () =>
+test('相談から足す：[要望] は記録に残るが札は出ず、足せて、二度は足せない', () =>
   withServer(async ({ get, post, status, wishes }) => {
     for (const project of ['alpha', 'portal']) {
       const r = await post(`/projects/${project}/pm`, { text: '夜が眩しい' });
@@ -209,7 +209,9 @@ test('相談から足す：[要望] は札になり、「要望に足す」で�
           .join('')
           .includes('[要望]'),
       );
-      assert.match(s.chatHtml, /要望に足す/);
+      // 前の作りの要望の札は、記録だけ残して出さない
+      assert.ok(!s.chatHtml.includes('夜は画面を暗くする'));
+      assert.ok(!s.chatHtml.includes('要望に足す'));
 
       const add = await post(`/projects/${project}/pm/wish`, { index: '2' });
       assert.equal(add.status, 302);

@@ -158,19 +158,19 @@ test('相談の画面：上に固定する帯と、開いたとき一番下へ�
     status: { running: false, elapsedSec: 0 },
     from: '',
   });
-  assert.match(html, /class="crumb pmbar"[^>]*>.*戻る.*要望と作業の記録/);
+  assert.ok(!html.includes('pmbar'));
+  assert.match(
+    html,
+    /class="fixtop"[\s\S]*class="crumb"[\s\S]*戻る[\s\S]*class="links"[\s\S]*要望と作業の記録[\s\S]*<main>/,
+  );
   assert.match(html, /window\.scrollTo\(0, document\.body\.scrollHeight\)/);
   assert.ok(!html.includes('scrollIntoView'));
 });
 
-test('古い要望の札：足す前はボタン、足したあとは出さない', () => {
+test('古い要望の札（kind が wish）は、押したかどうかにかかわらず出さない', () => {
   const ctx = { base: '/projects/alpha/pm', from: '', project: 'alpha' };
-  const before = chatHtml([{ role: 'pm', kind: 'wish', text: '夜は暗く' }], ctx);
-  assert.match(before, /<small>要望<\/small>夜は暗く/);
-  assert.match(before, /要望に足す/);
-  assert.match(before, /action="\/projects\/alpha\/pm\/wish"/);
-  const after = chatHtml([{ role: 'pm', kind: 'wish', text: '夜は暗く', wishId: 'w1' }], ctx);
-  assert.equal(after, '');
+  assert.equal(chatHtml([{ role: 'pm', kind: 'wish', text: '夜は暗く' }], ctx), '');
+  assert.equal(chatHtml([{ role: 'pm', kind: 'wish', text: '夜は暗く', wishId: 'w1' }], ctx), '');
 });
 
 test('依頼の札：2 つのボタンを並べ、片方を押したらもう片方は押せない。済んだ札は出さない', () => {
