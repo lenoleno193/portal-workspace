@@ -469,7 +469,7 @@ const PM_SCRIPT = `
         if (!r.ok) throw new Error('status ' + r.status); // 再起動中の 502 なども、つながらないと同じ扱い
         lastReply = Date.now();
         var type = r.headers.get('content-type') || '';
-        if ((r.redirected && /\/login/.test(r.url)) || type.indexOf('json') < 0) {
+        if ((r.redirected && r.url.indexOf('/login') >= 0) || type.indexOf('json') < 0) {
           showNote('login', 'ログインが切れました。ページを読み直して、ログインし直してください。', 'ページを読み直す');
           return null;
         }

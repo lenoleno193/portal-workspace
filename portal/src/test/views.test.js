@@ -221,3 +221,15 @@ test('PM の通常の返事だけ変換し、自分・お知らせ・依頼は�
   assert.match(html, /<strong>a<\/strong>/);
   assert.ok(html.includes('**b**') && html.includes('**c**') && html.includes('**d**'));
 });
+
+test('相談の画面の script は、構文エラーにならない', () => {
+  const html = pmPage({
+    project: { id: 'portal', title: 'ポータル' },
+    chat: { messages: [] },
+    status: { running: false, elapsedSec: 0 },
+    from: '',
+  });
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.ok(scripts.length > 0);
+  for (const code of scripts) assert.doesNotThrow(() => new Function(code));
+});
