@@ -24,21 +24,41 @@ export function wishesLink(project) {
   return `/projects/${encodeURIComponent(project)}/wishes`;
 }
 
+// パンくず（上の帯）：[名前, リンク先] の並び。最後は今の画面でリンクにしない
+// 狭い画面では、最後の 2 段だけを「‹ 親 ＞ 今の画面」と出す（css）
+function crumbHtml(crumb) {
+  const last = crumb.length - 1;
+  return crumb
+    .map(([name, href], i) =>
+      i < last && href
+        ? `<a class="c" href="${esc(href)}">${esc(name)}</a>`
+        : `<span class="c">${esc(name)}</span>`,
+    )
+    .join('<span class="sep"> ＞ </span>');
+}
+
+// 下の帯：左にその画面から行けるリンク（href が無いものは今いる画面で、太字）、右に「PM に相談（名前）」
+// ask = { project, from, name, links: [[名前, リンク先?]] }
+function askbarHtml(ask) {
+  const links = (ask.links ?? [])
+    .map(([name, href]) =>
+      href ? `<a href="${esc(href)}">${esc(name)}</a>` : `<b>${esc(name)}</b>`,
+    )
+    .join('');
+  return `<div class="askbar"><div class="in"><span class="links">${links}</span><a class="btn pm" href="${esc(pmLink(ask.project, ask.from))}">PM に相談（${esc(ask.name)}）</a></div></div>`;
+}
+
 // 全ページの枠。loggedIn のときだけ「ログアウト」を出す
-// crumb（パンくずの HTML）があれば、上の帯と一緒に固定の塊にして出す
-// links（画面ごとのリンクの HTML）は、パンくずと同じ行の右側に出す（狭いときはパンくずを省略する）
-// ask があれば、下の帯に「PM に相談」を出す（ask = { project, from }）
-export function layout({ title, body, loggedIn = true, ask = null, crumb = '', links = '' }) {
+// crumb（[名前, リンク先] の並び）があれば、上の帯と一緒に固定の塊にして出す
+// ask があれば、下の帯を出す（上は「今どこか」、下は「どこへ行けるか・何ができるか」）
+export function layout({ title, body, loggedIn = true, ask = null, crumb = [] }) {
   const logout = loggedIn
     ? '<form method="post" action="/logout"><button class="out" type="submit">ログアウト</button></form>'
     : '';
-  const askbar = ask
-    ? `<div class="askbar"><div class="in"><a class="btn pm" href="${esc(pmLink(ask.project, ask.from))}">PM に相談</a></div></div>`
+  const askbar = ask ? askbarHtml(ask) : '';
+  const crumbBar = crumb.length
+    ? `<nav class="crumb"><div class="in">${crumbHtml(crumb)}</div></nav>\n`
     : '';
-  const crumbBar =
-    crumb || links
-      ? `<div class="crumb"><div class="in"><span class="path">${crumb}</span><span class="links">${links}</span></div></div>\n`
-      : '';
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -51,7 +71,7 @@ export function layout({ title, body, loggedIn = true, ask = null, crumb = '', l
 <div class="fixtop">
 <header class="top"><div class="in"><a href="/">開発ポータル</a><span class="env">開発用</span><span class="sp"></span>${logout}</div></header>
 ${crumbBar}</div>
-<main>
+<main${ask ? ' class="withbar"' : ''}>
 ${body}
 </main>
 ${askbar}
@@ -82,9 +102,11 @@ ${form}`,
   });
 }
 
+const portalAsk = (ask, links = []) => ask && { ...ask, name: 'ポータル', links };
+
 export function homePage(ask) {
   return layout({
-    ask,
+    ask: portalAsk(ask),
     title: '開発ポータル',
     body: `<h1>開発ポータル</h1>
 <p>どちらに進みますか。</p>
@@ -106,14 +128,29 @@ export function projectsPage(projects, ask, live = null) {
     )
     .join('\n');
   return layout({
-    ask,
+    ask: portalAsk(ask, [['＋ 新しいプロジェクト', '/projects/new']]),
     title: 'プロジェクト一覧',
-    crumb: '<a href="/">トップ</a> ＞ 作る',
-    links: '<a href="/projects/new">＋ 新しいプロジェクト</a>',
+    crumb: [TOP, ['作る']],
     body: `<h1>プロジェクト一覧</h1>
-<p><a class="btn" href="/projects/new">＋ 新しいプロジェクトを起こす</a></p>
 ${rows || '<p class="small">プロジェクトはまだありません。</p>'}`,
   });
+}
+
+const TOP = ['トップ', '/'];
+const LIST = ['作る', '/projects'];
+const projectCrumb = (project) => [
+  TOP,
+  LIST,
+  [project.title, `/projects/${encodeURIComponent(project.id)}`],
+];
+// プロジェクトの画面の下の帯。here = 今いる画面（太字でリンクなし）
+function projectAsk(project, ask, here) {
+  if (!ask) return null;
+  const docsHref =
+    here === 'project' ? '#docs' : `/projects/${encodeURIComponent(project.id)}#docs`;
+  const docs = ['資料', here === 'docs' ? null : docsHref];
+  const wishes = ['要望と作業の記録', here === 'wishes' ? null : wishesLink(project.id)];
+  return { ...ask, name: project.title, links: [docs, wishes] };
 }
 
 const later = '<p class="small">次の版で使えるようになります。</p>';
@@ -133,30 +170,25 @@ export function projectPage(project, docs, ask, live = null) {
         .join('')}</ul>`
     : '<p>まだありません</p>';
   return layout({
-    ask,
+    ask: projectAsk(project, ask, 'project'),
     title: project.title,
-    crumb: `<a href="/">トップ</a> ＞ <a href="/projects">作る</a> ＞ ${esc(project.title)}`,
-    links: `<a href="#docs">資料</a><a href="${esc(wishesLink(project.id))}">要望と作業の記録</a>`,
+    crumb: [TOP, LIST, [project.title]],
     body: `<h1>${esc(project.title)}</h1>${live?.project === project.id ? `<p>${taskPill(live)}</p>` : ''}
 <div class="boxes">
 <details class="box" open><summary>1. 概要</summary>${overview}</details>
 <details class="box"><summary>2. 既存のものの使い方</summary>${later}</details>
 <details class="box" id="docs" open><summary>3. 設計書と資料</summary>${docList}</details>
 <details class="box"><summary>4. やることリスト</summary>${later}</details>
-<details class="box"><summary>5. プロジェクトだけのルール</summary>${later}</details>
-<details class="box" open><summary>6. PM との相談</summary><p>このプロジェクトの会話です。資料の直しもここで頼めます。</p><p><a class="btn pm" href="${esc(pmLink(project.id, `/projects/${project.id}`))}">PM と話す</a></p></details>
-<details class="box" open><summary>7. 要望と作業の記録</summary><p>作ってほしいことをためて、まとめて作れます。</p><p><a class="btn" href="${esc(wishesLink(project.id))}">要望と作業の記録</a></p></details>
-</div>`,
+<details class="box"><summary>5. プロジェクトだけのルール</summary>${later}</details></div>`,
   });
 }
 
 // .md はそのまま表示する
 export function markdownPage(project, name, text, ask) {
   return layout({
-    ask,
+    ask: projectAsk(project, ask, 'docs'),
     title: name,
-    crumb: `<a href="/">トップ</a> ＞ <a href="/projects">作る</a> ＞ <a href="/projects/${encodeURIComponent(project.id)}">${esc(project.title)}</a> ＞ ${esc(name)}`,
-    links: `<a href="/projects/${encodeURIComponent(project.id)}">← プロジェクトへ戻る</a>`,
+    crumb: [...projectCrumb(project), [name]],
     body: `<div class="docview"><h3>${esc(name)}</h3><pre style="white-space:pre-wrap;word-break:break-word">${esc(text)}</pre></div>`,
   });
 }
@@ -357,13 +389,26 @@ export function taskPill(t) {
   return `<span class="pill ${STATE_PILL[t.state]}">${text}</span>`;
 }
 
+// PM の画面のパンくず。親は「来た元の画面」（from）。名前が分からない場所のときは、プロジェクトを親にする
+function pmCrumb(project, from) {
+  const here = ['PM との相談'];
+  const path = (from || '').split('?')[0];
+  const pid = encodeURIComponent(project.id);
+  if (path === '/') return [TOP, here];
+  if (path === '/projects') return [TOP, LIST, here];
+  if (path === `/projects/${pid}`) return [TOP, LIST, [project.title, from], here];
+  if (path === `/projects/${pid}/wishes`) {
+    return [...projectCrumb(project), ['要望と作業の記録', from], here];
+  }
+  const doc = new RegExp(`^/p/${pid}/docs/([^/]+\\.md)$`).exec(path);
+  if (doc) return [...projectCrumb(project), [decodeURIComponent(doc[1]), from], here];
+  return [...projectCrumb(project), here];
+}
+
 // PM との相談の画面。JS が無くても、再読み込みで使える
 export function pmPage({ project, chat, status, from, notice = '', draft = '', task = null }) {
   const id = encodeURIComponent(project.id);
   const base = `/projects/${id}/pm`;
-  const back = from
-    ? `<a id="back" href="${esc(from)}">← 元の画面へ戻る</a>`
-    : `<a id="back" href="/projects/${id}">← プロジェクトへ戻る</a>`;
   const msgs = chatHtml(chat.messages, {
     base,
     from,
@@ -383,8 +428,7 @@ export function pmPage({ project, chat, status, from, notice = '', draft = '', t
       : '';
   const page = layout({
     title: `PM との相談（${project.title}）`,
-    crumb: back,
-    links: `<a href="${esc(wishesLink(project.id))}">要望と作業の記録</a>`,
+    crumb: pmCrumb(project, from),
     body: `<h1>PM との相談</h1>
 <div class="ctx">いま見ている画面：${esc(from || '（指定なし）')}</div>
 <p class="small">「${esc(project.title)}」の会話です。返事は数十秒かかることがあります。</p>
@@ -393,11 +437,14 @@ ${err}
 <div class="chat" id="chat">${msgs || '<p class="small" id="empty">まだ会話はありません。</p>'}</div>
 <div id="taskbox">${activeHtml}</div>
 <div id="wait">${waiting}</div>
+<div class="chatdock">
+<p class="small wishlink"><a href="${esc(wishesLink(project.id))}">要望と作業の記録</a></p>
 <form class="chatform" method="post" action="${base}" id="sendform">
 <input type="hidden" name="from" value="${esc(from)}">
 <textarea id="t" name="text" placeholder="PM に伝えたいこと" required${status.running ? ' disabled' : ''}>${esc(draft)}</textarea>
 <button class="btn" id="sb" type="submit"${status.running ? ' disabled' : ''}>送る</button>
 </form>
+</div>
 <script>${PM_SCRIPT.replace('__BASE__', base)}</script>`,
   });
   return page.replace('</head>', `${refresh}</head>`);
@@ -630,12 +677,11 @@ export function wishesPage({
   const p = wishesParts({ project, wishes, task, records, canFix }, true);
   const err = notice ? `<div class="err">${esc(notice)}</div>` : '';
   const page = layout({
-    ask: { project: project.id, from: base },
+    ask: projectAsk(project, { project: project.id, from: base }, 'wishes'),
     title: `要望と作業の記録（${project.title}）`,
-    crumb: `<a href="/">トップ</a> ＞ <a href="/projects">作る</a> ＞ <a href="/projects/${encodeURIComponent(project.id)}">${esc(project.title)}</a> ＞ 要望と作業の記録`,
-    links: `<a href="/projects/${encodeURIComponent(project.id)}">← プロジェクトへ戻る</a>`,
+    crumb: [...projectCrumb(project), ['要望と作業の記録']],
     body: `<h1>要望と作業の記録</h1>
-<p class="small">「${esc(project.title)}」の要望です。ためて、選んで、まとめて作れます。 <a href="${esc(pmLink(project.id, base))}">PM に相談</a></p>
+<p class="small">「${esc(project.title)}」の要望です。ためて、選んで、まとめて作れます。</p>
 ${err}
 <details class="sec" open data-sec="add"><summary>要望を足す</summary>
 <form method="post" action="${base}/add">
@@ -662,7 +708,7 @@ export function newProjectPage({ values = {}, error = '' } = {}) {
   const err = error ? `<div class="err">${esc(error)}</div>` : '';
   return layout({
     title: 'プロジェクトを起こす',
-    crumb: '<a href="/">トップ</a> ＞ <a href="/projects">作る</a> ＞ 起こす',
+    crumb: [TOP, LIST, ['起こす']],
     body: `<h1>プロジェクトを起こす</h1>
 ${err}
 <form method="post" action="/projects/new">

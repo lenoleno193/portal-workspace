@@ -146,10 +146,11 @@ test('空の発言は何もせず戻る。長すぎる発言は断る。from は
   }));
 
 test('「PM に相談」の帯：トップ・一覧・プロジェクトの画面にある。資料にはない', () =>
-  withPm(async ({ get }) => {
+  withPm(async ({ srv, get }) => {
     const home = await get('/');
     assert.match(home.text, /class="askbar"/);
-    assert.match(home.text, /class="askbar"[\s\S]*class="btn pm"[^>]*>PM に相談/);
+    assert.match(home.text, /class="askbar"[\s\S]*class="btn pm"[^>]*>PM に相談（ポータル）/);
+    assert.match(home.text, /class="links"><\/span>/);
     assert.ok(!home.text.includes('いま見ている画面'));
     assert.match(home.text, /href="\/projects\/portal\/pm\?from=%2F"/);
     const list = await get('/projects');
@@ -157,36 +158,71 @@ test('「PM に相談」の帯：トップ・一覧・プロジェクトの画�
     const proj = await get('/projects/alpha');
     assert.match(proj.text, /class="askbar"/);
     assert.match(proj.text, /\/projects\/alpha\/pm\?from=%2Fprojects%2Falpha/);
-    assert.match(proj.text, /6\. PM との相談[\s\S]*PM と話す/);
+    assert.match(proj.text, /PM に相談（alpha）/);
+    assert.ok(!proj.text.includes('PM と話す'));
+    assert.ok(!proj.text.includes('6. PM との相談'));
+    assert.ok(!proj.text.includes('7. 要望と作業の記録'));
     const md = await get('/p/alpha/docs/note.md');
     assert.match(md.text, /class="askbar"/);
     assert.match(md.text, /\/projects\/alpha\/pm\?from=%2Fp%2Falpha%2Fdocs%2Fnote\.md/);
     assert.match(
       md.text,
-      /class="fixtop"[\s\S]*class="crumb"[\s\S]*作る[\s\S]*note\.md[\s\S]*class="links"[\s\S]*← プロジェクトへ戻る/,
+      /class="fixtop"[\s\S]*class="crumb"[\s\S]*href="\/projects">作る[\s\S]*href="\/projects\/alpha">alpha[\s\S]*<span class="c">note\.md<\/span>[\s\S]*<main/,
+    );
+    assert.match(
+      md.text,
+      /class="links"><b>資料<\/b><a href="\/projects\/alpha\/wishes">要望と作業の記録<\/a><\/span><a class="btn pm"[^>]*>PM に相談（alpha）/,
     );
     const wishes = await get('/projects/alpha/wishes');
     assert.match(wishes.text, /class="askbar"/);
     assert.match(
       wishes.text,
-      /class="fixtop"[\s\S]*class="crumb"[\s\S]*要望と作業の記録[\s\S]*class="links"[\s\S]*← プロジェクトへ戻る/,
+      /class="crumb"[\s\S]*href="\/projects\/alpha">alpha<\/a>[\s\S]*<span class="c">要望と作業の記録<\/span>/,
     );
     assert.match(
-      proj.text,
-      /class="links"[\s\S]*href="#docs">資料[\s\S]*要望と作業の記録[\s\S]*<main>/,
+      wishes.text,
+      /class="links"><a href="\/projects\/alpha#docs">資料<\/a><b>要望と作業の記録<\/b><\/span>/,
     );
+    assert.ok(!wishes.text.includes('>PM に相談</a>'));
+    assert.match(
+      proj.text,
+      /class="links"><a href="#docs">資料<\/a><a href="\/projects\/alpha\/wishes">要望と作業の記録<\/a><\/span>/,
+    );
+    assert.match(proj.text, /<span class="c">alpha<\/span>[\s\S]*<main class="withbar">/);
     assert.match(proj.text, /id="docs"/);
-    assert.match(list.text, /class="links"[^>]*><a href="\/projects\/new">＋ 新しいプロジェクト/);
+    assert.match(
+      list.text,
+      /class="links"><a href="\/projects\/new">＋ 新しいプロジェクト<\/a><\/span>/,
+    );
+    assert.ok(!list.text.includes('起こす</a>'));
     const fresh = await get('/projects/new');
-    assert.match(fresh.text, /class="fixtop"[\s\S]*class="crumb"/);
+    assert.match(
+      fresh.text,
+      /class="fixtop"[\s\S]*class="crumb"[\s\S]*<span class="c">起こす<\/span>/,
+    );
     assert.ok(!fresh.text.includes('class="askbar"'));
     const html = await get('/p/alpha/docs/overview.html');
     assert.ok(!html.text.includes('askbar'));
+    const loginPage = await request(srv.port, { path: '/login' });
+    assert.ok(!loginPage.text.includes('class="askbar"'));
+    assert.ok(!loginPage.text.includes('class="crumb"'));
     const pmPage = await get('/projects/alpha/pm');
     assert.ok(!pmPage.text.includes('class="askbar"'));
     assert.match(
       pmPage.text,
-      /class="fixtop"[\s\S]*class="crumb"[\s\S]*戻る[\s\S]*要望と作業の記録[\s\S]*<main>/,
+      /class="crumb"[\s\S]*href="\/projects\/alpha">alpha<\/a>[\s\S]*PM との相談/,
+    );
+    assert.ok(!pmPage.text.includes('戻る'));
+    assert.match(
+      pmPage.text,
+      /class="small wishlink"><a href="\/projects\/alpha\/wishes">要望と作業の記録<\/a><\/p>\s*<form class="chatform"/,
+    );
+    const fromWishes = await get(
+      '/projects/alpha/pm?from=' + encodeURIComponent('/projects/alpha/wishes'),
+    );
+    assert.match(
+      fromWishes.text,
+      /<a class="c" href="\/projects\/alpha\/wishes">要望と作業の記録<\/a><span class="sep"> ＞ <\/span><span class="c">PM との相談<\/span>/,
     );
     assert.ok(!pmPage.text.includes('pmbar'));
   }));

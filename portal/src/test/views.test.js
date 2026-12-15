@@ -1,13 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
 import {
   chatHtml,
   esc,
+  homePage,
+  layout,
   linkDocs,
+  loginPage,
   markdownHtml,
+  markdownPage,
+  newProjectPage,
   pmPage,
   projectPage,
+  projectsPage,
   taskPlacement,
   wishesPage,
   wishesParts,
@@ -159,10 +166,8 @@ test('相談の画面：上に固定する帯と、開いたとき一番下へ�
     from: '',
   });
   assert.ok(!html.includes('pmbar'));
-  assert.match(
-    html,
-    /class="fixtop"[\s\S]*class="crumb"[\s\S]*戻る[\s\S]*class="links"[\s\S]*要望と作業の記録[\s\S]*<main>/,
-  );
+  assert.match(html, /class="fixtop"[\s\S]*class="crumb"[\s\S]*PM との相談[\s\S]*<main>/);
+  assert.ok(!html.includes('戻る'));
   assert.match(html, /window\.scrollTo\(0, document\.body\.scrollHeight\)/);
   assert.ok(!html.includes('scrollIntoView'));
 });
@@ -276,7 +281,110 @@ test('相談の画面とプロジェクトの画面に、要望と作業の記�
     from: '',
   });
   assert.match(pmHtml, /href="\/projects\/alpha\/wishes"/);
-  assert.match(projectPage(project, []), /href="\/projects\/alpha\/wishes"/);
+  assert.match(
+    projectPage(project, [], { project: 'alpha', from: '/projects/alpha' }),
+    /href="\/projects\/alpha\/wishes"/,
+  );
+});
+
+const crumbOf = (html) => html.match(/<nav class="crumb">([\s\S]*?)<\/nav>/)[1];
+const pmOf = (from) =>
+  crumbOf(
+    pmPage({
+      project: { id: 'alpha', title: 'アルファ' },
+      chat: { messages: [] },
+      status: { running: false, elapsedSec: 0 },
+      from,
+    }),
+  );
+
+test('パンくず：名前とリンク先の組を、最後だけリンクなしで出す。スマホ用の 2 段は css で出す', () => {
+  const html = layout({
+    title: 't',
+    crumb: [['トップ', '/'], ['作る', '/projects'], ['<名前>']],
+    body: '',
+  });
+  assert.match(
+    crumbOf(html),
+    /^<div class="in"><a class="c" href="\/">トップ<\/a><span class="sep"> ＞ <\/span><a class="c" href="\/projects">作る<\/a><span class="sep"> ＞ <\/span><span class="c">&lt;名前&gt;<\/span><\/div>$/,
+  );
+  assert.ok(!layout({ title: 't', body: '' }).includes('class="crumb"'));
+  const css = readFileSync(new URL('../public/style.css', import.meta.url), 'utf8');
+  assert.match(css, /max-width:560px[\s\S]*nth-last-child\(n\+4\)\{display:none\}/);
+  assert.match(css, /a\.c:nth-last-child\(3\)::before\{content:"‹ "/);
+  assert.match(css, /\.crumb \.c\{[^}]*min-height:44px/);
+});
+
+test('PM の画面のパンくず：親は来た元の画面。名前が分からないときはプロジェクト', () => {
+  assert.match(pmOf('/'), /href="\/">トップ<\/a>.*<span class="c">PM との相談<\/span>/s);
+  assert.ok(!pmOf('/').includes('作る'));
+  assert.match(
+    pmOf('/projects'),
+    /href="\/projects">作る<\/a><span class="sep"> ＞ <\/span><span class="c">PM/,
+  );
+  assert.match(
+    pmOf('/projects/alpha?x=1'),
+    /href="\/projects\/alpha\?x=1">アルファ<\/a><span class="sep"> ＞ <\/span><span class="c">PM/,
+  );
+  assert.match(
+    pmOf('/projects/alpha/wishes'),
+    /href="\/projects\/alpha">アルファ<\/a>.*href="\/projects\/alpha\/wishes">要望と作業の記録<\/a><span class="sep"> ＞ <\/span><span class="c">PM/s,
+  );
+  assert.match(
+    pmOf('/p/alpha/docs/note.md'),
+    /href="\/p\/alpha\/docs\/note\.md">note\.md<\/a><span class="sep"> ＞ <\/span><span class="c">PM/,
+  );
+  for (const from of ['', '/p/alpha/docs/x.html', '/projects/other']) {
+    assert.match(
+      pmOf(from),
+      /href="\/projects\/alpha">アルファ<\/a><span class="sep"> ＞ <\/span><span class="c">PM/,
+      from,
+    );
+  }
+});
+
+test('各画面の下の帯：左に行けるリンク、右に PM に相談。起こす・ログインにはない', () => {
+  const project = { id: 'alpha', title: 'アルファ' };
+  const ask = { project: 'alpha', from: '/x' };
+  const bar = (html) => html.match(/<div class="askbar">[\s\S]*?<\/div><\/div>/)[0];
+  assert.match(
+    bar(homePage({ project: 'portal', from: '/' })),
+    /class="links"><\/span><a class="btn pm"[^>]*>PM に相談（ポータル）/,
+  );
+  assert.match(
+    bar(projectsPage([], { project: 'portal', from: '/projects' })),
+    /<a href="\/projects\/new">＋ 新しいプロジェクト<\/a><\/span>.*PM に相談（ポータル）/,
+  );
+  assert.match(
+    bar(projectPage(project, [], ask)),
+    /<a href="#docs">資料<\/a><a href="\/projects\/alpha\/wishes">要望と作業の記録<\/a>.*PM に相談（アルファ）/,
+  );
+  assert.match(
+    bar(wishesPage({ project, wishes: [], canFix: true })),
+    /<a href="\/projects\/alpha#docs">資料<\/a><b>要望と作業の記録<\/b>.*PM に相談（アルファ）/,
+  );
+  assert.match(
+    bar(markdownPage(project, 'a.md', 'x', ask)),
+    /<b>資料<\/b><a href="\/projects\/alpha\/wishes">要望と作業の記録<\/a>.*PM に相談（アルファ）/,
+  );
+  assert.ok(!newProjectPage().includes('askbar'));
+  assert.ok(!loginPage().includes('askbar'));
+  assert.ok(!projectPage(project, [], ask).includes('PM と話す'));
+  assert.ok(!wishesPage({ project, wishes: [], canFix: true }).includes('>PM に相談</a>'));
+});
+
+test('相談の画面：入力欄のすぐ上に、要望と作業の記録への小さなリンク', () => {
+  const html = pmPage({
+    project: { id: 'alpha', title: 'アルファ' },
+    chat: { messages: [] },
+    status: { running: false, elapsedSec: 0 },
+    from: '',
+  });
+  assert.match(
+    html,
+    /<p class="small wishlink"><a href="\/projects\/alpha\/wishes">要望と作業の記録<\/a><\/p>\n<form class="chatform"/,
+  );
+  assert.ok(!html.includes('class="askbar"'));
 });
 
 test('見出し・太字・行の中のコード・横線・段落が変わる', () => {
