@@ -284,6 +284,41 @@ test('依頼の札：塊の中の [要望] を読み違えず、「要望に足�
     { reply: REQUEST_REPLY },
   ));
 
+test('依頼の札：却下すると印が保存されて札が出ず、頼む・足す・もう一度却下はできない。足した札も却下できない', () =>
+  withServer(
+    async ({ post, status, wishes }) => {
+      await post('/projects/portal/pm', { text: '直して' });
+      const s = await waitFor(async () => {
+        const x = await status();
+        return !x.running && x.messages.length >= 3 ? x : null;
+      });
+      assert.match(s.chatHtml, /action="\/projects\/portal\/pm\/reject"/);
+      assert.equal((await post('/projects/portal/pm/reject', { index: '2' })).status, 302);
+      const after = await status();
+      assert.ok(Number.isFinite(Date.parse(after.messages[2].rejectedAt)));
+      assert.equal(after.messages[2].text, '本文に [要望] と書いても読み違えない');
+      assert.ok(!after.chatHtml.includes('読み違えない'));
+      for (const action of ['reject', 'request', 'wish']) {
+        assert.equal((await post(`/projects/portal/pm/${action}`, { index: '2' })).status, 400);
+      }
+      assert.equal((await wishes()).length, 0);
+      // 話の札ではない番号・無い番号も却下できない
+      assert.equal((await post('/projects/portal/pm/reject', { index: '0' })).status, 400);
+      assert.equal((await post('/projects/portal/pm/reject', { index: '99' })).status, 400);
+
+      // 要望に足した札は、却下できない
+      await post('/projects/portal/pm', { text: 'もう 1 つ' });
+      await waitFor(async () => {
+        const x = await status();
+        return !x.running && x.messages.length >= 6 ? x : null;
+      });
+      assert.equal((await post('/projects/portal/pm/wish', { index: '5' })).status, 302);
+      assert.equal((await post('/projects/portal/pm/reject', { index: '5' })).status, 400);
+      assert.equal((await wishes()).length, 1);
+    },
+    { reply: REQUEST_REPLY },
+  ));
+
 test('要望の画面の様子見：/wishes/status が 5 つの部分を返す', () =>
   withServer(async ({ get, post }) => {
     await addDirect(post, 'alpha', 'ボタンを大きく');

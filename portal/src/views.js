@@ -37,15 +37,40 @@ function crumbHtml(crumb) {
     .join('<span class="sep"> ＞ </span>');
 }
 
-// 下の帯：左にその画面から行けるリンク（href が無いものは今いる画面で、太字）、右に「PM に相談（名前）」
-// ask = { project, from, name, links: [[名前, リンク先?]] }
+// 本文の 1 行目（空行を除く）から、太字と行頭の箇条書きの印を外した要約の文字を作る
+export function summaryText(text) {
+  const first = String(text)
+    .split('\n')
+    .find((l) => l.trim());
+  return (first ?? '')
+    .replace(/^\s*[-*+・]\s+/, '')
+    .replace(/\*\*/g, '')
+    .trim();
+}
+
+// 「要約（最大 3 行）＋全文」。本文が 2 行以上のときだけ、全文を開いて見られる。key は描き直しで開いた枠を覚える目印
+export function summaryHtml(text, key) {
+  const lines = String(text)
+    .split('\n')
+    .filter((l) => l.trim());
+  const full =
+    lines.length > 1
+      ? `<details class="full" data-id="${esc(key)}"><summary>全文を見る</summary><div class="fulltext">${esc(text)}</div></details>`
+      : '';
+  return `<div class="sum">${esc(summaryText(text))}</div>${full}`;
+}
+
+// 下の帯：同じ形のボタンを横に並べる（href が無いものは今いる画面で、押した形のまま・リンクにしない）、右端に「PM相談」
+// ask = { project, from, name, links: [[名前, リンク先?, 読み上げ用の長い名前?]] }
 function askbarHtml(ask) {
   const links = (ask.links ?? [])
-    .map(([name, href]) =>
-      href ? `<a href="${esc(href)}">${esc(name)}</a>` : `<b>${esc(name)}</b>`,
+    .map(([name, href, label = name]) =>
+      href
+        ? `<a class="btn sub" href="${esc(href)}" aria-label="${esc(label)}">${esc(name)}</a>`
+        : `<span class="btn sub on" aria-current="page" aria-label="${esc(label)}">${esc(name)}</span>`,
     )
     .join('');
-  return `<div class="askbar"><div class="in"><span class="links">${links}</span><a class="btn pm" href="${esc(pmLink(ask.project, ask.from))}">PM に相談（${esc(ask.name)}）</a></div></div>`;
+  return `<div class="askbar"><div class="in">${links}<a class="btn pm" href="${esc(pmLink(ask.project, ask.from))}" aria-label="PM に相談（${esc(ask.name)}）">PM相談</a></div></div>`;
 }
 
 // 全ページの枠。loggedIn のときだけ「ログアウト」を出す
@@ -128,7 +153,7 @@ export function projectsPage(projects, ask, live = null) {
     )
     .join('\n');
   return layout({
-    ask: portalAsk(ask, [['＋ 新しいプロジェクト', '/projects/new']]),
+    ask: portalAsk(ask, [['新規', '/projects/new', '＋ 新しいプロジェクト']]),
     title: 'プロジェクト一覧',
     crumb: [TOP, ['作る']],
     body: `<h1>プロジェクト一覧</h1>
@@ -148,8 +173,8 @@ function projectAsk(project, ask, here) {
   if (!ask) return null;
   const docsHref =
     here === 'project' ? '#docs' : `/projects/${encodeURIComponent(project.id)}#docs`;
-  const docs = ['資料', here === 'docs' ? null : docsHref];
-  const wishes = ['要望と作業の記録', here === 'wishes' ? null : wishesLink(project.id)];
+  const docs = ['資料', here === 'docs' ? null : docsHref, '資料'];
+  const wishes = ['要望', here === 'wishes' ? null : wishesLink(project.id), '要望と作業の記録'];
   return { ...ask, name: project.title, links: [docs, wishes] };
 }
 
@@ -317,16 +342,24 @@ function messageHtml(m, ctx, index) {
   // 前の作りの「要望」だけの札（kind が wish）は、記録は残して表示しない
   if (m.kind === 'wish') return '';
   if (m.kind === 'request') {
-    // 済んだ札は出さない：要望に足した札、反映済み・失敗・やめた作業の札
-    if (m.wishId) return '';
+    // 済んだ札は出さない：要望に足した札、却下した札、反映済み・失敗・やめた作業の札
+    if (m.wishId || m.rejectedAt) return '';
     if (m.taskId && ctx.doneTaskIds?.has(m.taskId)) return '';
   }
-  const form = (action, label) =>
-    `<form method="post" action="${ctx.base}/${action}"><input type="hidden" name="from" value="${esc(ctx.from)}"><input type="hidden" name="index" value="${index}"><button class="btn sm" type="submit">${label}</button></form>`;
+  const form = (action, label, cls = 'btn sm', attrs = '') =>
+    `<form method="post" action="${ctx.base}/${action}"${attrs}><input type="hidden" name="from" value="${esc(ctx.from)}"><input type="hidden" name="index" value="${index}"><button class="${cls}" type="submit">${label}</button></form>`;
   if (m.kind === 'request') {
+    // 却下だけは、JS があれば押す前に確かめる
+    const reject = form(
+      'reject',
+      '却下',
+      'btn sub sm',
+      ` onsubmit="return confirm('この札を却下しますか')"`,
+    );
+    const ask = ctx.canFix === false ? '' : form('request', '直す担当に頼む');
     const buttons = m.taskId
       ? `<span class="small">頼みました（作業 ${esc(m.taskId)}）</span>`
-      : `<div class="row">${form('request', '直す担当に頼む')}${form('wish', '要望に足す')}</div>`;
+      : `<div class="row">${ask}${form('wish', '要望に足す')}${reject}</div>`;
     return `<div class="msg pm request"><small>直す担当への依頼</small>${esc(m.text)}${buttons}</div>`;
   }
   const note = m.kind === 'note';
@@ -371,7 +404,7 @@ export function taskCardHtml(t, ctx, withSec = false) {
   }
   const sec = withSec ? formatElapsed(t.elapsedSec) : '';
   return `<div class="card task"><div class="row"><h3>作業</h3><span class="pill ${STATE_PILL[t.state] ?? 'p-n'}">${esc(t.label)}</span><span class="small">経過 <span class="tsec">${sec}</span></span></div>
-<p class="small">指示：${esc(t.instruction)}</p>${trial}${log}${result}<div class="row">${buttons.join('')}</div></div>`;
+<div class="small">指示：${summaryHtml(t.instruction, `i-${t.id}`)}</div>${trial}${log}${result}<div class="row">${buttons.join('')}</div></div>`;
 }
 
 // 作業の札は、進んでいる作業のときだけ出す（会話の下。ボタンを押すため）。
@@ -438,7 +471,7 @@ ${err}
 <div id="taskbox">${activeHtml}</div>
 <div id="wait">${waiting}</div>
 <div class="chatdock">
-<p class="small wishlink"><a href="${esc(wishesLink(project.id))}">要望と作業の記録</a></p>
+<p class="small wishlink"><a class="btn sub sm" href="${esc(wishesLink(project.id))}" aria-label="要望と作業の記録">要望</a></p>
 <form class="chatform" method="post" action="${base}" id="sendform">
 <input type="hidden" name="from" value="${esc(from)}">
 <textarea id="t" name="text" placeholder="PM に伝えたいこと" required${status.running ? ' disabled' : ''}>${esc(draft)}</textarea>
@@ -474,6 +507,15 @@ const PM_SCRIPT = `
     window.scrollTo(0, document.body.scrollHeight);
   }
   scrollToReply();
+  // 描き直しても、開いていた枠（全文を見る など）は閉じ直さない
+  function put(box, html) {
+    var open = {};
+    var opens = box.querySelectorAll('details[open]');
+    for (var j = 0; j < opens.length; j++) open['k' + opens[j].getAttribute('data-id')] = true;
+    box.innerHTML = html;
+    var ds = box.querySelectorAll('details');
+    for (var n = 0; n < ds.length; n++) if (open['k' + ds[n].getAttribute('data-id')]) ds[n].open = true;
+  }
   function render(s) {
     var chatChanged = s.chatHtml !== lastChat;
     if (chatChanged) {
@@ -482,15 +524,11 @@ const PM_SCRIPT = `
       lastChat = s.chatHtml;
     }
     if (s.taskHtml !== lastTask) {
-      taskbox.innerHTML = s.taskHtml;
+      put(taskbox, s.taskHtml);
       lastTask = s.taskHtml;
     }
     if (s.doneHtml !== lastDone) {
-      // 開いていた枠は、閉じ直さない
-      var wasOpen = donebox.querySelector('details[open]');
-      donebox.innerHTML = s.doneHtml;
-      var d0 = donebox.querySelector('details');
-      if (wasOpen && d0) d0.open = true;
+      put(donebox, s.doneHtml);
       lastDone = s.doneHtml;
     }
     var ts = document.querySelector('#taskbox .tsec, #donebox .tsec');
@@ -579,10 +617,10 @@ export function wishesParts(
     ? `<form method="post" action="${base}/make">${make}<ul class="wishes">${rows}</ul></form>`
     : '<p class="small">ためた要望はありません。</p>';
   const goingHtml = going.length
-    ? `<ul>${going.map((w) => `<li>${esc(w.text)} <span class="pill ${w.state === 'waiting' ? 'p-y' : 'p-b'}">${esc(WISH_STATES[w.state])}</span></li>`).join('')}</ul>`
+    ? `<ul>${going.map((w) => `<li>${summaryHtml(w.text, `g-${w.id}`)} <span class="pill ${w.state === 'waiting' ? 'p-y' : 'p-b'}">${esc(WISH_STATES[w.state])}</span></li>`).join('')}</ul>`
     : '';
   const doneHtml = done.length
-    ? `<ul>${done.map((w) => `<li>${esc(w.text)} <span class="small">（${esc(formatDate(w.doneAt ? new Date(w.doneAt) : null))}）</span></li>`).join('')}</ul>`
+    ? `<ul>${done.map((w) => `<li>${summaryHtml(w.text, `d-${w.id}`)} <span class="small">（${esc(formatDate(w.doneAt ? new Date(w.doneAt) : null))}）</span></li>`).join('')}</ul>`
     : '<p class="small">まだありません。</p>';
   const ctx = { from: base };
   const taskHtml = task
@@ -592,7 +630,7 @@ export function wishesParts(
     ? records
         .map(
           (t) =>
-            `<details class="prevtask" data-id="${esc(t.id)}"><summary>${esc(formatDate(t.finishedAt ? new Date(t.finishedAt) : null))} ${esc(t.label)}：${esc(t.instruction.split('\n')[0].slice(0, 50))}</summary>${taskCardHtml(t, ctx)}</details>`,
+            `<details class="prevtask" data-id="${esc(t.id)}"><summary>${esc(formatDate(t.finishedAt ? new Date(t.finishedAt) : null))} ${esc(t.label)}：<span class="sum">${esc(summaryText(t.instruction))}</span></summary>${taskCardHtml(t, ctx)}</details>`,
         )
         .join('')
     : '<p class="small">まだありません。</p>';

@@ -149,8 +149,7 @@ test('「PM に相談」の帯：トップ・一覧・プロジェクトの画�
   withPm(async ({ srv, get }) => {
     const home = await get('/');
     assert.match(home.text, /class="askbar"/);
-    assert.match(home.text, /class="askbar"[\s\S]*class="btn pm"[^>]*>PM に相談（ポータル）/);
-    assert.match(home.text, /class="links"><\/span>/);
+    assert.match(home.text, /class="askbar"[\s\S]*class="btn pm"[^>]*>PM相談</);
     assert.ok(!home.text.includes('いま見ている画面'));
     assert.match(home.text, /href="\/projects\/portal\/pm\?from=%2F"/);
     const list = await get('/projects');
@@ -158,7 +157,8 @@ test('「PM に相談」の帯：トップ・一覧・プロジェクトの画�
     const proj = await get('/projects/alpha');
     assert.match(proj.text, /class="askbar"/);
     assert.match(proj.text, /\/projects\/alpha\/pm\?from=%2Fprojects%2Falpha/);
-    assert.match(proj.text, /PM に相談（alpha）/);
+    assert.match(proj.text, /aria-label="PM に相談（alpha）">PM相談</);
+    assert.ok(!proj.text.includes('>PM相談（alpha'));
     assert.ok(!proj.text.includes('PM と話す'));
     assert.ok(!proj.text.includes('6. PM との相談'));
     assert.ok(!proj.text.includes('7. 要望と作業の記録'));
@@ -171,7 +171,7 @@ test('「PM に相談」の帯：トップ・一覧・プロジェクトの画�
     );
     assert.match(
       md.text,
-      /class="links"><b>資料<\/b><a href="\/projects\/alpha\/wishes">要望と作業の記録<\/a><\/span><a class="btn pm"[^>]*>PM に相談（alpha）/,
+      /<span class="btn sub on" aria-current="page" aria-label="資料">資料<\/span><a class="btn sub" href="\/projects\/alpha\/wishes" aria-label="要望と作業の記録">要望<\/a><a class="btn pm"[^>]*>PM相談<\/a>/,
     );
     const wishes = await get('/projects/alpha/wishes');
     assert.match(wishes.text, /class="askbar"/);
@@ -181,18 +181,18 @@ test('「PM に相談」の帯：トップ・一覧・プロジェクトの画�
     );
     assert.match(
       wishes.text,
-      /class="links"><a href="\/projects\/alpha#docs">資料<\/a><b>要望と作業の記録<\/b><\/span>/,
+      /<a class="btn sub" href="\/projects\/alpha#docs" aria-label="資料">資料<\/a><span class="btn sub on" aria-current="page" aria-label="要望と作業の記録">要望<\/span>/,
     );
     assert.ok(!wishes.text.includes('>PM に相談</a>'));
     assert.match(
       proj.text,
-      /class="links"><a href="#docs">資料<\/a><a href="\/projects\/alpha\/wishes">要望と作業の記録<\/a><\/span>/,
+      /<a class="btn sub" href="#docs" aria-label="資料">資料<\/a><a class="btn sub" href="\/projects\/alpha\/wishes" aria-label="要望と作業の記録">要望<\/a>/,
     );
     assert.match(proj.text, /<span class="c">alpha<\/span>[\s\S]*<main class="withbar">/);
     assert.match(proj.text, /id="docs"/);
     assert.match(
       list.text,
-      /class="links"><a href="\/projects\/new">＋ 新しいプロジェクト<\/a><\/span>/,
+      /<a class="btn sub" href="\/projects\/new" aria-label="＋ 新しいプロジェクト">新規<\/a>/,
     );
     assert.ok(!list.text.includes('起こす</a>'));
     const fresh = await get('/projects/new');
@@ -215,7 +215,7 @@ test('「PM に相談」の帯：トップ・一覧・プロジェクトの画�
     assert.ok(!pmPage.text.includes('戻る'));
     assert.match(
       pmPage.text,
-      /class="small wishlink"><a href="\/projects\/alpha\/wishes">要望と作業の記録<\/a><\/p>\s*<form class="chatform"/,
+      /class="small wishlink"><a class="btn sub sm" href="\/projects\/alpha\/wishes" aria-label="要望と作業の記録">要望<\/a><\/p>\s*<form class="chatform"/,
     );
     const fromWishes = await get(
       '/projects/alpha/pm?from=' + encodeURIComponent('/projects/alpha/wishes'),

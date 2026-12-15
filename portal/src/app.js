@@ -196,6 +196,8 @@ export function createPortalServer(options = {}) {
     if (m) return handleRequest(req, res, method, m[1]);
     m = /^\/projects\/([^/]+)\/pm\/wish$/.exec(pathname);
     if (m) return handleChatWish(req, res, method, m[1]);
+    m = /^\/projects\/([^/]+)\/pm\/reject$/.exec(pathname);
+    if (m) return handleChatReject(req, res, method, m[1]);
     m = /^\/projects\/([^/]+)\/wishes(?:\/(add|make|delete|status))?$/.exec(pathname);
     if (m) return handleWishes(req, res, method, m[1], m[2]);
     m = /^\/projects\/([^/]+)\/task\/([A-Za-z0-9-]+)\/(reflect|cancel)$/.exec(pathname);
@@ -281,8 +283,8 @@ export function createPortalServer(options = {}) {
     }
     return ids;
   }
-  function withDone(chat) {
-    return { ...chat, doneTaskIds: doneTaskIds(chat) };
+  function withDone(chat, id) {
+    return { ...chat, doneTaskIds: doneTaskIds(chat), canFix: canUseFixer(id) };
   }
 
   async function handlePm(req, res, method, name, action, url) {
@@ -307,6 +309,7 @@ export function createPortalServer(options = {}) {
             from,
             project: id,
             doneTaskIds: doneTaskIds(chat),
+            canFix: canUseFixer(id),
           }),
           task,
           taskHtml: activeHtml,
@@ -324,7 +327,7 @@ export function createPortalServer(options = {}) {
         200,
         pmPage({
           project,
-          chat: withDone(chat),
+          chat: withDone(chat, id),
           status: pm.status(id),
           from,
           task: taskView(req, id),
@@ -353,7 +356,7 @@ export function createPortalServer(options = {}) {
         status,
         pmPage({
           project,
-          chat: withDone(await loadChat(dataDir, id)),
+          chat: withDone(await loadChat(dataDir, id), id),
           status: pm.status(id),
           from,
           notice,
@@ -402,7 +405,7 @@ export function createPortalServer(options = {}) {
         status,
         pmPage({
           project,
-          chat: withDone(await loadChat(dataDir, id)),
+          chat: withDone(await loadChat(dataDir, id), id),
           status: pm.status(id),
           from,
           notice,
@@ -414,7 +417,7 @@ export function createPortalServer(options = {}) {
       return refuse(409, 'PM の返事を待っています。終わってから押してください');
     const chat = await loadChat(dataDir, id);
     const item = chat.messages[Number(form.get('index'))];
-    if (!item || item.kind !== 'request' || item.taskId || item.wishId) {
+    if (!item || item.kind !== 'request' || item.taskId || item.wishId || item.rejectedAt) {
       return refuse(400, 'この依頼は、もう頼んだか、要望に足したか、見つかりません');
     }
     const result = await tasks.create({
@@ -460,7 +463,7 @@ export function createPortalServer(options = {}) {
         409,
         pmPage({
           project,
-          chat: withDone(await loadChat(dataDir, id)),
+          chat: withDone(await loadChat(dataDir, id), id),
           status: pm.status(id),
           from,
           notice: result.error,
@@ -563,13 +566,19 @@ export function createPortalServer(options = {}) {
     const from = cleanFrom(form.get('from'));
     const chat = await loadChat(dataDir, id);
     const item = chat.messages[Number(form.get('index'))];
-    if (!item || (item.kind !== 'wish' && item.kind !== 'request') || item.wishId || item.taskId) {
+    if (
+      !item ||
+      (item.kind !== 'wish' && item.kind !== 'request') ||
+      item.wishId ||
+      item.taskId ||
+      item.rejectedAt
+    ) {
       return send(
         res,
         400,
         pmPage({
           project,
-          chat: withDone(chat),
+          chat: withDone(chat, id),
           status: pm.status(id),
           from,
           notice: 'この札は、もう足してあるか、頼んであるか、見つかりません',
@@ -579,6 +588,40 @@ export function createPortalServer(options = {}) {
     }
     const added = await addWish(dataDir, id, { text: item.text, source: 'pm', now: now() });
     item.wishId = added.wish.id;
+    await saveChat(dataDir, id, chat);
+    return redirect(res, pmLink(id, from));
+  }
+
+  // 依頼の札の「却下」：頼まず、要望にも足さず、札に印を付けて出さなくする
+  async function handleChatReject(req, res, method, name) {
+    if (method !== 'POST') return notFound(res);
+    const project = await getProject(repoDir, name);
+    if (!project) return notFound(res);
+    const id = project.id;
+    let form;
+    try {
+      form = await readForm(req, MAX_PM_BODY);
+    } catch {
+      return send(res, 400, 'Bad Request', { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    const from = cleanFrom(form.get('from'));
+    const chat = await loadChat(dataDir, id);
+    const item = chat.messages[Number(form.get('index'))];
+    if (!item || item.kind !== 'request' || item.wishId || item.taskId || item.rejectedAt) {
+      return send(
+        res,
+        400,
+        pmPage({
+          project,
+          chat: withDone(chat, id),
+          status: pm.status(id),
+          from,
+          notice: 'この札は、もう頼んだか、足したか、却下したか、見つかりません',
+          task: taskView(req, id),
+        }),
+      );
+    }
+    item.rejectedAt = new Date(now()).toISOString();
     await saveChat(dataDir, id, chat);
     return redirect(res, pmLink(id, from));
   }

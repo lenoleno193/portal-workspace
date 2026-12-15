@@ -15,6 +15,9 @@ import {
   pmPage,
   projectPage,
   projectsPage,
+  summaryHtml,
+  summaryText,
+  taskCardHtml,
   taskPlacement,
   wishesPage,
   wishesParts,
@@ -170,6 +173,76 @@ test('相談の画面：上に固定する帯と、開いたとき一番下へ�
   assert.ok(!html.includes('戻る'));
   assert.match(html, /window\.scrollTo\(0, document\.body\.scrollHeight\)/);
   assert.ok(!html.includes('scrollIntoView'));
+});
+
+test('依頼の札：3 つのボタン（頼む・足す・却下）。却下は控えめで確かめの窓つき。却下した札は出さない', () => {
+  const ctx = { base: '/projects/alpha/pm', from: '', project: 'alpha' };
+  const msg = { role: 'pm', kind: 'request', text: '直す A' };
+  const html = chatHtml([msg], ctx);
+  assert.match(
+    html,
+    /直す担当に頼む[\s\S]*要望に足す[\s\S]*action="\/projects\/alpha\/pm\/reject"[^>]*onsubmit="return confirm\('この札を却下しますか'\)"[\s\S]*<button class="btn sub sm" type="submit">却下<\/button>/,
+  );
+  assert.equal(chatHtml([{ ...msg, rejectedAt: '2026-12-15T00:00:00.000Z' }], ctx), '');
+  // 直す担当を使えないプロジェクトは、「要望に足す」と「却下」だけ
+  const off = chatHtml([msg], { ...ctx, canFix: false });
+  assert.ok(!off.includes('直す担当に頼む'));
+  assert.match(off, /要望に足す[\s\S]*却下/);
+});
+
+test('要約：1 行目を、印を外して出す。2 行以上のときだけ全文を見る。4 か所で同じ形', () => {
+  assert.equal(summaryText('\n\n- **太字** の直し\n二行目'), '太字 の直し');
+  assert.equal(summaryText('* 点\n次'), '点');
+  const one = summaryHtml('一行だけ', 'k');
+  assert.match(one, /^<div class="sum">一行だけ<\/div>$/);
+  assert.ok(!one.includes('全文を見る'));
+  const text = '**大事**な直し\n- 詳しく <b>1</b>\n詳しく 2';
+  const many = summaryHtml(text, 'k');
+  assert.match(
+    many,
+    /^<div class="sum">大事な直し<\/div><details class="full" data-id="k"><summary>全文を見る<\/summary>/,
+  );
+  assert.ok(many.includes('&lt;b&gt;1&lt;/b&gt;'));
+
+  const project = { id: 'alpha', title: 'A' };
+  const wishes = [
+    { id: 'w1', text, state: 'making', source: 'pm', createdAt: 0 },
+    { id: 'w2', text, state: 'done', source: 'pm', createdAt: 0, doneAt: 0 },
+    { id: 'w3', text, state: 'saved', source: 'pm', createdAt: 0 },
+  ];
+  const instruction = text;
+  const task = { ...sampleTask(true, '試作で確認待ち'), instruction };
+  const p = wishesParts({
+    project,
+    wishes,
+    task,
+    records: [{ ...sampleTask(false, '反映した'), instruction, finishedAt: 0 }],
+    canFix: true,
+  });
+  const form = /<div class="sum">大事な直し<\/div><details class="full"[^>]*><summary>全文を見る/;
+  assert.match(p.goingHtml, form);
+  assert.match(p.doneHtml, form);
+  assert.match(p.taskHtml, new RegExp('指示：' + form.source));
+  assert.match(
+    p.recordsHtml,
+    /<summary>[^<]*反映した：<span class="sum">大事な直し<\/span><\/summary>/,
+  );
+  assert.match(taskCardHtml(task, { from: '' }), form);
+  // ためた要望は、今のまま全文
+  assert.ok(p.savedHtml.includes('**大事**な直し'));
+  assert.ok(!p.savedHtml.includes('全文を見る'));
+});
+
+test('相談の画面の 2 秒ごとの描き直しで、開いた枠を閉じ直さない', () => {
+  const html = pmPage({
+    project: { id: 'alpha', title: 'A' },
+    chat: { messages: [] },
+    status: { running: false, elapsedSec: 0 },
+    from: '',
+  });
+  const code = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  assert.ok(code.includes('put(taskbox, s.taskHtml)'));
+  assert.ok(code.includes("querySelectorAll('details[open]')"));
 });
 
 test('古い要望の札（kind が wish）は、押したかどうかにかかわらず出さない', () => {
@@ -349,24 +422,29 @@ test('各画面の下の帯：左に行けるリンク、右に PM に相談。�
   const bar = (html) => html.match(/<div class="askbar">[\s\S]*?<\/div><\/div>/)[0];
   assert.match(
     bar(homePage({ project: 'portal', from: '/' })),
-    /class="links"><\/span><a class="btn pm"[^>]*>PM に相談（ポータル）/,
+    /<div class="in"><a class="btn pm"[^>]*aria-label="PM に相談（ポータル）">PM相談<\/a>/,
   );
   assert.match(
     bar(projectsPage([], { project: 'portal', from: '/projects' })),
-    /<a href="\/projects\/new">＋ 新しいプロジェクト<\/a><\/span>.*PM に相談（ポータル）/,
+    /<a class="btn sub" href="\/projects\/new" aria-label="＋ 新しいプロジェクト">新規<\/a><a class="btn pm"[^>]*>PM相談</,
   );
   assert.match(
     bar(projectPage(project, [], ask)),
-    /<a href="#docs">資料<\/a><a href="\/projects\/alpha\/wishes">要望と作業の記録<\/a>.*PM に相談（アルファ）/,
+    /<a class="btn sub" href="#docs" aria-label="資料">資料<\/a><a class="btn sub" href="\/projects\/alpha\/wishes" aria-label="要望と作業の記録">要望<\/a><a class="btn pm"[^>]*>PM相談</,
   );
   assert.match(
     bar(wishesPage({ project, wishes: [], canFix: true })),
-    /<a href="\/projects\/alpha#docs">資料<\/a><b>要望と作業の記録<\/b>.*PM に相談（アルファ）/,
+    /<a class="btn sub" href="\/projects\/alpha#docs" aria-label="資料">資料<\/a><span class="btn sub on" aria-current="page" aria-label="要望と作業の記録">要望<\/span><a class="btn pm"[^>]*>PM相談</,
   );
   assert.match(
     bar(markdownPage(project, 'a.md', 'x', ask)),
-    /<b>資料<\/b><a href="\/projects\/alpha\/wishes">要望と作業の記録<\/a>.*PM に相談（アルファ）/,
+    /<span class="btn sub on" aria-current="page" aria-label="資料">資料<\/span><a class="btn sub" href="\/projects\/alpha\/wishes" aria-label="要望と作業の記録">要望<\/a><a class="btn pm"[^>]*>PM相談</,
   );
+  // 名前にプロジェクト名は付けない。今いる画面はリンクでなく aria-current を持つ
+  const here = bar(wishesPage({ project, wishes: [], canFix: true }));
+  assert.ok(!here.includes('PM相談（'));
+  assert.ok(!/<a [^>]*>要望<\/a>/.test(here));
+  assert.ok(!here.includes('<b>'));
   assert.ok(!newProjectPage().includes('askbar'));
   assert.ok(!loginPage().includes('askbar'));
   assert.ok(!projectPage(project, [], ask).includes('PM と話す'));
@@ -382,7 +460,7 @@ test('相談の画面：入力欄のすぐ上に、要望と作業の記録へ�
   });
   assert.match(
     html,
-    /<p class="small wishlink"><a href="\/projects\/alpha\/wishes">要望と作業の記録<\/a><\/p>\n<form class="chatform"/,
+    /<p class="small wishlink"><a class="btn sub sm" href="\/projects\/alpha\/wishes" aria-label="要望と作業の記録">要望<\/a><\/p>\n<form class="chatform"/,
   );
   assert.ok(!html.includes('class="askbar"'));
 });
