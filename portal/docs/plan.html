@@ -118,6 +118,7 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <h2 id="s3">3. 並行して、または後で片付けること</h2>
 <div class="tablebox"><table>
 <tr><th>やること</th><th>いつ</th></tr>
+<tr><td>（保留）Claude の残りの量（5 時間・7 日）を、ヘッダーなど常に見える所に出す（2026-12-15 に持ち主から）。取り出し方がまだ確かめられていない。候補：①Claude を呼んだときの詳しい出力（stream-json）に入っているか調べる ②ステータスラインに渡される中身を使う。公開されていない窓口を直接たたく方法は、規約に反するおそれがあるので使わない。①を確かめるには、Claude を 1 回小さく呼ぶ許可が要る</td><td>持ち主が決めたとき</td></tr>
 <tr><td><span class="badge b-ok">済</span>（コミット 587b61a）PM と話す画面の直し（2026-12-14 に持ち主から）：①入力欄を縦に大きくする（いまは高さ 3 行ぶん）。②「送る」ボタンの文字が縦に折り返す。入力欄が横幅いっぱいを取り、ボタンが押しつぶされるため。直し方の案：<code>portal/src/public/style.css</code> の <code>.chatform textarea</code> の高さを 6 行ぶん程度に広げ、<code>.chatform .btn</code> に <code>flex-shrink:0; white-space:nowrap</code> を付ける</td><td>次に portal/src を直せるとき</td></tr>
 <tr><td><span class="badge b-ok">済</span>（持ち主がリンクになったことを確認済み）PM の返事の中の資料をリンクで開けるようにする（2026-12-15 に持ち主から）。いまは返事をただの文字として出しているので（<code>portal/src/views.js</code> の 182 行目）、リンクにならない。直し方の案：文字を安全に変換したあと、<code>portal/docs/〜.html</code> や <code>docs/〜.html</code> のような資料の場所を、資料を見る画面（<code>/p/&lt;プロジェクト&gt;/docs/&lt;名前&gt;</code>）へのリンクに置き換える。単体テストも一緒に書く</td><td>次に portal/src を直せるとき</td></tr>
 <tr><td>相談の画面のスクロール（新しい返事の先頭が見えるように）。直す担当に依頼（2026-12-15）。結果待ち</td><td>依頼済み。試作で確かめる</td></tr>
