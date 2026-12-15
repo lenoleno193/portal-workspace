@@ -15,9 +15,12 @@ export function formatDate(d) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function pmLink(project, from) {
-  const q = from ? `?from=${encodeURIComponent(from)}` : '';
-  return `/projects/${encodeURIComponent(project)}/pm${q}`;
+// embed は、PC の右の区画に入れる埋め込み用の形（帯や左の列がない）
+export function pmLink(project, from, embed = false) {
+  const q = [from ? `from=${encodeURIComponent(from)}` : '', embed ? 'embed=1' : '']
+    .filter(Boolean)
+    .join('&');
+  return `/projects/${encodeURIComponent(project)}/pm${q ? `?${q}` : ''}`;
 }
 
 export function wishesLink(project) {
@@ -93,38 +96,62 @@ export function usageHtml(d) {
 <script src="/usage.js" defer></script>`;
 }
 
-// 左の案内：トップ・一覧・新規。プロジェクトの中では、その下にプロジェクト名と「概要・資料・要望・PM相談」
-// 下の帯（askbarHtml）と同じ行き先・from にする。今いる場所は aria-current と太字・色で示す
-function sideHtml({ here = '', project = null, from = '' }) {
-  const item = (name, href, key) =>
-    key === here
-      ? `<span class="on" aria-current="page">${esc(name)}</span>`
-      : `<a href="${esc(href)}">${esc(name)}</a>`;
-  const main = [
-    item('トップ', '/', 'home'),
-    item('プロジェクト一覧', '/projects', 'projects'),
-    item('＋ 新規プロジェクト', '/projects/new', 'new'),
-  ].join('');
-  let sub = '';
-  if (project) {
-    const base = `/projects/${encodeURIComponent(project.id)}`;
-    sub = `<div class="sidename">${esc(project.title)}</div>${[
-      item('概要', `${base}#overview`, 'project'),
-      item('資料', `${base}#docs`, 'docs'),
-      item('要望', wishesLink(project.id), 'wishes'),
-      item('PM相談', pmLink(project.id, from), 'pm'),
-    ].join('')}`;
-  }
-  return `<nav class="side" aria-label="案内">${main}${sub}</nav>`;
+// 左の列（幅 1000px 以上で出る）：「作る｜使う」・プロジェクトの一覧（最後に「＋ 新規作成」）。一覧の中身は、サーバーが send で差し替える
+// here は今いる場所、project は { id } （今のプロジェクトを強調する）。新規作成の画面は印の id を @new にする
+const SIDE_MARK = (id) => `<!--sideprojects:${esc(id)}-->`;
+const MODE_SWITCH =
+  '<div class="mode" role="group" aria-label="作る・使う"><span class="m on" aria-current="true">作る</span><span class="m off" role="link" aria-disabled="true" title="準備中です">使う<small>準備中</small></span></div>';
+function sideHtml({ here = '', project = null }) {
+  const id = project?.id ?? (here === 'new' ? '@new' : '');
+  return `<nav class="side" aria-label="案内">${MODE_SWITCH}<div class="cap">プロジェクト</div>${SIDE_MARK(id)}</nav>`;
+}
+
+// 左の列の、プロジェクトの一覧。今のプロジェクトを強調し、動いている作業があれば小さな札を付ける
+// 一覧の最後に「＋ 新規作成」を、仲間の形で入れる（currentId が @new のときは、それが今の場所）
+export function sideProjectsHtml(projects, currentId, live = null) {
+  const rows = projects
+    .map((p) => {
+      const on = p.id === currentId;
+      return `<li><a class="pj${on ? ' on' : ''}" href="/projects/${encodeURIComponent(p.id)}" title="${esc(p.title)}"${on ? ' aria-current="true"' : ''}><span class="pn">${esc(p.title)}</span>${live?.project === p.id ? taskPill(live) : ''}</a></li>`;
+    })
+    .join('');
+  const add =
+    currentId === '@new'
+      ? '<li><span class="pj add on" aria-current="page"><span class="pn">＋ 新規作成</span></span></li>'
+      : '<li><a class="pj add" href="/projects/new"><span class="pn">＋ 新規作成</span></a></li>';
+  return `<ul class="pl">${rows}${add}</ul>`;
+}
+
+// サーバーが send で、画面に入れておいた印を今の値に差し替える（左の列の一覧・プロジェクト名の横の札）
+export function fillMarks(html, { projects = [], live = null } = {}) {
+  return html.replace(/<!--(sideprojects|pill):([^>]*?)-->/g, (all, kind, id) =>
+    kind === 'pill'
+      ? live?.project === id
+        ? taskPill(live)
+        : ''
+      : sideProjectsHtml(projects, id, live),
+  );
+}
+
+// 真ん中の上：プロジェクト名と状態の札、タブ「概要・資料・要望」。active は今のタブ（project / docs / wishes）
+export function projectHead(project, active = '') {
+  const base = `/projects/${encodeURIComponent(project.id)}`;
+  const tab = (name, href, key) =>
+    key === active
+      ? `<a class="tab on" href="${href}" aria-current="page">${name}</a>`
+      : `<a class="tab" href="${href}">${name}</a>`;
+  return `<div class="phead"><div class="ptitle"><h1>${esc(project.title)}</h1><!--pill:${esc(project.id)}--></div><nav class="tabs" aria-label="プロジェクトの画面">${tab('概要', base, 'project')}${tab('資料', `${base}/docs`, 'docs')}${tab('要望', wishesLink(project.id), 'wishes')}</nav></div>`;
 }
 
 // 全ページの枠。loggedIn のときだけ「ログアウト」を出す
 // crumb（[名前, リンク先] の並び）があれば、上の帯と一緒に固定の塊にして出す
 // crumbEnd（リンクの HTML）は、その帯の右端に置く。並べ方の CSS が後ろから数えるので、先頭に書いて order で右へ送る
-// ask があれば、下の帯を出す（上は「今どこか」、下は「どこへ行けるか・何ができるか」）
+// ask があれば、下の帯を出す（上は「今どこか」、下は「どこへ行けるか・何ができるか」）。PC では、その project の PM を右の区画に置く
 export const USAGE_MARK = '<!--usage-->';
-// side = { here, project, from }：左の案内（幅 1000px 以上で出る）。here は今いる場所、project は { id, title }
+// side = { here, project }：左の案内（幅 1000px 以上で出る）。here は今いる場所、project は { id }
 // mainClass は本文の枠に付ける名前（画面ごとの PC の並べ方に使う）
+// head は PC の真ん中の上に置く HTML（projectHead）
+// embed は PC の右の区画に入れる形：帯・左の列・見出しがなく、リンクは上の窓で開く
 export function layout({
   title,
   body,
@@ -134,16 +161,56 @@ export function layout({
   crumbEnd = '',
   side = null,
   mainClass = '',
+  head = '',
+  headScript = '',
+  embed = false,
 }) {
+  if (embed) {
+    return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<base target="_top">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="embed">
+<main${mainClass ? ` class="${mainClass}"` : ''}>
+${body}
+</main>
+</body></html>
+`;
+  }
   const logout = loggedIn
     ? '<form method="post" action="/logout"><button class="out" type="submit">ログアウト</button></form>'
     : '';
   const meter = loggedIn ? USAGE_MARK : ''; // 中身はサーバーが send で差し替える
   const askbar = ask ? askbarHtml(ask) : '';
+  const dock = ask
+    ? `<aside class="pmdock" aria-label="PM との相談（${esc(ask.name ?? '')}）"><iframe title="PM との相談" data-src="${esc(pmLink(ask.project, ask.from, true))}"></iframe></aside>`
+    : '';
   const sideNav = loggedIn ? sideHtml(side ?? {}) : '';
   const mainCls = [ask ? 'withbar' : '', mainClass].filter(Boolean).join(' ');
   const crumbBar = crumb.length
     ? `<nav class="crumb"><div class="in">${crumbEnd}${crumbHtml(crumb)}</div></nav>\n`
+    : '';
+  const frames = dock || body.includes('<iframe') ? `<script>${FRAME_SCRIPT}</script>\n` : '';
+  // PM との区切り線（右の区画があるときだけ）。幅は前回の値を、描く前に当てる
+  const split = dock
+    ? '<div class="pmsplit" id="pmsplit" role="separator" aria-orientation="vertical" aria-label="PM の幅（左右の矢印で変えます）" tabindex="0" title="ドラッグで幅を変える（ダブルクリックで元に戻す）"></div>\n'
+    : '';
+  const splitHead = dock ? `<script>${SPLIT_HEAD}</script>\n` : '';
+  const splitBody = dock ? `<script>${SPLIT_SCRIPT}</script>\n` : '';
+  // 今のプロジェクトを覚える（PC でトップや一覧を開いたとき、前回のプロジェクトへ移すため）
+  const scrollList =
+    "var l=document.querySelector('.pl'),o=document.querySelector('.pl .on');if(l&&o)l.scrollTop=Math.max(0,o.getBoundingClientRect().top-l.getBoundingClientRect().top+l.scrollTop-(l.clientHeight-o.offsetHeight)/2);";
+  const remember = loggedIn
+    ? `<script>${
+        side?.project?.id
+          ? `try{localStorage.setItem('${LAST_KEY}',${JSON.stringify(side.project.id).replace(/</g, '\\u003c')})}catch(e){}`
+          : ''
+      }${scrollList}</script>\n`
     : '';
   return `<!DOCTYPE html>
 <html lang="ja">
@@ -152,19 +219,52 @@ export function layout({
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <link rel="stylesheet" href="/style.css">
-</head>
-<body class="${loggedIn ? 'app' : 'guest'}">
+${splitHead}${headScript}</head>
+<body class="${loggedIn ? `app${dock ? '' : ' nodock'}` : 'guest'}">
+<a class="skip" href="#main">本文へ移る</a>
 <div class="fixtop">
 <header class="top"><div class="in"><a href="/">開発ポータル</a><span class="env">開発用</span><span class="sp"></span>${meter}${logout}</div></header>
 ${crumbBar}</div>
 ${sideNav}
-<main${mainCls ? ` class="${mainCls}"` : ''}>
+<div class="center">
+${head}<main id="main"${mainCls ? ` class="${mainCls}"` : ''}>
 ${body}
 </main>
+</div>
 ${askbar}
-</body></html>
+${dock}${split}
+${frames}${splitBody}${remember}</body></html>
 `;
 }
+
+const LAST_KEY = 'portal:lastProject';
+const PM_WIDTH_KEY = 'portal:pmw';
+// PM の枠の幅：描く前に、覚えていた幅を範囲に収めて当てる（PM 300px 以上・真ん中 420px 以上）
+const SPLIT_HEAD = `(function(){try{if(!matchMedia('(min-width:1000px)').matches)return;var v=parseInt(localStorage.getItem('${PM_WIDTH_KEY}'),10);if(!(v>0))return;var r=document.documentElement;var sw=parseInt(getComputedStyle(r).getPropertyValue('--sw'),10)||240;v=Math.max(300,Math.min(v,innerWidth-sw-420));r.style.setProperty('--pw',v+'px');}catch(e){}})();`;
+// 区切り線：つかんで動かす・ダブルクリックで元に戻す・左右の矢印で 16px ずつ。動かす間は枠がマウスを奪わない（CSS の body.dragging）
+const SPLIT_SCRIPT = `(function(){
+var sep=document.getElementById('pmsplit');var dock=document.querySelector('.pmdock');if(!sep||!dock)return;
+var root=document.documentElement,body=document.body,KEY='${PM_WIDTH_KEY}',MIN=300,CENTER=420,STEP=16;
+function sw(){return parseInt(getComputedStyle(root).getPropertyValue('--sw'),10)||240;}
+function max(){return Math.max(MIN,innerWidth-sw()-CENTER);}
+function cur(){return Math.round(dock.getBoundingClientRect().width);}
+function aria(){sep.setAttribute('aria-valuemin',MIN);sep.setAttribute('aria-valuemax',max());sep.setAttribute('aria-valuenow',cur());}
+function set(v,save){v=Math.max(MIN,Math.min(Math.round(v),max()));root.style.setProperty('--pw',v+'px');if(save){try{localStorage.setItem(KEY,String(v));}catch(e){}}aria();}
+function end(){if(!body.classList.contains('dragging'))return;body.classList.remove('dragging');set(cur(),true);}
+sep.addEventListener('pointerdown',function(e){if(e.button!==0)return;e.preventDefault();sep.setPointerCapture(e.pointerId);body.classList.add('dragging');});
+sep.addEventListener('pointermove',function(e){if(body.classList.contains('dragging'))set(innerWidth-e.clientX,false);});
+sep.addEventListener('pointerup',end);sep.addEventListener('pointercancel',end);sep.addEventListener('lostpointercapture',end);
+sep.addEventListener('dblclick',function(){root.style.removeProperty('--pw');try{localStorage.removeItem(KEY);}catch(e){}aria();});
+sep.addEventListener('keydown',function(e){if(e.key==='ArrowLeft'){e.preventDefault();set(cur()+STEP,true);}else if(e.key==='ArrowRight'){e.preventDefault();set(cur()-STEP,true);}});
+addEventListener('resize',function(){var v=parseInt(root.style.getPropertyValue('--pw'),10);if(v>0)set(v,false);else aria();});
+aria();
+})();`;
+
+// 枠（iframe）は、幅 1000px 以上のときだけ読み込む（スマホで余計な通信をしない）
+const FRAME_SCRIPT = `(function(){var f=document.querySelectorAll('iframe[data-src]');var mq=window.matchMedia('(min-width:1000px)');function go(){if(!mq.matches)return;for(var i=0;i<f.length;i++)if(!f[i].getAttribute('src'))f[i].setAttribute('src',f[i].getAttribute('data-src'));}go();if(mq.addEventListener)mq.addEventListener('change',go);})();`;
+
+// フレームの中にログイン画面が小さく出ないよう、上の窓ごとログインへ移す
+const FRAME_BUST = `<script>if(window.top!==window.self)window.top.location.href=location.href;</script>`;
 
 export function loginPage({ message = '', notSet = false } = {}) {
   const err = message ? `<div class="err">${esc(message)}</div>` : '';
@@ -185,44 +285,66 @@ export function loginPage({ message = '', notSet = false } = {}) {
     body: `<h1>開発ポータル</h1>
 <p class="small">作る場所です。ふだん使う本番ポータルとは別の入口です。</p>
 ${err}
-${form}`,
+${form}
+${FRAME_BUST}`,
   });
+}
+
+// PC では、トップと一覧のページは出さない：前回のプロジェクト、無ければ一覧の先頭、1 つも無ければ新規作成へ移す
+// 行き先は、この画面にサーバーが書いた一覧の id との一致だけで決める（覚えていた値をそのまま URL に使わない）
+// 幅 1000px 未満（スマホ）と、script が動かないときは、そのまま画面を出す
+function redirectScript(projects) {
+  const ids = JSON.stringify(projects.map((p) => p.id)).replace(/</g, '\\u003c');
+  return `<script>(function(){try{if(!matchMedia('(min-width:1000px)').matches)return;var ids=${ids};var last=localStorage.getItem('${LAST_KEY}');var to=ids.indexOf(last)>=0?last:ids[0];document.documentElement.style.visibility='hidden';location.replace(to?'/projects/'+encodeURIComponent(to):'/projects/new');}catch(e){}})();</script>
+`;
 }
 
 const portalAsk = (ask, links = []) => ask && { ...ask, name: 'ポータル', links };
 
-export function homePage(ask) {
+// プロジェクトの札の並び（トップと一覧で同じ）。状態の札は、動いている作業があるときだけ色つき。PC では、無いときも「作業なし」を出す
+function projectCardsHtml(projects, live) {
+  const rows = projects
+    .map((p) => {
+      const state =
+        live?.project === p.id ? taskPill(live) : '<span class="pill p-n pc">作業なし</span>';
+      return `<div class="card"><div class="row"><h3><a href="/projects/${esc(p.id)}">${esc(p.title)}</a></h3>${state}</div>
+<p class="small">資料 ${p.docCount} 件 ／ 最終更新 ${esc(formatDate(p.updated))}</p></div>`;
+    })
+    .join('\n');
+  return `<div class="cards">${rows || '<p class="small">プロジェクトはまだありません。</p>'}</div>`;
+}
+
+export function homePage(ask, projects = [], live = null) {
   return layout({
     side: { here: 'home' },
+    headScript: redirectScript(projects),
     mainClass: 'home',
     ask: portalAsk(ask),
     title: '開発ポータル',
     body: `<h1>開発ポータル</h1>
-<p>どちらに進みますか。</p>
+<p class="mob">どちらに進みますか。</p>
 <div class="hero">
 <a href="/projects"><b>作る</b>プロジェクトを進める<br><span class="small">一覧・設計書・資料</span></a>
 <span class="off"><b>使う</b>準備中（第 2 段）</span>
 </div>
-<p class="small">本番ポータルは別の URL です（まだありません）。</p>`,
+<p class="small mob">本番ポータルは別の URL です（まだありません）。</p>
+<div class="pchome">
+<h2>作る：プロジェクト</h2>
+${projectCardsHtml(projects, live)}
+<p class="small later">使う（本番ポータル）は準備中です。まだ別の URL はありません。</p>
+</div>`,
   });
 }
 
 export function projectsPage(projects, ask, live = null) {
-  const rows = projects
-    .map(
-      (
-        p,
-      ) => `<div class="card"><div class="row"><h3><a href="/projects/${esc(p.id)}">${esc(p.title)}</a></h3>${live?.project === p.id ? taskPill(live) : ''}</div>
-<p class="small">資料 ${p.docCount} 件 ／ 最終更新 ${esc(formatDate(p.updated))}</p></div>`,
-    )
-    .join('\n');
   return layout({
     side: { here: 'projects' },
+    headScript: redirectScript(projects),
     ask: portalAsk(ask, [['新規', '/projects/new', '＋ 新しいプロジェクト']]),
     title: 'プロジェクト一覧',
     crumb: [TOP, ['作る']],
     body: `<h1>プロジェクト一覧</h1>
-<div class="cards">${rows || '<p class="small">プロジェクトはまだありません。</p>'}</div>`,
+${projectCardsHtml(projects, live)}`,
   });
 }
 
@@ -245,8 +367,55 @@ function projectAsk(project, ask, here) {
 
 const later = '<p class="small">次の版で使えるようになります。</p>';
 
-export function projectPage(project, docs, ask, live = null) {
+// 資料の画面（PC の「資料」タブ）で開く資料：選ばれたもの、無ければ overview.html、それも無ければ先頭
+export function pickDoc(docs, wanted) {
+  return (
+    docs.find((d) => d.name === wanted) ?? docs.find((d) => d.name === 'overview.html') ?? docs[0]
+  );
+}
+
+const mdViewHtml = (name, text) =>
+  `<div class="docview"><h3>${esc(name)}</h3><pre style="white-space:pre-wrap;word-break:break-word">${esc(text)}</pre></div>`;
+
+// PC の「資料」タブ：左に一覧、右に選んだ資料の中身。HTML は枠（iframe）、Markdown はその場に出す
+function docsPaneHtml(project, docs, opts) {
+  if (!docs.length)
+    return '<section class="pcdocs"><p class="small">資料はまだありません。</p></section>';
+  const id = encodeURIComponent(project.id);
+  const cur = pickDoc(docs, opts.doc);
+  const list = docs
+    .map((d) => {
+      const href = `/projects/${id}/docs?doc=${encodeURIComponent(d.name)}`;
+      const info = `<span class="dn">${esc(d.name)}</span><span class="small">更新 ${esc(formatDate(d.mtime))}</span>`;
+      return d.name === cur.name
+        ? `<li><a class="on" href="${href}" aria-current="page">${info}</a></li>`
+        : `<li><a href="${href}">${info}</a></li>`;
+    })
+    .join('');
+  const raw = `/p/${id}/docs/${encodeURIComponent(cur.name)}`;
+  const isMd = cur.name.toLowerCase().endsWith('.md');
+  const view = isMd
+    ? mdViewHtml(cur.name, opts.mdText ?? '')
+    : `<iframe class="docframe" title="${esc(cur.name)}" data-src="${raw}"></iframe>`;
+  return `<section class="pcdocs"><nav class="doclist" aria-label="資料の一覧"><ul>${list}</ul></nav>
+<div class="docpane"><div class="dochead"><b>${esc(cur.name)}</b><a class="btn sub sm" href="${raw}" target="_blank" rel="noopener">別の窓で開く</a></div>${view}</div></section>`;
+}
+
+// PC の「概要」タブ：番号なしの 4 つの箱（資料は「資料」タブにある）。スマホの箱（.boxes）とは別に持つ
+function pcBoxesHtml(project, hasOverview) {
+  const link = hasOverview
+    ? `<p><a href="/projects/${encodeURIComponent(project.id)}/docs?doc=overview.html">概要の資料を開く</a></p>`
+    : '<p>まだありません</p>';
+  return `<div class="pcboxes"><details class="box" open><summary>概要</summary><div class="secbody">${link}</div></details>
+<details class="box" open><summary>既存のものの使い方</summary><div class="secbody">${later}</div></details>
+<details class="box" open><summary>やることリスト</summary><div class="secbody">${later}</div></details>
+<details class="box" open><summary>プロジェクトだけのルール</summary><div class="secbody">${later}</div></details></div>`;
+}
+
+// opts = { tab: 'project' | 'docs', doc, mdText }：PC のタブ。スマホは同じ画面で、箱を縦に並べる
+export function projectPage(project, docs, ask, live = null, opts = {}) {
   const id = esc(project.id);
+  const tab = opts.tab === 'docs' ? 'docs' : 'project';
   const hasOverview = docs.some((d) => d.name === 'overview.html');
   const overview = hasOverview
     ? `<p><a href="/p/${id}/docs/overview.html">概要の資料を開く</a></p>`
@@ -260,28 +429,33 @@ export function projectPage(project, docs, ask, live = null) {
         .join('')}</ul>`
     : '<p>まだありません</p>';
   return layout({
-    side: { here: 'project', project, from: ask?.from },
+    side: { here: 'project', project },
+    head: projectHead(project, tab),
+    mainClass: `tab-${tab}`,
     ask: projectAsk(project, ask, 'project'),
     title: project.title,
     crumb: [TOP, LIST, [project.title]],
-    body: `<h1>${esc(project.title)}</h1>${live?.project === project.id ? `<p>${taskPill(live)}</p>` : ''}
+    body: `<h1>${esc(project.title)}</h1>${live?.project === project.id ? `<p class="mob">${taskPill(live)}</p>` : ''}
 <div class="boxes">
 <details class="box" id="overview" open><summary>1. 概要</summary>${overview}</details>
 <details class="box"><summary>2. 既存のものの使い方</summary>${later}</details>
 <details class="box" id="docs" open><summary>3. 設計書と資料</summary>${docList}</details>
 <details class="box"><summary>4. やることリスト</summary>${later}</details>
-<details class="box"><summary>5. プロジェクトだけのルール</summary>${later}</details></div>`,
+<details class="box"><summary>5. プロジェクトだけのルール</summary>${later}</details></div>
+${tab === 'docs' ? docsPaneHtml(project, docs, opts) : pcBoxesHtml(project, hasOverview)}`,
   });
 }
 
 // .md はそのまま表示する
 export function markdownPage(project, name, text, ask) {
   return layout({
-    side: { here: 'docs', project, from: ask?.from },
+    side: { here: 'docs', project },
+    head: projectHead(project, 'docs'),
+    mainClass: 'mdp',
     ask: projectAsk(project, ask, 'docs'),
     title: name,
     crumb: [...projectCrumb(project), [name]],
-    body: `<div class="docview"><h3>${esc(name)}</h3><pre style="white-space:pre-wrap;word-break:break-word">${esc(text)}</pre></div>`,
+    body: mdViewHtml(name, text),
   });
 }
 
@@ -315,11 +489,16 @@ export function formatElapsed(sec) {
 const DOC_PATH =
   /(?<![\p{L}\p{N}_./-])(?:projects\/([\w-]+)\/|portal\/)?docs\/[\p{L}\p{N}_./-]+\.(?:html|md)(?![\p{L}\p{N}_])/gu;
 
-export function linkDocs(escaped, projectId) {
+// embed（PC の右の区画）のときは、真ん中の「資料」タブで開くリンクにする
+export function linkDocs(escaped, projectId, embed = false) {
   return escaped.replace(DOC_PATH, (all, id) => {
     if (all.includes('..')) return all;
     const name = all.slice(all.indexOf('docs/') + 5);
-    return `<a href="/p/${encodeURIComponent(id || projectId)}/docs/${encodeURIComponent(name)}">${all}</a>`;
+    const pid = encodeURIComponent(id || projectId);
+    const href = embed
+      ? `/projects/${pid}/docs?doc=${encodeURIComponent(name)}`
+      : `/p/${pid}/docs/${encodeURIComponent(name)}`;
+    return `<a href="${href}">${all}</a>`;
   });
 }
 
@@ -352,7 +531,7 @@ function listHtml(items) {
   return `<${tag}>${lis.join('')}</${tag}>`;
 }
 
-export function markdownHtml(text, projectId) {
+export function markdownHtml(text, projectId, embed = false) {
   const lines = String(text).replace(/\r\n?/g, '\n').split('\n');
   const out = [];
   let i = 0;
@@ -402,7 +581,7 @@ export function markdownHtml(text, projectId) {
       out.push(`<p>${para.join('<br>')}</p>`);
     }
   }
-  return linkDocs(out.join(''), projectId);
+  return linkDocs(out.join(''), projectId, embed);
 }
 
 function messageHtml(m, ctx, index) {
@@ -413,8 +592,9 @@ function messageHtml(m, ctx, index) {
     if (m.wishId || m.rejectedAt) return '';
     if (m.taskId && ctx.doneTaskIds?.has(m.taskId)) return '';
   }
+  const q = ctx.embed ? '?embed=1' : '';
   const form = (action, label, cls = 'btn sm', attrs = '') =>
-    `<form method="post" action="${ctx.base}/${action}"${attrs}><input type="hidden" name="from" value="${esc(ctx.from)}"><input type="hidden" name="index" value="${index}"><button class="${cls}" type="submit">${label}</button></form>`;
+    `<form method="post" action="${ctx.base}/${action}${q}"${ctx.embed ? ' target="_self"' : ''}${attrs}><input type="hidden" name="from" value="${esc(ctx.from)}"><input type="hidden" name="index" value="${index}"><button class="${cls}" type="submit">${label}</button></form>`;
   if (m.kind === 'request') {
     // 却下だけは、JS があれば押す前に確かめる
     const reject = form(
@@ -433,9 +613,9 @@ function messageHtml(m, ctx, index) {
   const cls = m.role === 'you' ? 'me' : 'pm';
   const who = m.role === 'you' ? '' : '<small>PM</small>';
   if (m.role !== 'you' && !note) {
-    return `<div class="msg pm md">${who}${markdownHtml(m.text, ctx.project)}</div>`;
+    return `<div class="msg pm md">${who}${markdownHtml(m.text, ctx.project, ctx.embed)}</div>`;
   }
-  return `<div class="msg ${cls}${note ? ' note' : ''}">${note ? '' : who}${linkDocs(esc(m.text), ctx.project)}</div>`;
+  return `<div class="msg ${cls}${note ? ' note' : ''}">${note ? '' : who}${linkDocs(esc(m.text), ctx.project, ctx.embed)}</div>`;
 }
 
 // 会話の中身（画面の初めと、2 秒ごとの様子見の両方で同じものを使う）
@@ -446,10 +626,12 @@ export function chatHtml(messages, ctx) {
     .join('\n');
 }
 
-// 「作業」の札。ctx = { from }。経過時間は、画面の script が .tsec に入れる
+// 「作業」の札。ctx = { from, embed }。経過時間は、画面の script が .tsec に入れる
 export function taskCardHtml(t, ctx, withSec = false) {
   if (!t) return '';
   const act = `/projects/${encodeURIComponent(t.project)}/task/${encodeURIComponent(t.id)}`;
+  const fq = ctx.embed ? '?embed=1' : '';
+  const ft = ctx.embed ? ' target="_self"' : '';
   const hidden = `<input type="hidden" name="from" value="${esc(ctx.from)}">`;
   const log = t.log.length
     ? `<ul class="tlog">${t.log.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>`
@@ -461,12 +643,12 @@ export function taskCardHtml(t, ctx, withSec = false) {
   const buttons = [];
   if (t.canReflect) {
     buttons.push(
-      `<form method="post" action="${act}/reflect">${hidden}<button class="btn" type="submit">本番に反映</button></form>`,
+      `<form method="post" action="${act}/reflect${fq}"${ft}>${hidden}<button class="btn" type="submit">本番に反映</button></form>`,
     );
   }
   if (t.canCancel) {
     buttons.push(
-      `<form method="post" action="${act}/cancel">${hidden}<button class="btn sub" type="submit">やめる</button></form>`,
+      `<form method="post" action="${act}/cancel${fq}"${ft}>${hidden}<button class="btn sub" type="submit">やめる</button></form>`,
     );
   }
   const sec = withSec ? formatElapsed(t.elapsedSec) : '';
@@ -506,48 +688,68 @@ function pmCrumb(project, from) {
 }
 
 // PM との相談の画面。JS が無くても、再読み込みで使える
-export function pmPage({ project, chat, status, from, notice = '', draft = '', task = null }) {
+// embed のときは、PC の右の区画に入れる形（帯・パンくず・左の列・見出しがない）。送信などの POST のあとも、この形のまま
+export function pmPage({
+  project,
+  chat,
+  status,
+  from,
+  notice = '',
+  draft = '',
+  task = null,
+  embed = false,
+}) {
   const id = encodeURIComponent(project.id);
   const base = `/projects/${id}/pm`;
+  const q = embed ? '?embed=1' : '';
   const msgs = chatHtml(chat.messages, {
     base,
     from,
     project: project.id,
     doneTaskIds: chat.doneTaskIds,
+    embed,
   });
   const slow = status.elapsedSec > 20;
   const waiting = status.running
     ? `<div class="think" id="think">${slow ? 'もう少しかかっています' : '考え中'}<span class="dots"></span> <span id="sec">${status.elapsedSec}</span> 秒</div>
-<form method="post" action="${base}/cancel" id="cancelform"><input type="hidden" name="from" value="${esc(from)}"><button class="btn sub sm" type="submit">中止する</button></form>`
+<form method="post" action="${base}/cancel${q}" target="_self" id="cancelform"><input type="hidden" name="from" value="${esc(from)}"><button class="btn sub sm" type="submit">中止する</button></form>`
     : '';
   const err = notice ? `<div class="err">${esc(notice)}</div>` : '';
-  const { activeHtml, doneHtml } = taskPlacement(task, { from }, true);
+  const { activeHtml, doneHtml } = taskPlacement(task, { from, embed }, true);
   const refresh =
     status.running || task?.active
       ? `<noscript><meta http-equiv="refresh" content="5"></noscript>`
       : '';
+  const intro = embed
+    ? `<div class="dockhead">PM との相談<span>${esc(project.title)}</span></div>`
+    : `<h1>PM との相談</h1>
+`;
+  const lead = embed
+    ? ''
+    : `<div class="ctx">いま見ている画面：${esc(from || '（指定なし）')}</div>
+<p class="small">「${esc(project.title)}」の会話です。返事は数十秒かかることがあります。</p>`;
   const page = layout({
-    side: { here: 'pm', project, from },
-    mainClass: 'pm',
+    embed,
+    side: { here: 'pm', project },
+    head: projectHead(project),
+    // 要望の画面には同じ作業の札があるので、右の区画では出さない
+    mainClass: embed && from === wishesLink(project.id) ? 'pm notask' : 'pm',
     title: `PM との相談（${project.title}）`,
     crumb: pmCrumb(project, from),
     crumbEnd: `<a class="btn sub sm end" href="${esc(wishesLink(project.id))}" aria-label="要望と作業の記録">要望</a>`,
-    body: `<h1>PM との相談</h1>
-<div class="ctx">いま見ている画面：${esc(from || '（指定なし）')}</div>
-<p class="small">「${esc(project.title)}」の会話です。返事は数十秒かかることがあります。</p>
+    body: `${intro}${lead}
 ${err}
-<div class="chat" id="chat">${msgs || '<p class="small" id="empty">まだ会話はありません。</p>'}</div>
-<div class="pmside"><div id="donebox">${doneHtml}</div><div id="taskbox">${activeHtml}</div>
-<div class="pmhint"><b>作業の札</b><p class="small">PM が直しを頼める形にすると、進んでいる作業がここに出ます。ためておきたい要望は、「要望と作業の記録」へ。</p><a class="btn sub sm" href="${esc(wishesLink(project.id))}">要望と作業の記録</a></div></div>
+<div class="chatscroll"><div class="chat" id="chat">${msgs || '<p class="small" id="empty">まだ会話はありません。</p>'}</div></div>
+<div class="pmside"><div id="donebox">${doneHtml}</div><div id="taskbox">${activeHtml}</div></div>
 <div id="wait">${waiting}</div>
 <div class="chatdock">
-<form class="chatform" method="post" action="${base}" id="sendform">
+<form class="chatform" method="post" action="${base}${q}"${embed ? ' target="_self"' : ''} id="sendform">
 <input type="hidden" name="from" value="${esc(from)}">
 <textarea id="t" name="text" placeholder="PM に伝えたいこと" required${status.running ? ' disabled' : ''}>${esc(draft)}</textarea>
 <button class="btn" id="sb" type="submit"${status.running ? ' disabled' : ''}>送る</button>
 </form>
 </div>
-<script>${PM_SCRIPT.replace('__BASE__', base)}</script>`,
+<script>${PM_SCRIPT.replace('__BASE__', base).replace('__EMBED__', embed ? '1' : '')}</script>`,
   });
   return page.replace('</head>', `${refresh}</head>`);
 }
@@ -556,7 +758,9 @@ ${err}
 const PM_SCRIPT = `
 (function () {
   var base = '__BASE__';
+  var embed = '__EMBED__' === '1';
   var chat = document.getElementById('chat');
+  var scroller = chat.parentNode;
   var wait = document.getElementById('wait');
   var taskbox = document.getElementById('taskbox');
   var donebox = document.getElementById('donebox');
@@ -571,11 +775,21 @@ const PM_SCRIPT = `
     var m = Math.floor(sec / 60);
     return m > 0 ? m + ' 分 ' + (sec % 60) + ' 秒' : sec + ' 秒';
   }
-  // 開いたときと、新しい返事・お知らせが来たときは、一番下までスクロールする
+  // 開いたときと、新しい返事・お知らせが来たときは、一番下までスクロールする（会話の枠が動く画面と、ページ全体が動く画面の両方）
   function scrollToReply() {
+    scroller.scrollTop = scroller.scrollHeight;
     window.scrollTo(0, document.body.scrollHeight);
   }
   scrollToReply();
+  // 埋め込みは、真ん中の画面を切り替えて読み直されても、書きかけの文を残す
+  if (embed) {
+    var key = 'pmdraft:' + base;
+    try {
+      if (!t.value) t.value = sessionStorage.getItem(key) || '';
+      t.addEventListener('input', function () { sessionStorage.setItem(key, t.value); });
+      document.getElementById('sendform').addEventListener('submit', function () { sessionStorage.removeItem(key); });
+    } catch (e) {}
+  }
   // 描き直しても、開いていた枠（全文を見る など）は閉じ直さない
   function put(box, html) {
     var open = {};
@@ -606,7 +820,7 @@ const PM_SCRIPT = `
     if (s.running) {
       var d = document.createElement('div'); d.className = 'think';
       d.textContent = (s.elapsedSec > 20 ? 'もう少しかかっています' : '考え中') + '… ' + s.elapsedSec + ' 秒';
-      var f = document.createElement('form'); f.method = 'post'; f.action = base + '/cancel';
+      var f = document.createElement('form'); f.method = 'post'; f.target = '_self'; f.action = base + '/cancel' + (embed ? '?embed=1' : '');
       var h = document.createElement('input'); h.type = 'hidden'; h.name = 'from'; h.value = from;
       var b = document.createElement('button'); b.type = 'submit'; b.className = 'btn sub sm'; b.textContent = '中止する';
       f.appendChild(h); f.appendChild(b); wait.appendChild(d); wait.appendChild(f);
@@ -624,10 +838,10 @@ const PM_SCRIPT = `
     note = document.createElement('div'); note.className = 'err'; note.id = 'sessnote';
     note.appendChild(document.createTextNode(text + ' '));
     if (linkText) {
-      var a = document.createElement('a'); a.href = location.href; a.textContent = linkText;
+      var a = document.createElement('a'); a.href = location.href; a.target = '_self'; a.textContent = linkText;
       note.appendChild(a);
     }
-    chat.parentNode.insertBefore(note, chat);
+    scroller.parentNode.insertBefore(note, scroller);
     noteKind = kind;
   }
   function hideNote() {
@@ -636,12 +850,14 @@ const PM_SCRIPT = `
   }
   var lastReply = Date.now();
   function poll() {
-    fetch(base + '/status?from=' + encodeURIComponent(from), { credentials: 'same-origin', cache: 'no-store' })
+    fetch(base + '/status?from=' + encodeURIComponent(from) + (embed ? '&embed=1' : ''), { credentials: 'same-origin', cache: 'no-store' })
       .then(function (r) {
         if (!r.ok) throw new Error('status ' + r.status); // 再起動中の 502 なども、つながらないと同じ扱い
         lastReply = Date.now();
         var type = r.headers.get('content-type') || '';
         if ((r.redirected && r.url.indexOf('/login') >= 0) || type.indexOf('json') < 0) {
+          // 埋め込みの中にログイン画面が小さく出ないよう、上の窓ごとログインへ移す
+          if (embed) { window.top.location.href = '/login'; return null; }
           showNote('login', 'ログインが切れました。ページを読み直して、ログインし直してください。', 'ページを読み直す');
           return null;
         }
@@ -784,7 +1000,8 @@ export function wishesPage({
   const p = wishesParts({ project, wishes, task, records, canFix }, true);
   const err = notice ? `<div class="err">${esc(notice)}</div>` : '';
   const page = layout({
-    side: { here: 'wishes', project, from: base },
+    side: { here: 'wishes', project },
+    head: projectHead(project, 'wishes'),
     mainClass: 'wishes',
     ask: projectAsk(project, { project: project.id, from: base }, 'wishes'),
     title: `要望と作業の記録（${project.title}）`,
@@ -799,14 +1016,14 @@ ${err}
 <p><button class="btn" type="submit">ためる</button></p>
 </form></details>
 <details class="sec" open data-sec="saved"><summary>ためた要望</summary>
-<div id="wsaved">${p.savedHtml}</div></details>
+<div id="wsaved" class="secbody">${p.savedHtml}</div></details>
 </div><div>
 <details class="sec" open data-sec="going"><summary>進んでいる作業</summary>
-<div id="wgoing">${p.goingHtml}</div><div id="wtask">${p.taskHtml}</div></details>
+<div class="secbody"><div id="wgoing">${p.goingHtml}</div><div id="wtask">${p.taskHtml}</div></div></details>
 <details class="sec" open data-sec="done"><summary>済んだ要望</summary>
-<div id="wdone">${p.doneHtml}</div></details>
+<div id="wdone" class="secbody">${p.doneHtml}</div></details>
 <details class="sec" open data-sec="records"><summary>作業の記録</summary>
-<div id="wrecords">${p.recordsHtml}</div></details>
+<div id="wrecords" class="secbody">${p.recordsHtml}</div></details>
 </div></div>
 <script>${WISHES_SCRIPT.replace('__BASE__', base)}</script>`,
   });

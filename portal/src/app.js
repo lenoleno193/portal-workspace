@@ -42,6 +42,8 @@ import {
   FIXER_OFF,
   usageHtml,
   USAGE_MARK,
+  fillMarks,
+  pickDoc,
 } from './views.js';
 import {
   loadWishes,
@@ -93,10 +95,14 @@ function parseCookies(header = '') {
   return out;
 }
 
-// ログイン後の画面にあるメーターの印（layout が入れる）を、今の値の HTML に差し替える
+// ログイン後の画面にあるメーターの印・左の列の一覧の印（layout が入れる）を、今の値の HTML に差し替える
 function send(res, status, body, headers = {}) {
   if (typeof body === 'string' && res.usageHtml && body.includes(USAGE_MARK)) {
     body = body.replace(USAGE_MARK, () => res.usageHtml());
+  }
+  // 左の列のプロジェクトの一覧・プロジェクト名の横の札の印
+  if (typeof body === 'string' && res.fillMarks && body.includes('<!--')) {
+    body = res.fillMarks(body);
   }
   res.writeHead(status, {
     'Content-Type': 'text/html; charset=utf-8',
@@ -172,6 +178,13 @@ export function createPortalServer(options = {}) {
   });
   const usageView = () => usageDisplay(usage.get(), now());
 
+  // 埋め込み（右の PM）・JSON・資料そのものには、左の列がない
+  function needsShell(pathname, url) {
+    if (url.searchParams.get('embed') === '1') return false;
+    if (/^\/usage|\/status$|^\/logout$/.test(pathname)) return false;
+    return !pathname.startsWith('/p/') || pathname.toLowerCase().endsWith('.md');
+  }
+
   async function handle(req, res) {
     res.usageHtml = () => usageHtml(usageView());
     const url = new URL(req.url, 'http://localhost');
@@ -205,6 +218,14 @@ export function createPortalServer(options = {}) {
     const sid = parseCookies(req.headers.cookie)[COOKIE];
     if (!sessions.isValid(sid, authMark(await loadAuth(dataDir)))) return redirect(res, '/login');
 
+    // 左の列の一覧と札のために、プロジェクトの一覧と動いている作業を用意する（画面の HTML を返すときだけ）
+    if (needsShell(pathname, url)) {
+      const projects = await listProjects(repoDir);
+      await tasks.refresh();
+      const live = liveView(req);
+      res.fillMarks = (html) => fillMarks(html, { projects, live });
+    }
+
     if (pathname === '/usage.js' && method !== 'POST') {
       const js = await readFile(path.join(here, 'public', 'usage.js'));
       return send(res, 200, js, { 'Content-Type': TYPES['.js'] });
@@ -225,40 +246,50 @@ export function createPortalServer(options = {}) {
     let m = /^\/projects\/([^/]+)\/pm(?:\/(status|cancel))?$/.exec(pathname);
     if (m) return handlePm(req, res, method, m[1], m[2], url);
     m = /^\/projects\/([^/]+)\/pm\/request$/.exec(pathname);
-    if (m) return handleRequest(req, res, method, m[1]);
+    if (m) return handleRequest(req, res, method, m[1], url);
     m = /^\/projects\/([^/]+)\/pm\/wish$/.exec(pathname);
-    if (m) return handleChatWish(req, res, method, m[1]);
+    if (m) return handleChatWish(req, res, method, m[1], url);
     m = /^\/projects\/([^/]+)\/pm\/reject$/.exec(pathname);
-    if (m) return handleChatReject(req, res, method, m[1]);
+    if (m) return handleChatReject(req, res, method, m[1], url);
     m = /^\/projects\/([^/]+)\/wishes(?:\/(add|make|delete|status))?$/.exec(pathname);
     if (m) return handleWishes(req, res, method, m[1], m[2]);
     m = /^\/projects\/([^/]+)\/task\/([A-Za-z0-9-]+)\/(reflect|cancel)$/.exec(pathname);
-    if (m) return handleTask(req, res, method, m[1], m[2], m[3]);
+    if (m) return handleTask(req, res, method, m[1], m[2], m[3], url);
     if (pathname === '/projects/new') return handleNew(req, res, method);
     if (method === 'POST') return notFound(res);
 
     // どの画面にも付く「PM に相談」の帯。ポータル全体の話は、ポータルの PM につなぐ
     const current = pathname + url.search;
     const askPortal = { project: 'portal', from: current };
-    if (pathname === '/') return send(res, 200, homePage(askPortal));
+    if (pathname === '/') {
+      await tasks.refresh();
+      return send(res, 200, homePage(askPortal, await listProjects(repoDir), liveView(req)));
+    }
     if (pathname === '/projects') {
       await tasks.refresh();
       return send(res, 200, projectsPage(await listProjects(repoDir), askPortal, liveView(req)));
     }
-    m = /^\/projects\/([^/]+)$/.exec(pathname);
+    m = /^\/projects\/([^/]+)(\/docs)?$/.exec(pathname);
     if (m) {
       const project = await getProject(repoDir, m[1]);
       if (!project) return notFound(res);
       await tasks.refresh();
+      const docs = await listDocs(project);
+      const opts = {};
+      if (m[2]) {
+        // PC の「資料」タブ：選んだ資料が Markdown なら、中身を読んでその場に出す
+        const cur = pickDoc(docs, url.searchParams.get('doc') ?? '');
+        opts.tab = 'docs';
+        opts.doc = cur?.name;
+        if (cur?.name.toLowerCase().endsWith('.md')) {
+          const file = await resolveDocFile(project, [cur.name]);
+          if (file) opts.mdText = (await readFile(file)).toString('utf8');
+        }
+      }
       return send(
         res,
         200,
-        projectPage(
-          project,
-          await listDocs(project),
-          { project: project.id, from: current },
-          liveView(req),
-        ),
+        projectPage(project, docs, { project: project.id, from: current }, liveView(req), opts),
       );
     }
     m = /^\/p\/([^/]+)\/docs\/(.+)$/.exec(req.url.split('?')[0]);
@@ -323,13 +354,14 @@ export function createPortalServer(options = {}) {
     const project = await getProject(repoDir, name);
     if (!project) return notFound(res);
     const id = project.id;
+    const embed = isEmbed(url);
 
     if (action === 'status' && method !== 'POST') {
       const chat = await loadChat(dataDir, id);
       const from = cleanFrom(url.searchParams.get('from'));
       await tasks.refresh(); // 反映中なら、history.log から結果を読む
       const task = taskView(req, id);
-      const { activeHtml, doneHtml } = taskPlacement(task, { from });
+      const { activeHtml, doneHtml } = taskPlacement(task, { from, embed });
       return send(
         res,
         200,
@@ -342,6 +374,7 @@ export function createPortalServer(options = {}) {
             project: id,
             doneTaskIds: doneTaskIds(chat),
             canFix: canUseFixer(id),
+            embed,
           }),
           task,
           taskHtml: activeHtml,
@@ -363,6 +396,7 @@ export function createPortalServer(options = {}) {
           status: pm.status(id),
           from,
           task: taskView(req, id),
+          embed,
         }),
       );
     }
@@ -375,7 +409,7 @@ export function createPortalServer(options = {}) {
       return send(res, 400, 'Bad Request', { 'Content-Type': 'text/plain; charset=utf-8' });
     }
     const from = cleanFrom(form.get('from'));
-    const back = pmLink(id, from);
+    const back = pmLink(id, from, embed);
     if (action === 'cancel') {
       pm.cancel(id);
       return redirect(res, back);
@@ -393,6 +427,7 @@ export function createPortalServer(options = {}) {
           from,
           notice,
           draft: text,
+          embed,
         }),
       );
     if (text.length > MAX_PM_TEXT) {
@@ -402,6 +437,9 @@ export function createPortalServer(options = {}) {
     if (result.busy) return page(409, '前の返事を待っています。終わってから送ってください');
     return redirect(res, back);
   }
+
+  // 右の区画に入れる埋め込みの形か（?embed=1）。POST の行き先にも付けてあり、送ったあとも同じ形で返す
+  const isEmbed = (url) => url.searchParams.get('embed') === '1';
 
   const pmBase = (id) => `/projects/${encodeURIComponent(id)}/pm`;
 
@@ -418,7 +456,8 @@ export function createPortalServer(options = {}) {
   }
 
   // 「直す担当に頼む」：会話の依頼の項目から、作業を 1 つ作る
-  async function handleRequest(req, res, method, name) {
+  async function handleRequest(req, res, method, name, url) {
+    const embed = isEmbed(url);
     if (method !== 'POST') return notFound(res);
     const project = await getProject(repoDir, name);
     if (!project) return notFound(res);
@@ -430,7 +469,7 @@ export function createPortalServer(options = {}) {
       return send(res, 400, 'Bad Request', { 'Content-Type': 'text/plain; charset=utf-8' });
     }
     const from = cleanFrom(form.get('from'));
-    const back = pmLink(id, from);
+    const back = pmLink(id, from, embed);
     const refuse = async (status, notice) =>
       send(
         res,
@@ -442,6 +481,7 @@ export function createPortalServer(options = {}) {
           from,
           notice,
           task: taskView(req, id),
+          embed,
         }),
       );
     if (!canUseFixer(id)) return refuse(400, 'このプロジェクトの直す担当は次の段で作ります');
@@ -468,7 +508,8 @@ export function createPortalServer(options = {}) {
   }
 
   // 「本番に反映」「やめる」
-  async function handleTask(req, res, method, name, taskId, action) {
+  async function handleTask(req, res, method, name, taskId, action, url) {
+    const embed = isEmbed(url);
     if (method !== 'POST') return notFound(res);
     const project = await getProject(repoDir, name);
     if (!project) return notFound(res);
@@ -484,8 +525,8 @@ export function createPortalServer(options = {}) {
     }
     const from = cleanFrom(form.get('from'));
     const result = action === 'reflect' ? await tasks.reflect(taskId) : await tasks.cancel(taskId);
-    // 要望の画面から押したときは、要望の画面に戻る
-    if (from === wishesLink(id)) {
+    // 要望の画面から押したときは、要望の画面に戻る（右の区画の中から押したときは、その区画のまま）
+    if (!embed && from === wishesLink(id)) {
       if (result.ok) return redirect(res, from);
       return send(res, 409, await wishesView(req, project, { notice: result.error }));
     }
@@ -500,10 +541,11 @@ export function createPortalServer(options = {}) {
           from,
           notice: result.error,
           task: taskView(req, id),
+          embed,
         }),
       );
     }
-    return redirect(res, pmLink(id, from));
+    return redirect(res, pmLink(id, from, embed));
   }
 
   // 要望の画面の材料
@@ -584,7 +626,8 @@ export function createPortalServer(options = {}) {
   }
 
   // 相談の「要望に足す」：会話の要望の項目を、要望に足す
-  async function handleChatWish(req, res, method, name) {
+  async function handleChatWish(req, res, method, name, url) {
+    const embed = isEmbed(url);
     if (method !== 'POST') return notFound(res);
     const project = await getProject(repoDir, name);
     if (!project) return notFound(res);
@@ -615,17 +658,19 @@ export function createPortalServer(options = {}) {
           from,
           notice: 'この札は、もう足してあるか、頼んであるか、見つかりません',
           task: taskView(req, id),
+          embed,
         }),
       );
     }
     const added = await addWish(dataDir, id, { text: item.text, source: 'pm', now: now() });
     item.wishId = added.wish.id;
     await saveChat(dataDir, id, chat);
-    return redirect(res, pmLink(id, from));
+    return redirect(res, pmLink(id, from, embed));
   }
 
   // 依頼の札の「却下」：頼まず、要望にも足さず、札に印を付けて出さなくする
-  async function handleChatReject(req, res, method, name) {
+  async function handleChatReject(req, res, method, name, url) {
+    const embed = isEmbed(url);
     if (method !== 'POST') return notFound(res);
     const project = await getProject(repoDir, name);
     if (!project) return notFound(res);
@@ -650,12 +695,13 @@ export function createPortalServer(options = {}) {
           from,
           notice: 'この札は、もう頼んだか、足したか、却下したか、見つかりません',
           task: taskView(req, id),
+          embed,
         }),
       );
     }
     item.rejectedAt = new Date(now()).toISOString();
     await saveChat(dataDir, id, chat);
-    return redirect(res, pmLink(id, from));
+    return redirect(res, pmLink(id, from, embed));
   }
 
   // プロジェクトを起こす：確かめる → フォルダを作る → commit → PM の最初の発言

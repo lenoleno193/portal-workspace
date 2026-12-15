@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import {
   chatHtml,
   esc,
+  fillMarks,
   homePage,
   layout,
   linkDocs,
@@ -12,9 +13,14 @@ import {
   markdownHtml,
   markdownPage,
   newProjectPage,
+  notFoundPage,
+  pickDoc,
+  pmLink,
   pmPage,
+  projectHead,
   projectPage,
   projectsPage,
+  sideProjectsHtml,
   summaryHtml,
   summaryText,
   taskCardHtml,
@@ -323,7 +329,9 @@ test('要望の画面：5 つの部分に分かれ、script に \\ を使わず�
     if (id) assert.ok(m[0].includes(`id="${id}"`));
   }
   assert.equal((html.match(/<details class="sec" open/g) || []).length, 5);
-  const code = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const code = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+    .map((m) => m[1])
+    .find((c) => c.includes('var base'));
   assert.ok(!code.includes('\\'));
   assert.ok(code.includes('localStorage'));
   assert.ok(code.includes("base + '/status'"));
@@ -544,28 +552,323 @@ test('相談の画面の script は、構文エラーにならない', () => {
   for (const code of scripts) assert.doesNotThrow(() => new Function(code));
 });
 
-test('左の案内：今いる場所に印が付き、下の帯と同じ行き先・from になる', () => {
+test('左の列：作る｜使う（使うは押せない）・プロジェクトの一覧の印。トップのリンクはない', () => {
   const project = { id: 'alpha', title: 'A' };
   const ask = { project: 'alpha', from: '/projects/alpha' };
   const html = projectPage(project, [], ask);
   const side = /<nav class="side"[\s\S]*?<\/nav>/.exec(html)[0];
-  assert.match(side, /<span class="on" aria-current="page">概要<\/span>/);
-  assert.match(side, /<a href="\/projects">プロジェクト一覧<\/a>/);
-  assert.match(side, /<a href="\/projects\/alpha\/wishes">要望<\/a>/);
-  // 下の帯の「PM に相談」と同じ行き先（from 付き）
-  const bar = /class="btn pm" href="([^"]+)"/.exec(html)[1];
-  assert.ok(side.includes(`<a href="${bar}">PM相談</a>`));
-  assert.equal((side.match(/aria-current/g) ?? []).length, 1);
-  // 一覧・トップ・新規では、プロジェクトの項目は出ない
-  assert.ok(!projectsPage([], { project: 'portal', from: '/projects' }).includes('sidename'));
+  assert.match(side, /<span class="m on" aria-current="true">作る<\/span>/);
   assert.match(
-    homePage({ project: 'portal', from: '/' }),
-    /<span class="on" aria-current="page">トップ</,
+    side,
+    /<span class="m off" role="link" aria-disabled="true" title="準備中です">使う<small>準備中<\/small><\/span>/,
   );
-  assert.match(newProjectPage(), /<span class="on" aria-current="page">＋ 新規プロジェクト</);
+  assert.match(side, /<!--sideprojects:alpha-->/); // 一覧の中身は、サーバーが差し替える
+  assert.ok(!side.includes('href="/"') && !side.includes('トップ'));
+  // 新規作成の画面は、印の id が @new
+  assert.match(newProjectPage(), /<!--sideprojects:@new-->/);
+  assert.match(homePage({ project: 'portal', from: '/' }), /<!--sideprojects:-->/);
 });
 
-test('左の案内：相談の画面は PM相談 が、要望の画面は 要望 が今いる場所', () => {
+test('左の列の一覧：今のプロジェクトを強調し、札と省略用の title を付ける。最後に「＋ 新規作成」', () => {
+  const projects = [
+    { id: 'portal', title: 'ポータル' },
+    { id: 'alpha', title: 'A<b>' },
+  ];
+  const live = { project: 'alpha', state: 'trial', active: true };
+  const list = sideProjectsHtml(projects, 'alpha', live);
+  assert.match(
+    list,
+    /<a class="pj" href="\/projects\/portal" title="ポータル"><span class="pn">ポータル<\/span><\/a>/,
+  );
+  assert.match(
+    list,
+    /<a class="pj on" href="\/projects\/alpha" title="A&lt;b&gt;" aria-current="true">/,
+  );
+  assert.match(list, /試作で確認待ち/);
+  assert.match(
+    list,
+    /<li><a class="pj add" href="\/projects\/new"><span class="pn">＋ 新規作成<\/span><\/a><\/li><\/ul>$/,
+  );
+  // 一つもなくても、新規作成は出る。新規作成の画面では今の場所になる
+  assert.match(sideProjectsHtml([], ''), /＋ 新規作成/);
+  assert.match(sideProjectsHtml(projects, '@new'), /<span class="pj add on" aria-current="page">/);
+  const page = '<!--sideprojects:alpha--><!--pill:alpha--><!--pill:portal-->';
+  const filled = fillMarks(page, { projects, live });
+  assert.ok(!filled.includes('<!--'));
+  assert.equal((filled.match(/試作で確認待ち/g) ?? []).length, 2); // 一覧の中と、プロジェクト名の横
+  assert.equal(fillMarks('<!--pill:alpha-->', { projects }), '');
+});
+
+test('PC ではトップと一覧を出さない：覚えた id が一覧にあれば、そこへ。無ければ先頭、空なら新規作成', () => {
+  const projects = [
+    { id: 'portal', title: 'ポータル', docCount: 0, updated: null },
+    { id: 'alpha', title: 'A', docCount: 0, updated: null },
+  ];
+  const code = (html) =>
+    [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)]
+      .map((m) => m[1])
+      .find((c) => c.includes('location.replace'));
+  const run = (html, { wide = true, last = null } = {}) => {
+    const calls = [];
+    const style = {};
+    const ctx = {
+      matchMedia: () => ({ matches: wide }),
+      localStorage: { getItem: () => last },
+      document: { documentElement: { style } },
+      location: { replace: (u) => calls.push(u) },
+      encodeURIComponent,
+    };
+    new Function(...Object.keys(ctx), code(html))(...Object.values(ctx));
+    return { calls, hidden: style.visibility === 'hidden' };
+  };
+  const home = homePage({ project: 'portal', from: '/' }, projects);
+  assert.deepEqual(run(home, { last: 'alpha' }).calls, ['/projects/alpha']);
+  assert.deepEqual(run(home, { last: 'gone' }).calls, ['/projects/portal']); // 一覧に無い id は使わない
+  assert.deepEqual(run(home, { last: '../evil' }).calls, ['/projects/portal']);
+  assert.deepEqual(run(home).calls, ['/projects/portal']);
+  assert.ok(run(home).hidden);
+  assert.deepEqual(run(homePage({ project: 'portal', from: '/' }, []), { last: 'alpha' }).calls, [
+    '/projects/new',
+  ]);
+  assert.deepEqual(
+    run(projectsPage(projects, { project: 'portal', from: '/projects' }), { last: 'alpha' }).calls,
+    ['/projects/alpha'],
+  );
+  // スマホ（幅 1000px 未満）は移さず、画面を隠さない
+  const phone = run(home, { wide: false, last: 'alpha' });
+  assert.deepEqual(phone.calls, []);
+  assert.ok(!phone.hidden);
+  // 一覧の id は、script の中で < を逃がしてある
+  assert.ok(
+    !code(homePage({ project: 'portal', from: '/' }, [{ id: '</script>' }])).includes('</script>'),
+  );
+  // 今のプロジェクトを覚える（プロジェクトの画面だけ）
+  assert.match(
+    projectPage({ id: 'alpha', title: 'A' }, [], null),
+    /localStorage\.setItem\('portal:lastProject',"alpha"\)/,
+  );
+  assert.ok(!homePage(null, projects).includes('setItem'));
+});
+
+test('PM との区切り線：右の区画がある画面にだけ、separator と幅の script が付く', () => {
+  const ask = { project: 'alpha', from: '/projects/alpha' };
+  const html = projectPage({ id: 'alpha', title: 'A' }, [], ask);
+  assert.match(
+    html,
+    /<div class="pmsplit" id="pmsplit" role="separator" aria-orientation="vertical"[^>]*tabindex="0"/,
+  );
+  assert.match(html, /portal:pmw/);
+  assert.match(html, /ArrowLeft/);
+  assert.match(html, /setPointerCapture/);
+  assert.match(html, /MIN=300,CENTER=420,STEP=16/);
+  for (const page of [newProjectPage(), loginPage()]) {
+    assert.ok(!page.includes('pmsplit'));
+    assert.ok(!page.includes('portal:pmw'));
+  }
+  const pm = pmPage({
+    project: { id: 'alpha', title: 'A' },
+    chat: { messages: [] },
+    status: { running: false, elapsedSec: 0 },
+    from: '/',
+  });
+  assert.ok(!pm.includes('pmsplit'));
+  // script は文法として正しい
+  for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g))
+    assert.doesNotThrow(() => new Function(m[1]));
+});
+
+test('プロジェクトの上：名前・札の印・タブ。今のタブだけ aria-current', () => {
+  const project = { id: 'alpha', title: 'A' };
+  const head = projectHead(project, 'docs');
+  assert.match(head, /<h1>A<\/h1><!--pill:alpha-->/);
+  assert.match(head, /<a class="tab" href="\/projects\/alpha">概要<\/a>/);
+  assert.match(
+    head,
+    /<a class="tab on" href="\/projects\/alpha\/docs" aria-current="page">資料<\/a>/,
+  );
+  assert.match(head, /<a class="tab" href="\/projects\/alpha\/wishes">要望<\/a>/);
+  assert.equal((head.match(/aria-current/g) ?? []).length, 1);
+  assert.ok(!projectHead(project).includes('aria-current'));
+  // 画面ごとに今のタブが決まる
+  const ask = { project: 'alpha', from: '/' };
+  assert.match(
+    projectPage(project, [], ask),
+    /class="tab on" href="\/projects\/alpha" aria-current/,
+  );
+  assert.match(
+    projectPage(project, [], ask, null, { tab: 'docs' }),
+    /class="tab on" href="\/projects\/alpha\/docs" aria-current/,
+  );
+  assert.match(
+    wishesPage({ project, wishes: [], task: null, records: [], canFix: true }),
+    /class="tab on" href="\/projects\/alpha\/wishes" aria-current/,
+  );
+});
+
+test('右の PM：ask のある画面に、枠（幅 1000px 以上でだけ読み込む）を置く。無い画面には置かない', () => {
+  const ask = { project: 'alpha', from: '/projects/alpha?x=1' };
+  const html = projectPage({ id: 'alpha', title: 'A' }, [], ask);
+  assert.match(
+    html,
+    /<aside class="pmdock"[^>]*><iframe title="PM との相談" data-src="\/projects\/alpha\/pm\?from=%2Fprojects%2Falpha%3Fx%3D1&amp;embed=1"><\/iframe><\/aside>/,
+  );
+  assert.ok(!/<iframe[^>]* src=/.test(html)); // src は、幅が足りるときだけ script が付ける
+  assert.match(html, /min-width:1000px/);
+  assert.match(html, /<body class="app">/);
+  assert.match(
+    homePage({ project: 'portal', from: '/' }),
+    /data-src="\/projects\/portal\/pm\?from=%2F&amp;embed=1"/,
+  );
+  for (const page of [newProjectPage(), loginPage(), notFoundPage()]) {
+    assert.ok(!page.includes('pmdock'));
+  }
+  assert.match(newProjectPage(), /<body class="app nodock">/);
+  assert.match(loginPage(), /<body class="guest">/);
+  assert.ok(!layout({ title: 't', body: '' }).includes('<iframe'));
+});
+
+test('資料の画面（PC）：一覧と、選んだ資料。HTML は枠、Markdown はその場。選べなければ概要→先頭', () => {
+  const project = { id: 'alpha', title: 'A' };
+  const docs = [
+    { name: 'a.html', mtime: new Date(2026, 0, 1) },
+    { name: 'note.md', mtime: new Date(2026, 0, 2) },
+    { name: 'overview.html', mtime: new Date(2026, 0, 3) },
+  ];
+  assert.equal(pickDoc(docs, 'note.md').name, 'note.md');
+  assert.equal(pickDoc(docs, 'nope').name, 'overview.html');
+  assert.equal(pickDoc(docs.slice(0, 2), '').name, 'a.html');
+  assert.equal(pickDoc([], ''), undefined);
+  const ask = { project: 'alpha', from: '/projects/alpha/docs' };
+  const html = projectPage(project, docs, ask, null, { tab: 'docs', doc: 'a.html' });
+  const pane = /<section class="pcdocs">[\s\S]*<\/section>/.exec(html)[0];
+  assert.match(
+    pane,
+    /<a class="on" href="\/projects\/alpha\/docs\?doc=a\.html" aria-current="page">/,
+  );
+  assert.match(pane, /<a href="\/projects\/alpha\/docs\?doc=note\.md">/);
+  assert.match(
+    pane,
+    /<iframe class="docframe" title="a\.html" data-src="\/p\/alpha\/docs\/a\.html">/,
+  );
+  assert.match(
+    pane,
+    /href="\/p\/alpha\/docs\/a\.html" target="_blank" rel="noopener">別の窓で開く/,
+  );
+  const md = projectPage(project, docs, ask, null, {
+    tab: 'docs',
+    doc: 'note.md',
+    mdText: '# 見出し <b>',
+  });
+  assert.match(md, /<div class="docview"><h3>note\.md<\/h3><pre[^>]*># 見出し &lt;b&gt;<\/pre>/);
+  assert.ok(!/<section class="pcdocs">[\s\S]*<iframe class="docframe"/.test(md));
+  assert.match(projectPage(project, [], ask, null, { tab: 'docs' }), /資料はまだありません/);
+  // 概要のタブには、一覧と枠は出ない
+  assert.ok(!projectPage(project, docs, ask).includes('class="pcdocs"'));
+});
+
+test('トップ・一覧：プロジェクトの札（状態・資料の数・最終更新）を同じ形で出す', () => {
+  const projects = [
+    { id: 'portal', title: 'ポータル', docCount: 2, updated: new Date(2026, 11, 1, 9, 5) },
+    { id: 'alpha', title: 'A', docCount: 0, updated: null },
+  ];
+  const live = { project: 'alpha', state: 'fixing', active: true };
+  const ask = { project: 'portal', from: '/' };
+  for (const html of [homePage(ask, projects, live), projectsPage(projects, ask, live)]) {
+    assert.match(
+      html,
+      /<h3><a href="\/projects\/portal">ポータル<\/a><\/h3><span class="pill p-n pc">作業なし<\/span>/,
+    );
+    assert.match(
+      html,
+      /<h3><a href="\/projects\/alpha">A<\/a><\/h3><span class="pill p-b">作業中<\/span>/,
+    );
+    assert.match(html, /資料 2 件 ／ 最終更新 2026-12-01 09:05/);
+  }
+  assert.match(homePage(ask, projects), /class="pchome"[\s\S]*使う（本番ポータル）は準備中/);
+  assert.match(homePage(ask), /class="hero"/); // スマホ用の 2 つの入口は残す
+});
+
+test('PM の埋め込み：帯・左の列・見出しがなく、送信と作業の札の POST も埋め込みのまま、リンクは上の窓', () => {
+  const project = { id: 'alpha', title: 'A' };
+  const chat = {
+    messages: [
+      { role: 'pm', text: 'docs/design.html を見て' },
+      { role: 'pm', kind: 'request', text: '直す' },
+    ],
+    doneTaskIds: new Set(),
+  };
+  const task = {
+    id: 't1',
+    project: 'alpha',
+    state: 'trial',
+    label: '試作',
+    active: true,
+    instruction: 'x',
+    log: [],
+    elapsedSec: 0,
+    canReflect: true,
+    canCancel: true,
+    trialUrl: 'http://h:1/',
+  };
+  const html = pmPage({
+    project,
+    chat,
+    status: { running: true, elapsedSec: 3 },
+    from: '/projects/alpha/docs',
+    task,
+    embed: true,
+  });
+  assert.match(html, /<body class="embed">/);
+  assert.match(html, /<base target="_top">/);
+  for (const bad of [
+    'class="top"',
+    'class="side"',
+    'class="crumb"',
+    'askbar',
+    'class="phead"',
+    '<h1',
+  ]) {
+    assert.ok(!html.includes(bad), bad);
+  }
+  assert.match(
+    html,
+    /<form class="chatform" method="post" action="\/projects\/alpha\/pm\?embed=1" target="_self"/,
+  );
+  assert.match(html, /action="\/projects\/alpha\/pm\/cancel\?embed=1" target="_self"/);
+  assert.match(html, /action="\/projects\/alpha\/pm\/request\?embed=1" target="_self"/);
+  assert.match(html, /action="\/projects\/alpha\/pm\/wish\?embed=1"/);
+  assert.match(html, /action="\/projects\/alpha\/pm\/reject\?embed=1"/);
+  assert.match(html, /action="\/projects\/alpha\/task\/t1\/reflect\?embed=1" target="_self"/);
+  assert.match(html, /action="\/projects\/alpha\/task\/t1\/cancel\?embed=1"/);
+  // 資料へのリンクは、真ん中の「資料」タブ。試作は別の窓
+  assert.match(html, /<a href="\/projects\/alpha\/docs\?doc=design\.html">docs\/design\.html<\/a>/);
+  assert.match(html, /target="_blank" rel="noopener">試作を開く/);
+  // 見ている画面（from）は、送信の hidden に入る
+  assert.match(html, /name="from" value="\/projects\/alpha\/docs"/);
+  // 普通の形は今までどおり（?embed が付かない）
+  const plain = pmPage({
+    project,
+    chat,
+    status: { running: false, elapsedSec: 0 },
+    from: '/',
+    task,
+  });
+  assert.ok(!/(action|href)="[^"]*embed=1/.test(plain));
+  assert.match(plain, /href="\/p\/alpha\/docs\/design\.html"/);
+  assert.match(plain, /<h1>PM との相談<\/h1>/);
+  assert.equal(pmLink('a', '/x', true), '/projects/a/pm?from=%2Fx&embed=1');
+  assert.equal(pmLink('a', '', true), '/projects/a/pm?embed=1');
+  assert.equal(pmLink('a', ''), '/projects/a/pm');
+});
+
+test('ログイン画面は、枠の中に出たら上の窓ごとログインへ移す', () => {
+  assert.match(
+    loginPage(),
+    /window\.top!==window\.self\)window\.top\.location\.href=location\.href/,
+  );
+});
+
+test('左の列：相談の画面でもプロジェクトの印、要望の画面も今のプロジェクト', () => {
   const project = { id: 'alpha', title: 'A' };
   const pm = pmPage({
     project,
@@ -573,11 +876,12 @@ test('左の案内：相談の画面は PM相談 が、要望の画面は 要望
     status: { running: false, elapsedSec: 0 },
     from: '/projects/alpha/wishes',
   });
-  assert.match(pm, /<span class="on" aria-current="page">PM相談<\/span>/);
-  assert.match(pm, /<main class="pm">/);
+  assert.match(pm, /<!--sideprojects:alpha-->/);
+  assert.match(pm, /<main id="main" class="pm">/);
   assert.equal((pm.match(/id="taskbox"/g) ?? []).length, 1);
+  assert.ok(!pm.includes('pmdock')); // 直接開いたときは、右の PM の区画を出さない
   const wishes = wishesPage({ project, wishes: [], task: null, records: [], canFix: true });
-  assert.match(wishes, /<span class="on" aria-current="page">要望<\/span>/);
+  assert.match(wishes, /<!--sideprojects:alpha-->/);
   assert.match(wishes, /class="cols"/);
 });
 

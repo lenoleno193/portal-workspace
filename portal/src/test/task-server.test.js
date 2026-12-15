@@ -173,3 +173,40 @@ test('やめるボタン：試作を止めて片付く。終わった作業・�
     const missing = await post('/projects/portal/task/nothing/cancel', {});
     assert.equal(missing.status, 404);
   }));
+
+test('埋め込み（右の PM）から頼む・反映する：戻り先は埋め込みのまま。左の列の札も出る', () =>
+  withServer(async (ctx) => {
+    const { get, post, status } = ctx;
+    await ask(ctx);
+    const wishes = '/projects/portal/wishes';
+    const back = `/projects/portal/pm?from=${encodeURIComponent(wishes)}&embed=1`;
+    const r = await post('/projects/portal/pm/request?embed=1', { index: '2', from: wishes });
+    assert.equal(r.status, 302);
+    assert.equal(r.headers.location, back);
+    const s = await waitFor(async () => {
+      const x = await status();
+      return x.task?.state === 'trial' ? x : null;
+    });
+    // 埋め込みの状態には、埋め込みの形のボタン（反映・やめる）が入る
+    const emb = JSON.parse(
+      (await get(`/projects/portal/pm/status?embed=1&from=${encodeURIComponent(wishes)}`)).text,
+    );
+    assert.match(
+      emb.taskHtml,
+      /action="\/projects\/portal\/task\/[^/]+\/reflect\?embed=1" target="_self"/,
+    );
+    assert.match(emb.taskHtml, /target="_blank" rel="noopener">試作を開く/);
+    // 左の列と、プロジェクト名の横に、確認待ちの札
+    const home = await get('/');
+    assert.match(
+      home.text,
+      /<a class="pj" href="\/projects\/portal" title="ポータル"><span class="pn">ポータル<\/span><span class="pill p-y">試作で確認待ち/,
+    );
+    const proj = await get('/projects/portal/docs');
+    assert.match(proj.text, /<h1>ポータル<\/h1><span class="pill p-y">試作で確認待ち<\/span>/);
+    // 要望の画面にいる間でも、右の区画から押したときは、右の区画のまま（要望の画面へ飛ばない）
+    const done = await post(`/projects/portal/task/${s.task.id}/reflect?embed=1`, { from: wishes });
+    assert.equal(done.status, 302);
+    assert.equal(done.headers.location, back);
+    await waitFor(async () => ((await status()).task?.state === 'done' ? true : null));
+  }));

@@ -188,7 +188,10 @@ test('「PM に相談」の帯：トップ・一覧・プロジェクトの画�
       proj.text,
       /<a class="btn sub" href="#docs" aria-label="資料">資料<\/a><a class="btn sub" href="\/projects\/alpha\/wishes" aria-label="要望と作業の記録">要望<\/a>/,
     );
-    assert.match(proj.text, /<span class="c">alpha<\/span>[\s\S]*<main class="withbar">/);
+    assert.match(
+      proj.text,
+      /<span class="c">alpha<\/span>[\s\S]*<main id="main" class="withbar tab-project">/,
+    );
     assert.match(proj.text, /id="docs"/);
     assert.match(
       list.text,
@@ -225,4 +228,123 @@ test('「PM に相談」の帯：トップ・一覧・プロジェクトの画�
       /<a class="c" href="\/projects\/alpha\/wishes">要望と作業の記録<\/a><span class="sep"> ＞ <\/span><span class="c">PM との相談<\/span>/,
     );
     assert.ok(!pmPage.text.includes('pmbar'));
+  }));
+
+test('資料の画面（PC のタブ）：選んだ資料を出す。HTML は枠、Markdown はその場。無い名前は概要へ', () =>
+  withPm(async ({ get }) => {
+    const def = await get('/projects/alpha/docs');
+    assert.equal(def.status, 200);
+    assert.match(def.text, /<main id="main" class="withbar tab-docs">/);
+    assert.match(
+      def.text,
+      /<iframe class="docframe" title="overview\.html" data-src="\/p\/alpha\/docs\/overview\.html">/,
+    );
+    assert.match(def.text, /class="tab on" href="\/projects\/alpha\/docs" aria-current="page"/);
+    // 右の PM は、見ている画面（資料の画面）を伝える枠
+    assert.match(
+      def.text,
+      /data-src="\/projects\/alpha\/pm\?from=%2Fprojects%2Falpha%2Fdocs&amp;embed=1"/,
+    );
+    const md = await get('/projects/alpha/docs?doc=note.md');
+    assert.match(md.text, /<h3>note\.md<\/h3><pre[^>]*># メモ &lt;b&gt;<\/pre>/);
+    assert.ok(!md.text.includes('class="docframe"'));
+    const odd = await get('/projects/alpha/docs?doc=' + encodeURIComponent('../secret.txt'));
+    assert.match(odd.text, /data-src="\/p\/alpha\/docs\/overview\.html"/);
+    assert.equal((await get('/projects/nothing/docs')).status, 404);
+    // 資料の中身そのものは、今までどおり飾りなしで返す
+    const raw = await get('/p/alpha/docs/overview.html');
+    assert.equal(raw.text, '<p>概要</p>');
+  }));
+
+test('左の列：全画面にプロジェクトの一覧。今のプロジェクトを強調する。資料そのものと埋め込みには付けない', () =>
+  withPm(async ({ get }) => {
+    for (const p of [
+      '/',
+      '/projects',
+      '/projects/alpha',
+      '/projects/alpha/wishes',
+      '/projects/alpha/pm',
+    ]) {
+      const res = await get(p);
+      assert.match(
+        res.text,
+        /<ul class="pl"><li><a class="pj" href="\/projects\/portal" title=/,
+        p,
+      );
+      assert.ok(!res.text.includes('<!--sideprojects'), p);
+      assert.ok(!res.text.includes('<!--pill'), p);
+    }
+    const alpha = await get('/projects/alpha');
+    assert.match(
+      alpha.text,
+      /<a class="pj on" href="\/projects\/alpha" title="alpha" aria-current="true">/,
+    );
+    const emb = await get('/projects/alpha/pm?embed=1&from=%2F');
+    assert.ok(!emb.text.includes('class="pl"'));
+    assert.ok(!emb.text.includes('id="usage"'));
+  }));
+
+test('PM の埋め込み（?embed=1）：画面・状態・送信・中止・札の POST のあとも、埋め込みの形のまま', () =>
+  withPm(async ({ get, post }) => {
+    const from = '/projects/alpha/docs?doc=note.md';
+    const page = await get('/projects/alpha/pm?embed=1&from=' + encodeURIComponent(from));
+    assert.equal(page.status, 200);
+    assert.match(page.text, /<body class="embed">/);
+    assert.match(page.text, /name="from" value="\/projects\/alpha\/docs\?doc=note\.md"/);
+    assert.ok(!page.text.includes('class="top"'));
+    // 送る：見ている画面（from）が PM に伝わり、戻り先も埋め込み
+    const sent = await post('/projects/alpha/pm?embed=1', { text: 'こんにちは', from });
+    assert.equal(sent.status, 302);
+    assert.equal(
+      sent.headers.location,
+      `/projects/alpha/pm?from=${encodeURIComponent(from)}&embed=1`,
+    );
+    const status = async () => {
+      const r = await get(
+        '/projects/alpha/pm/status?embed=1&from=' + encodeURIComponent('/projects/alpha/docs'),
+      );
+      return JSON.parse(r.text);
+    };
+    for (let i = 0; i < 100 && (await status()).running; i++)
+      await new Promise((r) => setTimeout(r, 100));
+    const s = await status();
+    assert.equal(s.messages.at(-1).role, 'pm');
+    assert.ok(!s.chatHtml.includes('<!--'));
+    // 長すぎ：埋め込みのまま、書いた文を残して断る
+    const long = await post('/projects/alpha/pm?embed=1', { text: 'あ'.repeat(4001), from });
+    assert.equal(long.status, 400);
+    assert.match(long.text, /<body class="embed">/);
+    assert.match(long.text, /長すぎます/);
+    // 中止・要望・却下・依頼：戻り先／断りの画面も埋め込み
+    const cancel = await post('/projects/alpha/pm/cancel?embed=1', { from });
+    assert.equal(
+      cancel.headers.location,
+      `/projects/alpha/pm?from=${encodeURIComponent(from)}&embed=1`,
+    );
+    for (const act of ['wish', 'reject', 'request']) {
+      const r = await post(`/projects/alpha/pm/${act}?embed=1`, { index: '99', from });
+      assert.equal(r.status, 400, act);
+      assert.match(r.text, /<body class="embed">/, act);
+    }
+    // 普通の形は、今までどおり
+    const plain = await post('/projects/alpha/pm', { text: 'もういちど', from: '/projects/alpha' });
+    assert.equal(plain.headers.location, '/projects/alpha/pm?from=%2Fprojects%2Falpha');
+  }));
+
+test('PC でトップ・一覧を開くと移すための script：サーバーの一覧の id だけを持つ', () =>
+  withPm(async ({ get }) => {
+    for (const p of ['/', '/projects']) {
+      const res = await get(p);
+      assert.equal(res.status, 200);
+      assert.match(res.text, /var ids=\["portal","alpha"\];/, p);
+      assert.match(res.text, /location\.replace\(/, p);
+    }
+    // プロジェクトの画面は、今のプロジェクトを覚える
+    assert.match(
+      (await get('/projects/alpha')).text,
+      /localStorage\.setItem\('portal:lastProject',"alpha"\)/,
+    );
+    // 区切り線は、右の区画がある画面だけ
+    assert.match((await get('/projects/alpha/wishes')).text, /id="pmsplit"/);
+    assert.ok(!(await get('/projects/alpha/pm')).text.includes('id="pmsplit"'));
   }));
