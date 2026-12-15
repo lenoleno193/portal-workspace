@@ -270,18 +270,21 @@ export function markdownHtml(text, projectId) {
 }
 
 function messageHtml(m, ctx, index) {
-  if (m.kind === 'request') {
+  if (m.kind === 'request' || m.kind === 'wish') {
+    // 済んだ札は出さない：要望に足した札、反映済み・失敗・やめた作業の札
+    if (m.wishId) return '';
     if (m.taskId && ctx.doneTaskIds?.has(m.taskId)) return '';
-    const done = m.taskId
+  }
+  const form = (action, label) =>
+    `<form method="post" action="${ctx.base}/${action}"><input type="hidden" name="from" value="${esc(ctx.from)}"><input type="hidden" name="index" value="${index}"><button class="btn sm" type="submit">${label}</button></form>`;
+  if (m.kind === 'request') {
+    const buttons = m.taskId
       ? `<span class="small">頼みました（作業 ${esc(m.taskId)}）</span>`
-      : `<form method="post" action="${ctx.base}/request"><input type="hidden" name="from" value="${esc(ctx.from)}"><input type="hidden" name="index" value="${index}"><button class="btn sm" type="submit">直す担当に頼む</button></form>`;
-    return `<div class="msg pm request"><small>直す担当への依頼</small>${esc(m.text)}${done}</div>`;
+      : `<div class="row">${form('request', '直す担当に頼む')}${form('wish', '要望に足す')}</div>`;
+    return `<div class="msg pm request"><small>直す担当への依頼</small>${esc(m.text)}${buttons}</div>`;
   }
   if (m.kind === 'wish') {
-    const done = m.wishId
-      ? '<span class="small">足しました</span>'
-      : `<form method="post" action="${ctx.base}/wish"><input type="hidden" name="from" value="${esc(ctx.from)}"><input type="hidden" name="index" value="${index}"><button class="btn sm" type="submit">要望に足す</button></form>`;
-    return `<div class="msg pm request"><small>要望</small>${esc(m.text)}${done}</div>`;
+    return `<div class="msg pm request"><small>要望</small>${esc(m.text)}${form('wish', '要望に足す')}</div>`;
   }
   const note = m.kind === 'note';
   const cls = m.role === 'you' ? 'me' : 'pm';
@@ -491,17 +494,12 @@ const PM_SCRIPT = `
 
 export const FIXER_OFF = 'このプロジェクトの直す担当は、設定を書いたら使えます';
 
-// 要望の画面。JS が無くても、送信と再読み込みで使える
+// 要望の画面の、描き直す 5 つの部分（画面の初めと、2 秒ごとの様子見の両方で同じものを使う）
 // task = 進んでいる作業、records = 終わった作業（新しい順）
-export function wishesPage({
-  project,
-  wishes,
-  task = null,
-  records = [],
-  canFix,
-  notice = '',
-  draft = '',
-}) {
+export function wishesParts(
+  { project, wishes, task = null, records = [], canFix },
+  withSec = false,
+) {
   const base = wishesLink(project.id);
   const mark = (w) => (w.source === 'pm' ? 'PM' : '直接');
   const saved = wishes.filter((w) => w.state === 'saved');
@@ -528,14 +526,82 @@ export function wishesPage({
     ? `<ul>${done.map((w) => `<li>${esc(w.text)} <span class="small">（${esc(formatDate(w.doneAt ? new Date(w.doneAt) : null))}）</span></li>`).join('')}</ul>`
     : '<p class="small">まだありません。</p>';
   const ctx = { from: base };
+  const taskHtml = task
+    ? taskCardHtml(task, ctx, withSec)
+    : '<p class="small">進んでいる作業はありません。</p>';
   const recordsHtml = records.length
     ? records
         .map(
           (t) =>
-            `<details class="prevtask"><summary>${esc(formatDate(t.finishedAt ? new Date(t.finishedAt) : null))} ${esc(t.label)}：${esc(t.instruction.split('\n')[0].slice(0, 50))}</summary>${taskCardHtml(t, ctx)}</details>`,
+            `<details class="prevtask" data-id="${esc(t.id)}"><summary>${esc(formatDate(t.finishedAt ? new Date(t.finishedAt) : null))} ${esc(t.label)}：${esc(t.instruction.split('\n')[0].slice(0, 50))}</summary>${taskCardHtml(t, ctx)}</details>`,
         )
         .join('')
     : '<p class="small">まだありません。</p>';
+  return { savedHtml, goingHtml, taskHtml, doneHtml, recordsHtml };
+}
+
+// 2 秒ごとに状態を見て、変わった部分だけを描き直す。
+// 書きかけの文字は描き直さない場所にあり、付けたチェックと開いた記録は引き継ぐ
+const WISHES_SCRIPT = `
+(function () {
+  var base = '__BASE__';
+  var parts = { saved: 'wsaved', going: 'wgoing', task: 'wtask', done: 'wdone', records: 'wrecords' };
+  var last = {};
+  function fmt(sec) {
+    var m = Math.floor(sec / 60);
+    return m > 0 ? m + ' 分 ' + (sec % 60) + ' 秒' : sec + ' 秒';
+  }
+  function put(key, html) {
+    if (html === last[key]) return;
+    var box = document.getElementById(parts[key]);
+    var checked = {};
+    var inputs = box.querySelectorAll('input[name=id]');
+    for (var i = 0; i < inputs.length; i++) if (inputs[i].checked) checked['k' + inputs[i].value] = true;
+    var open = {};
+    var opens = box.querySelectorAll('details[open]');
+    for (var j = 0; j < opens.length; j++) open['k' + opens[j].getAttribute('data-id')] = true;
+    box.innerHTML = html;
+    var again = box.querySelectorAll('input[name=id]');
+    for (var k = 0; k < again.length; k++) if (checked['k' + again[k].value]) again[k].checked = true;
+    var ds = box.querySelectorAll('details');
+    for (var n = 0; n < ds.length; n++) if (open['k' + ds[n].getAttribute('data-id')]) ds[n].open = true;
+    last[key] = html;
+  }
+  function render(s) {
+    put('saved', s.savedHtml);
+    put('going', s.goingHtml);
+    put('task', s.taskHtml);
+    put('done', s.doneHtml);
+    put('records', s.recordsHtml);
+    var ts = document.querySelector('#wtask .tsec');
+    if (ts && s.task) ts.textContent = fmt(s.task.elapsedSec);
+  }
+  function poll() {
+    fetch(base + '/status', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) {
+        var type = r.headers.get('content-type') || '';
+        if (!r.ok || type.indexOf('json') < 0) return null;
+        return r.json();
+      })
+      .then(function (s) { if (s) render(s); })
+      .catch(function () {});
+  }
+  setInterval(poll, 2000);
+})();
+`;
+
+// 要望の画面。JS が無くても、送信と再読み込みで使える
+export function wishesPage({
+  project,
+  wishes,
+  task = null,
+  records = [],
+  canFix,
+  notice = '',
+  draft = '',
+}) {
+  const base = wishesLink(project.id);
+  const p = wishesParts({ project, wishes, task, records, canFix }, true);
   const err = notice ? `<div class="err">${esc(notice)}</div>` : '';
   const page = layout({
     title: `要望と作業の記録（${project.title}）`,
@@ -549,13 +615,14 @@ ${err}
 <p><button class="btn" type="submit">ためる</button></p>
 </form>
 <h2>ためた要望</h2>
-${savedHtml}
+<div id="wsaved">${p.savedHtml}</div>
 <h2>進んでいる作業</h2>
-${going.length ? goingHtml : ''}${task ? taskCardHtml(task, ctx, true) : '<p class="small">進んでいる作業はありません。</p>'}
+<div id="wgoing">${p.goingHtml}</div><div id="wtask">${p.taskHtml}</div>
 <h2>済んだ要望</h2>
-${doneHtml}
+<div id="wdone">${p.doneHtml}</div>
 <h2>作業の記録</h2>
-${recordsHtml}`,
+<div id="wrecords">${p.recordsHtml}</div>
+<script>${WISHES_SCRIPT.replace('__BASE__', base)}</script>`,
   });
   return task
     ? page.replace('</head>', '<noscript><meta http-equiv="refresh" content="5"></noscript></head>')

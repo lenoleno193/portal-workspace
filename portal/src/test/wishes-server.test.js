@@ -162,7 +162,7 @@ test('まとめて作る → 確認待ち → 本番に反映 → 済（要望�
     assert.equal(readFileSync(path.join(env.repoDir, 'portal', 'src', 'value.txt'), 'utf8'), 'new');
     // 作業の記録に、閉じた枠で出る
     const after = (await get('/projects/portal/wishes')).text;
-    assert.match(after, /<details class="prevtask"><summary>[^<]*反映した/);
+    assert.match(after, /<details class="prevtask" data-id="[^"]+"><summary>[^<]*反映した/);
     assert.ok(!after.includes('<details open'));
   }));
 
@@ -217,7 +217,10 @@ test('相談から足す：[要望] は札になり、「要望に足す」で�
       assert.equal(list.length, 1);
       assert.equal(list[0].text, '夜は画面を暗くする');
       assert.equal(list[0].source, 'pm');
-      assert.match((await status(project)).chatHtml, /足しました/);
+      // 足した札は出さない（会話の記録は残る）
+      const after = await status(project);
+      assert.ok(!after.chatHtml.includes('夜は画面を暗くする'));
+      assert.equal(after.messages[2].text, '夜は画面を暗くする');
       const again = await post(`/projects/${project}/pm/wish`, { index: '2' });
       assert.equal(again.status, 400);
       assert.equal((await wishes(project)).length, 1);
@@ -225,4 +228,73 @@ test('相談から足す：[要望] は札になり、「要望に足す」で�
     }
     const bad = await post('/projects/alpha/pm/wish', { index: '0' });
     assert.equal(bad.status, 400);
+  }));
+
+const REQUEST_REPLY = '直します。\n[依頼]\n本文に [要望] と書いても読み違えない\n[/依頼]';
+
+test('依頼の札：塊の中の [要望] を読み違えず、「要望に足す」で本文をそのまま保存し、もう片方は押せない', () =>
+  withServer(
+    async ({ post, status, wishes }) => {
+      await post('/projects/portal/pm', { text: '直して' });
+      const s = await waitFor(async () => {
+        const x = await status();
+        return !x.running && x.messages.length >= 3 ? x : null;
+      });
+      assert.equal(s.messages.length, 3);
+      assert.equal(s.messages[2].kind, 'request');
+      assert.equal(s.messages[2].text, '本文に [要望] と書いても読み違えない');
+      assert.match(s.chatHtml, /直す担当に頼む/);
+      assert.match(s.chatHtml, /要望に足す/);
+
+      const add = await post('/projects/portal/pm/wish', { index: '2' });
+      assert.equal(add.status, 302);
+      const [w] = await wishes();
+      assert.equal(w.text, '本文に [要望] と書いても読み違えない');
+      assert.equal(w.source, 'pm');
+      // 足した札は消え、頼むことも二度足すこともできない。会話の記録は残る
+      const after = await status();
+      assert.ok(!after.chatHtml.includes('読み違えない'));
+      assert.equal(after.messages[2].text, '本文に [要望] と書いても読み違えない');
+      assert.equal((await post('/projects/portal/pm/request', { index: '2' })).status, 400);
+      assert.equal((await post('/projects/portal/pm/wish', { index: '2' })).status, 400);
+      assert.equal((await wishes()).length, 1);
+
+      // 2 つ目の札：頼んだら、要望には足せない。やめると札は消える
+      await post('/projects/portal/pm', { text: 'もう 1 つ' });
+      const s2 = await waitFor(async () => {
+        const x = await status();
+        return !x.running && x.messages.length >= 6 ? x : null;
+      });
+      assert.equal(s2.messages[5].kind, 'request');
+      assert.equal((await post('/projects/portal/pm/request', { index: '5' })).status, 302);
+      const asked = await status();
+      assert.match(asked.chatHtml, /頼みました/);
+      assert.equal((await post('/projects/portal/pm/wish', { index: '5' })).status, 400);
+      assert.equal((await wishes()).length, 1);
+      await post(`/projects/portal/task/${asked.task.id}/cancel`);
+      const gone = await waitFor(async () => {
+        const x = await status();
+        return x.task?.active ? null : x;
+      });
+      assert.ok(!gone.chatHtml.includes('読み違えない'));
+      assert.equal(gone.messages[5].taskId, asked.task.id);
+    },
+    { reply: REQUEST_REPLY },
+  ));
+
+test('要望の画面の様子見：/wishes/status が 5 つの部分を返す', () =>
+  withServer(async ({ get, post }) => {
+    await addDirect(post, 'alpha', 'ボタンを大きく');
+    const r = await get('/projects/alpha/wishes/status');
+    assert.equal(r.status, 200);
+    assert.match(r.headers['content-type'], /json/);
+    const s = JSON.parse(r.text);
+    assert.match(s.savedHtml, /ボタンを大きく/);
+    assert.equal(s.goingHtml, '');
+    assert.match(s.taskHtml, /進んでいる作業はありません/);
+    assert.match(s.doneHtml, /まだありません/);
+    assert.match(s.recordsHtml, /まだありません/);
+    assert.equal(s.task, null);
+    assert.equal((await get('/projects/nothing/wishes/status')).status, 404);
+    assert.equal((await post('/projects/alpha/wishes/status', {})).status, 404);
   }));

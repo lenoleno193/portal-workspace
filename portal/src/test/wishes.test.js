@@ -154,10 +154,19 @@ test('直す担当を使えるか：いまはポータルだけ', () => {
   assert.equal(canUseFixer('alpha'), false);
 });
 
-test('PM の説明文：すべてのプロジェクトに [要望] の書き方を教える', () => {
-  for (const name of ['portal', 'alpha']) {
-    const a = buildArgs({ text: 'こんにちは', name, from: '/', sessionId: null });
-    const system = a[a.indexOf('--append-system-prompt') + 1];
-    assert.match(system, /\[要望\]\n（要望の本文）\n\[\/要望\]/);
-  }
+test('PM の説明文：[依頼] の塊だけを教え、[要望] は教えない', () => {
+  const a = buildArgs({ text: 'こんにちは', name: 'portal', from: '/', sessionId: null });
+  const system = a[a.indexOf('--append-system-prompt') + 1];
+  assert.match(system, /\[依頼\]\n（指示の本文）\n\[\/依頼\]/);
+  assert.ok(!system.includes('[要望]'));
 });
+
+test('PM の札から足す要望は 2000 文字まで、直接は 500 文字まで', () =>
+  withDir(async (dir) => {
+    assert.equal((await addWish(dir, 'alpha', { text: 'あ'.repeat(2000), source: 'pm' })).ok, true);
+    assert.equal(
+      (await addWish(dir, 'alpha', { text: 'あ'.repeat(2001), source: 'pm' })).ok,
+      false,
+    );
+    assert.equal((await addWish(dir, 'alpha', { text: 'あ'.repeat(501) })).ok, false);
+  }));

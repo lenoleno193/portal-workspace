@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import vm from 'node:vm';
 import {
   chatHtml,
   esc,
@@ -9,6 +10,7 @@ import {
   projectPage,
   taskPlacement,
   wishesPage,
+  wishesParts,
 } from '../views.js';
 
 const sampleTask = (active, label) => ({
@@ -113,7 +115,7 @@ test('要望の画面：足す欄・ためた要望の選択と消す・済・�
   assert.match(html, /まとめて作る/);
   assert.match(html, /formaction="\/projects\/alpha\/wishes\/delete"/);
   assert.match(html, /終わったもの/);
-  assert.match(html, /<details class="prevtask"><summary>[^<]*反映した/);
+  assert.match(html, /<details class="prevtask" data-id="t1"><summary>[^<]*反映した/);
   assert.ok(!html.includes('<details open'));
   assert.ok(!html.includes('http-equiv="refresh"'));
   // 直す担当を使えないプロジェクトでは、ボタンの代わりに案内。ためる・消すは残る
@@ -161,15 +163,91 @@ test('相談の画面：上に固定する帯と、開いたとき一番下へ�
   assert.ok(!html.includes('scrollIntoView'));
 });
 
-test('会話の要望の札：足す前はボタン、足したあとは「足しました」', () => {
+test('古い要望の札：足す前はボタン、足したあとは出さない', () => {
   const ctx = { base: '/projects/alpha/pm', from: '', project: 'alpha' };
   const before = chatHtml([{ role: 'pm', kind: 'wish', text: '夜は暗く' }], ctx);
   assert.match(before, /<small>要望<\/small>夜は暗く/);
   assert.match(before, /要望に足す/);
   assert.match(before, /action="\/projects\/alpha\/pm\/wish"/);
   const after = chatHtml([{ role: 'pm', kind: 'wish', text: '夜は暗く', wishId: 'w1' }], ctx);
-  assert.match(after, /足しました/);
-  assert.ok(!after.includes('<form'));
+  assert.equal(after, '');
+});
+
+test('依頼の札：2 つのボタンを並べ、片方を押したらもう片方は押せない。済んだ札は出さない', () => {
+  const ctx = {
+    base: '/projects/alpha/pm',
+    from: '',
+    project: 'alpha',
+    doneTaskIds: new Set(['t9']),
+  };
+  const fresh = chatHtml([{ role: 'pm', kind: 'request', text: '直す A' }], ctx);
+  assert.match(fresh, /直す担当に頼む/);
+  assert.match(fresh, /要望に足す/);
+  assert.match(fresh, /action="\/projects\/alpha\/pm\/request"/);
+  assert.match(fresh, /action="\/projects\/alpha\/pm\/wish"/);
+  // 頼んだ後（進行中）：札は残り、ボタンは無い
+  const asked = chatHtml([{ role: 'pm', kind: 'request', text: '直す A', taskId: 't1' }], ctx);
+  assert.match(asked, /頼みました/);
+  assert.ok(!asked.includes('<form'));
+  // 要望に足した後、失敗・やめた・反映した作業の札は出さない
+  assert.equal(chatHtml([{ role: 'pm', kind: 'request', text: 'A', wishId: 'w1' }], ctx), '');
+  assert.equal(chatHtml([{ role: 'pm', kind: 'request', text: 'A', taskId: 't9' }], ctx), '');
+  // 会話のほかの発言は残る
+  const mixed = chatHtml(
+    [
+      { role: 'you', text: 'こんにちは' },
+      { role: 'pm', kind: 'request', text: 'A', wishId: 'w1' },
+      { role: 'pm', kind: 'request', text: 'B' },
+    ],
+    ctx,
+  );
+  assert.match(mixed, /こんにちは/);
+  assert.match(mixed, /B/);
+});
+
+test('script が構文エラーにならない（相談の画面・要望の画面）', () => {
+  const project = { id: 'alpha', title: 'A' };
+  const pages = [
+    pmPage({
+      project,
+      chat: { messages: [] },
+      status: { running: false, elapsedSec: 0 },
+      from: '',
+    }),
+    wishesPage({ project, wishes: [], canFix: true }),
+  ];
+  for (const html of pages) {
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+    assert.ok(scripts.length > 0);
+    for (const code of scripts) assert.doesNotThrow(() => new vm.Script(code));
+  }
+});
+
+test('要望の画面：5 つの部分に分かれ、script に \\ を使わず、/wishes/status を見る', () => {
+  const project = { id: 'alpha', title: 'A' };
+  const html = wishesPage({ project, wishes: [], canFix: true });
+  for (const id of ['wsaved', 'wgoing', 'wtask', 'wdone', 'wrecords']) {
+    assert.ok(html.includes(`id="${id}"`));
+  }
+  const code = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  assert.ok(!code.includes('\\'));
+  assert.ok(code.includes("base + '/status'"));
+  assert.ok(code.includes("var base = '/projects/alpha/wishes'"));
+});
+
+test('要望の画面の部品：作業の札・記録の枠に目印があり、経過秒数は様子見のときは空', () => {
+  const project = { id: 'alpha', title: 'A' };
+  const records = [{ ...sampleTask(false, '反映した'), finishedAt: 0 }];
+  const p = wishesParts({
+    project,
+    wishes: [],
+    task: sampleTask(true, 'x'),
+    records,
+    canFix: true,
+  });
+  assert.match(p.taskHtml, /<span class="tsec"><\/span>/);
+  assert.match(p.recordsHtml, /data-id="t1"/);
+  assert.match(p.savedHtml, /ためた要望はありません/);
 });
 
 test('相談の画面とプロジェクトの画面に、要望と作業の記録へのリンクがある', () => {

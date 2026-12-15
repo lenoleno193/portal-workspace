@@ -37,6 +37,7 @@ import {
   chatHtml,
   taskPlacement,
   wishesPage,
+  wishesParts,
   wishesLink,
   FIXER_OFF,
 } from './views.js';
@@ -195,7 +196,7 @@ export function createPortalServer(options = {}) {
     if (m) return handleRequest(req, res, method, m[1]);
     m = /^\/projects\/([^/]+)\/pm\/wish$/.exec(pathname);
     if (m) return handleChatWish(req, res, method, m[1]);
-    m = /^\/projects\/([^/]+)\/wishes(?:\/(add|make|delete))?$/.exec(pathname);
+    m = /^\/projects\/([^/]+)\/wishes(?:\/(add|make|delete|status))?$/.exec(pathname);
     if (m) return handleWishes(req, res, method, m[1], m[2]);
     m = /^\/projects\/([^/]+)\/task\/([A-Za-z0-9-]+)\/(reflect|cancel)$/.exec(pathname);
     if (m) return handleTask(req, res, method, m[1], m[2], m[3]);
@@ -270,11 +271,11 @@ export function createPortalServer(options = {}) {
     return /^\/(?!\/)[A-Za-z0-9_\-./%?=&]*$/.test(s) ? s : '';
   }
 
-  // 本番に反映済み（done）の作業の番号。その依頼の札は出さない
+  // 済んだ（反映した・失敗・やめた）作業の番号。その依頼の札は出さない
   function doneTaskIds(chat) {
     const ids = new Set();
     for (const m of chat.messages) {
-      if (m.kind === 'request' && m.taskId && tasks.get(m.taskId)?.state === 'done') {
+      if (m.kind === 'request' && m.taskId && FINISHED.has(tasks.get(m.taskId)?.state)) {
         ids.add(m.taskId);
       }
     }
@@ -413,8 +414,8 @@ export function createPortalServer(options = {}) {
       return refuse(409, 'PM の返事を待っています。終わってから押してください');
     const chat = await loadChat(dataDir, id);
     const item = chat.messages[Number(form.get('index'))];
-    if (!item || item.kind !== 'request' || item.taskId) {
-      return refuse(400, 'この依頼は、もう頼んであるか、見つかりません');
+    if (!item || item.kind !== 'request' || item.taskId || item.wishId) {
+      return refuse(400, 'この依頼は、もう頼んだか、要望に足したか、見つかりません');
     }
     const result = await tasks.create({
       project: id,
@@ -470,21 +471,24 @@ export function createPortalServer(options = {}) {
     return redirect(res, pmLink(id, from));
   }
 
-  // 要望の画面の HTML
-  async function wishesView(req, project, { notice = '', draft = '' } = {}) {
+  // 要望の画面の材料
+  async function wishesData(req, project) {
     const id = project.id;
     await tasks.refresh();
     const host = req.headers.host ?? '';
     const live = taskView(req, id);
-    return wishesPage({
+    return {
       project,
       wishes: await loadWishes(dataDir, id),
       task: live?.active ? live : null,
       records: tasks.finishedFor(id).map((t) => tasks.view(t, host)),
       canFix: canUseFixer(id),
-      notice,
-      draft,
-    });
+    };
+  }
+
+  // 要望の画面の HTML
+  async function wishesView(req, project, { notice = '', draft = '' } = {}) {
+    return wishesPage({ ...(await wishesData(req, project)), notice, draft });
   }
 
   // 要望の画面：足す・まとめて作る・消す。どのプロジェクトでも、ためる・消す・見るはできる
@@ -495,6 +499,13 @@ export function createPortalServer(options = {}) {
     if (!action) {
       if (method === 'POST') return notFound(res);
       return send(res, 200, await wishesView(req, project));
+    }
+    if (action === 'status') {
+      if (method === 'POST') return notFound(res);
+      const data = await wishesData(req, project);
+      return send(res, 200, JSON.stringify({ ...wishesParts(data), task: data.task }), {
+        'Content-Type': 'application/json; charset=utf-8',
+      });
     }
     if (method !== 'POST') return notFound(res);
     let form;
@@ -552,7 +563,7 @@ export function createPortalServer(options = {}) {
     const from = cleanFrom(form.get('from'));
     const chat = await loadChat(dataDir, id);
     const item = chat.messages[Number(form.get('index'))];
-    if (!item || item.kind !== 'wish' || item.wishId) {
+    if (!item || (item.kind !== 'wish' && item.kind !== 'request') || item.wishId || item.taskId) {
       return send(
         res,
         400,
@@ -561,7 +572,7 @@ export function createPortalServer(options = {}) {
           chat: withDone(chat),
           status: pm.status(id),
           from,
-          notice: 'この要望は、もう足してあるか、見つかりません',
+          notice: 'この札は、もう足してあるか、頼んであるか、見つかりません',
           task: taskView(req, id),
         }),
       );
@@ -638,6 +649,8 @@ export function createPortalServer(options = {}) {
   server.on('close', () => tasks.close()); // 反映中の見回りのタイマーを止める
   return server;
 }
+
+const FINISHED = new Set(['done', 'failed', 'cancelled']);
 
 function lockMessage(sec) {
   return `${LOCK_MS / 1000} 秒お待ちください（続けて間違えたためです。あと ${sec} 秒）`;

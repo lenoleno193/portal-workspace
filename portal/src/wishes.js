@@ -12,6 +12,7 @@ export const WISH_STATES = {
   done: '済',
 };
 export const MAX_WISH_TEXT = 500;
+export const MAX_PM_WISH_TEXT = 2000;
 const MAX_WISHES_PER_REPLY = 3;
 
 // PM の返事の「要望」の塊：[要望]（本文）[/要望]
@@ -80,13 +81,15 @@ function update(dataDir, name, fn) {
 }
 
 // 足す。source は 'direct'（直接）か 'pm'。戻り値：{ ok: true, wish } か { ok: false, error }
+// PM の札から足す要望は、依頼の札と同じ 2000 文字まで
 export function addWish(dataDir, name, { text, source = 'direct', now = Date.now() }) {
   const body = String(text ?? '').trim();
+  const max = source === 'pm' ? MAX_PM_WISH_TEXT : MAX_WISH_TEXT;
   if (!body) return Promise.resolve({ ok: false, error: '要望を書いてください' });
-  if (body.length > MAX_WISH_TEXT) {
+  if (body.length > max) {
     return Promise.resolve({
       ok: false,
-      error: `長すぎます（${MAX_WISH_TEXT} 文字までです）`,
+      error: `長すぎます（${max} 文字までです）`,
     });
   }
   return update(dataDir, name, (wishes) => {
