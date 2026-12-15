@@ -215,7 +215,7 @@ test('「PM に相談」の帯：トップ・一覧・プロジェクトの画�
     assert.ok(!pmPage.text.includes('戻る'));
     assert.match(
       pmPage.text,
-      /class="small wishlink"><a class="btn sub sm" href="\/projects\/alpha\/wishes" aria-label="要望と作業の記録">要望<\/a><\/p>\s*<form class="chatform"/,
+      /<nav class="crumb"><div class="in"><a class="btn sub sm end" href="\/projects\/alpha\/wishes" aria-label="要望と作業の記録">要望<\/a>/,
     );
     const fromWishes = await get(
       '/projects/alpha/pm?from=' + encodeURIComponent('/projects/alpha/wishes'),

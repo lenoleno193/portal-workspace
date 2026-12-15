@@ -120,6 +120,7 @@ function sideHtml({ here = '', project = null, from = '' }) {
 
 // 全ページの枠。loggedIn のときだけ「ログアウト」を出す
 // crumb（[名前, リンク先] の並び）があれば、上の帯と一緒に固定の塊にして出す
+// crumbEnd（リンクの HTML）は、その帯の右端に置く。並べ方の CSS が後ろから数えるので、先頭に書いて order で右へ送る
 // ask があれば、下の帯を出す（上は「今どこか」、下は「どこへ行けるか・何ができるか」）
 export const USAGE_MARK = '<!--usage-->';
 // side = { here, project, from }：左の案内（幅 1000px 以上で出る）。here は今いる場所、project は { id, title }
@@ -130,6 +131,7 @@ export function layout({
   loggedIn = true,
   ask = null,
   crumb = [],
+  crumbEnd = '',
   side = null,
   mainClass = '',
 }) {
@@ -141,7 +143,7 @@ export function layout({
   const sideNav = loggedIn ? sideHtml(side ?? {}) : '';
   const mainCls = [ask ? 'withbar' : '', mainClass].filter(Boolean).join(' ');
   const crumbBar = crumb.length
-    ? `<nav class="crumb"><div class="in">${crumbHtml(crumb)}</div></nav>\n`
+    ? `<nav class="crumb"><div class="in">${crumbEnd}${crumbHtml(crumb)}</div></nav>\n`
     : '';
   return `<!DOCTYPE html>
 <html lang="ja">
@@ -529,6 +531,7 @@ export function pmPage({ project, chat, status, from, notice = '', draft = '', t
     mainClass: 'pm',
     title: `PM との相談（${project.title}）`,
     crumb: pmCrumb(project, from),
+    crumbEnd: `<a class="btn sub sm end" href="${esc(wishesLink(project.id))}" aria-label="要望と作業の記録">要望</a>`,
     body: `<h1>PM との相談</h1>
 <div class="ctx">いま見ている画面：${esc(from || '（指定なし）')}</div>
 <p class="small">「${esc(project.title)}」の会話です。返事は数十秒かかることがあります。</p>
@@ -538,7 +541,6 @@ ${err}
 <div class="pmhint"><b>作業の札</b><p class="small">PM が直しを頼める形にすると、進んでいる作業がここに出ます。ためておきたい要望は、「要望と作業の記録」へ。</p><a class="btn sub sm" href="${esc(wishesLink(project.id))}">要望と作業の記録</a></div></div>
 <div id="wait">${waiting}</div>
 <div class="chatdock">
-<p class="small wishlink"><a class="btn sub sm" href="${esc(wishesLink(project.id))}" aria-label="要望と作業の記録">要望</a></p>
 <form class="chatform" method="post" action="${base}" id="sendform">
 <input type="hidden" name="from" value="${esc(from)}">
 <textarea id="t" name="text" placeholder="PM に伝えたいこと" required${status.running ? ' disabled' : ''}>${esc(draft)}</textarea>

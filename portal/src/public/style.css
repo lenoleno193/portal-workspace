@@ -20,6 +20,8 @@ code{background:#e9edf3;padding:.05em .35em;border-radius:4px;font-size:.92em;wo
 .crumb .c{display:flex;align-items:center;min-height:44px;min-width:0}
 .crumb span.c:last-child{display:block;line-height:44px;overflow:hidden;text-overflow:ellipsis;color:#222}
 .crumb .sep{flex:none;white-space:pre}
+/* 帯の右端のボタン（PM との相談の「要望」）。PC は左の案内にあるので出さない */
+.crumb .in>a.end:first-child{display:block;flex:none;order:1;margin-left:auto}
 .askbar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #d5dbe5;padding:0 14px;z-index:6}
 .askbar .in{max-width:860px;margin:0 auto;padding:6px 0;display:flex;gap:.5em;white-space:nowrap}
 .askbar .btn{flex:1 1 0;min-width:0;min-height:44px;box-sizing:border-box;display:flex;align-items:center;justify-content:center;padding:.3em .4em;font-size:.9rem}
@@ -85,7 +87,6 @@ ul,ol{margin:.4em 0;padding-left:1.4em}
 .dots::after{content:"";animation:d 1.2s steps(4) infinite}
 @keyframes d{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
 .chatdock{position:sticky;bottom:0;background:#f6f7f9}
-.chatdock .wishlink{margin:0;padding-top:.3em;text-align:right}
 .sum{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;word-break:break-word}
 .fulltext{white-space:pre-wrap;word-break:break-word;margin:.3em 0}
 details.full>summary{cursor:pointer;font-size:.85rem;color:#1f3a6e}
@@ -190,6 +191,7 @@ body.app{display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-ro
 .fixtop .crumb{background:none;border:0}
 .crumb .in{max-width:1180px;margin:0;padding:8px 32px 0;min-height:0;font-size:.82rem}
 .crumb .c{min-height:28px}
+.crumb .in>a.end:first-child{display:none}
 .crumb span.c:last-child{line-height:28px}
 main{grid-column:2;grid-row:3;width:100%;max-width:1180px;margin:0;padding:12px 32px 40px}
 main.withbar{padding-bottom:40px}

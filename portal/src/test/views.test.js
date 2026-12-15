@@ -451,7 +451,7 @@ test('各画面の下の帯：左に行けるリンク、右に PM に相談。�
   assert.ok(!wishesPage({ project, wishes: [], canFix: true }).includes('>PM に相談</a>'));
 });
 
-test('相談の画面：入力欄のすぐ上に、要望と作業の記録への小さなリンク', () => {
+test('相談の画面：上の帯の右端に、要望と作業の記録へのボタン（入力欄の上には置かない）', () => {
   const html = pmPage({
     project: { id: 'alpha', title: 'アルファ' },
     chat: { messages: [] },
@@ -460,8 +460,9 @@ test('相談の画面：入力欄のすぐ上に、要望と作業の記録へ�
   });
   assert.match(
     html,
-    /<p class="small wishlink"><a class="btn sub sm" href="\/projects\/alpha\/wishes" aria-label="要望と作業の記録">要望<\/a><\/p>\n<form class="chatform"/,
+    /<nav class="crumb"><div class="in"><a class="btn sub sm end" href="\/projects\/alpha\/wishes" aria-label="要望と作業の記録">要望<\/a>/,
   );
+  assert.match(html, /<div class="chatdock">\s*<form class="chatform"/);
   assert.ok(!html.includes('class="askbar"'));
 });
 
