@@ -87,11 +87,12 @@ svg .btn-t{fill:#fff;font-weight:bold}
 
 <div class="open" id="s4">
 <h2>次に開いたときにやること</h2>
-<div class="fig"><svg viewBox="0 0 440 196" role="img" aria-label="次にやることの順"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="bx" x="8" y="8" width="424" height="44" rx="8"/><text class="ts b" x="20" y="35">1. スマホから使えるか試す</text><text class="te z sm" x="420" y="35">持ち主</text><line class="arrow" x1="220" y1="52" x2="220" y2="72"/><rect class="bx" x="8" y="72" width="424" height="44" rx="8"/><text class="ts b" x="20" y="99">2. PM と話す画面を直す</text><text class="te z sm" x="420" y="99">PM・下の AI</text><line class="arrow" x1="220" y1="116" x2="220" y2="136"/><rect class="bx" x="8" y="136" width="424" height="44" rx="8"/><text class="ts b" x="20" y="163">3. 出先から PM と進める形へ</text><text class="te z sm" x="420" y="163">持ち主・PM</text></svg><p class="cap">上から順に。</p></div>
+<div class="fig"><svg viewBox="0 0 440 260" role="img" aria-label="次にやることの順"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="bx" x="8" y="8" width="424" height="44" rx="8"/><text class="ts b" x="20" y="35">1. スマホから試す</text><text class="te z sm" x="420" y="35">持ち主</text><line class="arrow" x1="220" y1="52" x2="220" y2="72"/><rect class="bx" x="8" y="72" width="424" height="44" rx="8"/><text class="ts b" x="20" y="99">2. 依頼した直しを試作で確かめて反映</text><text class="te z sm" x="420" y="99">持ち主・PM</text><line class="arrow" x1="220" y1="116" x2="220" y2="136"/><rect class="bx" x="8" y="136" width="424" height="44" rx="8"/><text class="ts b" x="20" y="163">3. 要望の仕組みを作って確かめる</text><text class="te z sm" x="420" y="163">PM・下の AI</text><line class="arrow" x1="220" y1="180" x2="220" y2="200"/><rect class="bx" x="8" y="200" width="424" height="44" rx="8"/><text class="ts b" x="20" y="227">4. 出先から PM と進める形へ</text><text class="te z sm" x="420" y="227">持ち主・PM</text></svg><p class="cap">上から順に。</p></div>
 <ol>
 <li>パスワードを決めて、スマホから第 1 段を試す（ラズパイの 8800 番）。気づいたことは PM に伝える</li>
-<li>PM の返事の中の資料をリンクで開けるようにする（2026-12-15 に持ち主から。直す担当に依頼）。入力欄と「送る」ボタンの直しは済み</li>
-<li>ここまで済んだら、出先からラズパイの PM と進める形に移り、④ 第 2 段に入る</li>
+<li>依頼した直し（相談の画面のスクロール、PM の返事のマークダウン表示）を試作（8801 番）で確かめて、本番に反映する。入力欄と「送る」ボタン・資料のリンクの直しは済み</li>
+<li>要望の仕組みを作って確かめる（設計書 10 章）</li>
+<li>ここまで済んだら、出先からラズパイの PM と進める形に移る</li>
 </ol>
 <p>まだ決めていないのは「下の AI の呼び方（第 2 段で決める）」と「本番ポータルの URL・番号（本番を作るとき）」の 2 つだけ。</p>
 </div>
@@ -108,7 +109,7 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <tr><td rowspan="3">③ 第 1 段を作る<br>（PC で作り、ラズパイに置く）</td><td>6</td><td>ユーザー名とパスワードで入る・プロジェクト一覧・プロジェクトを起こす・PM と話す・資料を見る・見張り役（壊れたら前の版に戻す）（2026-12-14 に作成。ラズパイの 8800 番で稼働。見張り役は、わざと壊した版から自動で戻ることを確認）</td><td>下の AI・PM</td><td><span class="badge b-ok">済</span></td></tr>
 <tr><td>7</td><td>ラズパイで動かし、スマホから使えるか確かめる（持ち主がパスワードを決めて試す）。試して出た直し：PM と話す画面の入力欄と「送る」ボタン（済。コミット 587b61a）</td><td>PM・持ち主</td><td><span class="badge b-plan">作成中</span></td></tr>
 <tr><td>8</td><td>ここから先は、出先からラズパイの PM と進められる</td><td>持ち主・PM</td><td><span class="badge b-open">未</span></td></tr>
-<tr><td rowspan="2">④ 第 2 段<br>（ポータルの上で）</td><td>9</td><td>試作の置き場・作業の様子・本番に反映・状態の表示・PM の反映の提案</td><td>下の AI・PM</td><td><span class="badge b-open">未</span></td></tr>
+<tr><td rowspan="2">④ 第 2 段<br>（ポータルの上で）</td><td>9</td><td>試作の置き場・作業の様子・本番に反映・状態の表示・PM の反映の提案。直す担当（依頼→試作 8801 番→本番に反映）は既に動いている（コミット 07bf8bc）。要望の仕組み（ためて、選んで、まとめて作る）を作る（2026-12-15 に持ち主が決めた。設計書 10 章）</td><td>下の AI・PM</td><td><span class="badge b-plan">作成中</span></td></tr>
 <tr><td>10</td><td>ログイン切れの対応と、わざとログアウトする試験（使っていない時間帯に）</td><td>持ち主と一緒に PM</td><td><span class="badge b-open">未</span></td></tr>
 <tr><td>⑤ 本番ポータル</td><td>11</td><td>完成したものが出てきたら作る（URL・番号はそのとき決める）</td><td>PM・下の AI</td><td><span class="badge b-open">未</span></td></tr>
 </table></div>
@@ -117,7 +118,9 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <div class="tablebox"><table>
 <tr><th>やること</th><th>いつ</th></tr>
 <tr><td><span class="badge b-ok">済</span>（コミット 587b61a）PM と話す画面の直し（2026-12-14 に持ち主から）：①入力欄を縦に大きくする（いまは高さ 3 行ぶん）。②「送る」ボタンの文字が縦に折り返す。入力欄が横幅いっぱいを取り、ボタンが押しつぶされるため。直し方の案：<code>portal/src/public/style.css</code> の <code>.chatform textarea</code> の高さを 6 行ぶん程度に広げ、<code>.chatform .btn</code> に <code>flex-shrink:0; white-space:nowrap</code> を付ける</td><td>次に portal/src を直せるとき</td></tr>
-<tr><td>PM の返事の中の資料をリンクで開けるようにする（2026-12-15 に持ち主から）。いまは返事をただの文字として出しているので（<code>portal/src/views.js</code> の 182 行目）、リンクにならない。直し方の案：文字を安全に変換したあと、<code>portal/docs/〜.html</code> や <code>docs/〜.html</code> のような資料の場所を、資料を見る画面（<code>/p/&lt;プロジェクト&gt;/docs/&lt;名前&gt;</code>）へのリンクに置き換える。単体テストも一緒に書く</td><td>次に portal/src を直せるとき</td></tr>
+<tr><td><span class="badge b-ok">済</span>（持ち主がリンクになったことを確認済み）PM の返事の中の資料をリンクで開けるようにする（2026-12-15 に持ち主から）。いまは返事をただの文字として出しているので（<code>portal/src/views.js</code> の 182 行目）、リンクにならない。直し方の案：文字を安全に変換したあと、<code>portal/docs/〜.html</code> や <code>docs/〜.html</code> のような資料の場所を、資料を見る画面（<code>/p/&lt;プロジェクト&gt;/docs/&lt;名前&gt;</code>）へのリンクに置き換える。単体テストも一緒に書く</td><td>次に portal/src を直せるとき</td></tr>
+<tr><td>相談の画面のスクロール（新しい返事の先頭が見えるように）。直す担当に依頼（2026-12-15）。結果待ち</td><td>依頼済み。試作で確かめる</td></tr>
+<tr><td>PM の返事のマークダウンを見やすく表示。直す担当に依頼（2026-12-15）。結果待ち</td><td>依頼済み。試作で確かめる</td></tr>
 <tr><td>共通ルールを CLAUDE.md（PC・ラズパイ）に反映し、CLAUDE.md は「portal-workspace の入口（README）を読む」形に薄くする（2026-12-14 に済み）</td><td>① の前後。早いほどよい</td></tr>
 <tr><td>「設計の段階で試作を作る」を共通ルールに入れるか決める</td><td>② の前</td></tr>
 <tr><td>ラズパイに開発の道具（.NET・lint など）を入れ、出先でどこまで組み立てられるか確かめる</td><td>④ の前</td></tr>

@@ -70,7 +70,7 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <body>
 <main>
 <h1>開発ポータル 設計書</h1>
-<p>2026-12-14 時点。<b>2026-12-14 に疑問 28 件と未決定を決めた</b>（決まった内容は各章に反映済み。疑問の一覧は <a href="../prototype/questions.html">questions.html</a>）。ラズパイの Claude Code 2.1.337 で確かめた内容を含む。</p>
+<p>2026-12-15 時点。<b>2026-12-14 に疑問 28 件と未決定を決めた</b>（決まった内容は各章に反映済み。疑問の一覧は <a href="../prototype/questions.html">questions.html</a>）。ラズパイの Claude Code 2.1.337 で確かめた内容を含む。</p>
 <div class="legend">
 <span><span class="badge b-ok">決定</span> 決まっていること</span>
 <span><span class="badge b-plan">案</span> 案</span>
@@ -78,7 +78,7 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <span><span class="badge b-later">第 2 段</span> 次の段階</span>
 </div>
 <nav>
-<a href="#s1">1 概要</a><a href="#s2">2 全体図</a><a href="#s3">3 URL と画面</a><a href="#s4">4 置き場と形</a><a href="#s5">5 主な流れ</a><a href="#s6">6 確認済み</a><a href="#s7">7 段階</a><a href="#s8">8 試験</a><a href="#s9">9 決めたこと</a>
+<a href="#s1">1 概要</a><a href="#s2">2 全体図</a><a href="#s3">3 URL と画面</a><a href="#s4">4 置き場と形</a><a href="#s5">5 主な流れ</a><a href="#s6">6 確認済み</a><a href="#s7">7 段階</a><a href="#s8">8 試験</a><a href="#s9">9 決めたこと</a><a href="#s10">10 要望の仕組み</a>
 </nav>
 
 <h2 id="s1">1. 概要 <span class="badge b-ok">決定</span></h2>
@@ -364,6 +364,67 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <tr><td>本番ポータルの URL・番号（ポート）</td><td>開発ポータルとは別のログイン（別のパスワード）にすることは決定。URL・番号は未定<br>→ 本番ポータルを作るときに決める</td><td style="white-space:nowrap"><span class="badge b-open">未決定</span></td></tr>
 </table></div>
 </div>
+
+<h2 id="s10">10. 要望の仕組み <span class="badge b-ok">決定</span> <span class="badge b-later">第 2 段</span></h2>
+<div class="summary">
+<p><b>目的</b>：PM との相談の途中で出た要望をためておき、好きなときに選んで（複数可）作り、試作で確かめて、本番に入れ込む。</p>
+<p><b>流れ</b>：ためる → 選ぶ（複数可）→ 作る → 確かめる → 入れ込む。2026-12-15 に持ち主が決めた。</p>
+</div>
+<p>5 章 c の「直す担当に頼む」仕組み（作業は一度に 1 つ）の上に、要望をためる場所を足す。</p>
+
+<h3>登場人物と流れ</h3>
+<div class="fig"><svg viewBox="0 0 440 450" role="img" aria-label="要望の仕組みの登場人物"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="bx user" x="120" y="8" width="200" height="44" rx="8"/><text class="tc b" x="220" y="35">持ち主</text><rect class="bx pm" x="8" y="96" width="150" height="52" rx="8"/><text class="tc b" x="83" y="118">PM</text><text class="tc sm" x="83" y="136">相談の中で提案</text><rect class="bx" x="232" y="96" width="200" height="52" rx="8"/><text class="tc b" x="332" y="118">要望の画面</text><text class="tc sm" x="332" y="136">ためる・選ぶ・記録</text><line class="arrow" x1="170" y1="52" x2="83" y2="96"/><text class="te halo sm" x="120" y="76">相談する</text><line class="arrow" x1="270" y1="52" x2="332" y2="96"/><text class="ts halo sm" x="312" y="76">直接書く・選ぶ</text><line class="arrow" x1="158" y1="122" x2="232" y2="122"/><text class="tc halo sm" x="195" y="112">[要望]の塊</text><rect class="bx ai" x="232" y="200" width="200" height="52" rx="8"/><text class="tc b" x="332" y="222">直す担当</text><text class="tc sm" x="332" y="240">別の Claude</text><line class="arrow" x1="332" y1="148" x2="332" y2="200"/><text class="ts halo sm" x="342" y="178">まとめて作る</text><rect class="bx" x="232" y="290" width="200" height="52" rx="8"/><text class="tc b" x="332" y="312">試作（8801 番）</text><text class="tc sm" x="332" y="330">確かめる場所</text><line class="arrow" x1="332" y1="252" x2="332" y2="290"/><text class="ts halo sm" x="342" y="276">直して起動</text><rect class="bx user" x="8" y="290" width="190" height="52" rx="8"/><text class="tc b" x="103" y="312">持ち主</text><text class="tc sm" x="103" y="330">触って確かめる</text><line class="arrow" x1="232" y1="316" x2="198" y2="316"/><rect class="bx done" x="232" y="380" width="200" height="52" rx="8"/><text class="tc b" x="332" y="402">本番</text><text class="tc sm" x="332" y="420">ふだん使うポータル</text><line class="arrow" x1="332" y1="342" x2="332" y2="380"/><text class="ts halo sm" x="342" y="366">本番に反映</text></svg><p class="cap">矢印は「誰が誰に何をするか」。ためた要望を、選んで作り、試作で確かめて、本番に入れる。</p></div>
+<div class="tablebox"><table>
+<tr><th>登場人物</th><th>役目</th></tr>
+<tr><td>持ち主</td><td>要望を足す・選ぶ・消す。試作を触って確かめ、「本番に反映」を押す。</td></tr>
+<tr><td>PM</td><td>相談の中で、返事に [要望]…[/要望] の塊を書いて提案する。</td></tr>
+<tr><td>要望の画面</td><td>要望をためる・選ぶ・済んだものと作業の記録を見る。</td></tr>
+<tr><td>直す担当</td><td>選んだ要望を 1 つの指示として受け取り、portal/src を直す（5 章 c）。</td></tr>
+<tr><td>試作（8801 番）</td><td>直した版を動かして確かめる場所。</td></tr>
+<tr><td>本番</td><td>確かめた版を入れ込む先。</td></tr>
+</table></div>
+
+<h3>要望の画面 <span class="badge b-ok">決定</span></h3>
+<p>場所は <code>/projects/&lt;id&gt;/wishes</code>。いまはプロジェクト「ポータル」だけ（直す担当がポータルだけのため）。</p>
+<div class="tablebox"><table class="narrow">
+<tr><th>上から</th><th>中身</th></tr>
+<tr><td>要望を足す欄</td><td>直接書いて足す。</td></tr>
+<tr><td>ためた要望の一覧</td><td>チェックで選んで「まとめて作る」。消すこともできる。</td></tr>
+<tr><td>進んでいる作業の札</td><td>「本番に反映」「やめる」のボタン。</td></tr>
+<tr><td>済んだ要望の一覧</td><td>本番に入れ込んだ要望。</td></tr>
+<tr><td>作業の記録</td><td>終わった作業を新しい順に、閉じた形で並べる。</td></tr>
+</table></div>
+
+<h3>要望の足し方は 2 つ <span class="badge b-ok">決定</span></h3>
+<ul>
+<li><b>直接書く</b>：要望の画面の欄に書いて足す。</li>
+<li><b>相談の中で PM が提案する</b>：PM が返事に [要望]…[/要望] の塊を書くと、会話に札と「要望に足す」ボタンが出る。持ち主が押すと足される。</li>
+<li>今ある「[依頼] を返事に書いて直す担当に頼む」仕組みも残す（5 章 c）。</li>
+</ul>
+
+<h3>要望の状態 <span class="badge b-ok">決定</span></h3>
+<div class="fig"><svg viewBox="0 0 440 160" role="img" aria-label="要望の状態の移り変わり"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><rect class="st-n" x="4" y="30" width="84" height="44" rx="10"/><text class="tc b" x="46" y="57">ためた</text><rect class="st-b" x="124" y="30" width="84" height="44" rx="10"/><text class="tc b" x="166" y="57">作っている</text><rect class="st-y" x="244" y="30" width="84" height="44" rx="10"/><text class="tc b" x="286" y="57">確認待ち</text><rect class="st-g" x="364" y="30" width="72" height="44" rx="10"/><text class="tc b" x="400" y="57">済</text><line class="arrow" x1="88" y1="52" x2="124" y2="52"/><line class="arrow" x1="208" y1="52" x2="244" y2="52"/><line class="arrow" x1="328" y1="52" x2="364" y2="52"/><text class="tc sm" x="106" y="22">選んで作る</text><text class="tc sm" x="226" y="22">試作が動く</text><text class="tc sm" x="346" y="22">本番に反映</text><path class="line" d="M286,74 V110 H166"/><path class="arrow" d="M166,74 V110 H46 V78" fill="none"/><text class="tc halo sm" x="106" y="134">失敗・やめた → ためたに戻る</text></svg><p class="cap">失敗かやめたときは、選んだ要望がためたに戻り、また選べる。</p></div>
+<div class="tablebox"><table class="narrow">
+<tr><th>状態</th><th>意味</th></tr>
+<tr><td><span class="pill p-n">ためた</span></td><td>足しただけ。まだ作っていない。選んで作れる。</td></tr>
+<tr><td><span class="pill p-b">作っている</span></td><td>選んで「まとめて作る」を押した。直す担当が直している。</td></tr>
+<tr><td><span class="pill p-y">確認待ち</span></td><td>試作ができた。持ち主が触って確かめる。</td></tr>
+<tr><td><span class="pill p-g">済</span></td><td>本番に反映した。選んだ要望はすべて済になる。</td></tr>
+</table></div>
+<p>失敗・やめたときは、選んだ要望が「ためた」に戻る。</p>
+
+<h3>まとめて作る〜入れ込む <span class="badge b-ok">決定</span></h3>
+<div class="fig"><svg viewBox="0 0 440 590" role="img" aria-label="まとめて作るから入れ込むまでの流れ"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><line class="life" x1="44" y1="48" x2="44" y2="586"/><line class="life" x1="132" y1="48" x2="132" y2="586"/><line class="life" x1="220" y1="48" x2="220" y2="586"/><line class="life" x1="308" y1="48" x2="308" y2="586"/><line class="life" x1="396" y1="48" x2="396" y2="586"/><rect class="bx user" x="2" y="6" width="84" height="42" rx="8"/><text class="tc" x="44" y="31">持ち主</text><rect class="bx" x="90" y="6" width="84" height="42" rx="8"/><text class="tc" x="132" y="31">要望の画面</text><rect class="bx ai" x="178" y="6" width="84" height="42" rx="8"/><text class="tc" x="220" y="31">直す担当</text><rect class="bx" x="266" y="6" width="84" height="42" rx="8"/><text class="tc" x="308" y="23">試作</text><text class="tc sm" x="308" y="40">8801 番</text><rect class="bx done" x="354" y="6" width="84" height="42" rx="8"/><text class="tc" x="396" y="31">本番</text><text class="tc halo sm" x="88" y="78">要望を選んで</text><text class="tc halo sm" x="88" y="94">「まとめて作る」</text><line class="arrow" x1="44" y1="104" x2="128" y2="104"/><rect class="note" x="8" y="118" width="424" height="44" rx="6"/><text class="tc" x="220" y="137">選んだ要望を番号付きで 1 つの指示にする</text><text class="tc" x="220" y="154">要望の状態：ためた → 作っている</text><text class="tc halo sm" x="176" y="190">指示を渡す（作業は一度に 1 つ）</text><line class="arrow" x1="132" y1="200" x2="216" y2="200"/><text class="tc halo sm" x="176" y="230">直した</text><line class="arrow" x1="220" y1="240" x2="136" y2="240" stroke-dasharray="6 4"/><text class="tc halo sm" x="220" y="270">試作を起動</text><line class="arrow" x1="132" y1="280" x2="304" y2="280"/><text class="tc halo sm" x="88" y="310">札「確認待ち」と試作の URL</text><line class="arrow" x1="132" y1="320" x2="48" y2="320" stroke-dasharray="6 4"/><text class="tc halo sm" x="176" y="350">試作を触って確かめる</text><line class="arrow" x1="44" y1="360" x2="304" y2="360"/><text class="tc halo sm" x="88" y="390">札の「本番に反映」を押す</text><line class="arrow" x1="44" y1="400" x2="128" y2="400"/><text class="tc halo sm" x="264" y="430">新しい版に入れ替え</text><line class="arrow" x1="132" y1="440" x2="392" y2="440"/><rect class="bx done" x="8" y="456" width="424" height="44" rx="6"/><text class="tc b" x="220" y="475">動いたとき</text><text class="tc" x="220" y="492">選んだ要望はすべて「済」になる</text><rect class="bx ng" x="8" y="514" width="424" height="62" rx="6"/><text class="tc b" x="220" y="533">失敗したとき・やめたとき</text><text class="tc" x="220" y="551">選んだ要望は「ためた」に戻る</text><text class="tc sm" x="220" y="568">（作業の記録には残る）</text></svg><p class="cap">実線は依頼、点線は返事。流れは「まとめて作る → 作る → 確かめる → 入れ込む」。</p></div>
+<ul>
+<li>まとめ方：選んだ要望を番号付きで並べて 1 つの指示にし、いまの直す担当の仕組み（作業は一度に 1 つ）に渡す。</li>
+<li>試作の確かめ方、反映のしかた、前の版への戻し方は 5 章 c・e のとおり。</li>
+</ul>
+
+<h3>相談の画面とのつながり <span class="badge b-ok">決定</span></h3>
+<ul>
+<li>相談の画面には、進んでいる作業の札だけを出す。終わった作業は出さない。</li>
+<li>相談の画面とプロジェクトの画面に、「要望と作業の記録」へのリンクを置く。</li>
+</ul>
 
 </main>
 </body>
