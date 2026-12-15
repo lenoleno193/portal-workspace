@@ -598,6 +598,20 @@ const WISHES_SCRIPT = `
       .then(function (s) { if (s) render(s); })
       .catch(function () {});
   }
+  // 見出しごとの開け閉めを、プロジェクトごとにブラウザへ覚える（外側の枠は描き直さない）
+  var secs = document.querySelectorAll('details.sec');
+  var memo = {};
+  try { memo = JSON.parse(localStorage.getItem('wishsec:' + base) || '{}') || {}; } catch (e) { memo = {}; }
+  for (var q = 0; q < secs.length; q++) {
+    (function (d) {
+      var name = d.getAttribute('data-sec');
+      if (memo[name] === false) d.open = false;
+      d.addEventListener('toggle', function () {
+        memo[name] = d.open;
+        try { localStorage.setItem('wishsec:' + base, JSON.stringify(memo)); } catch (e) {}
+      });
+    })(secs[q]);
+  }
   setInterval(poll, 2000);
 })();
 `;
@@ -623,19 +637,19 @@ export function wishesPage({
     body: `<h1>要望と作業の記録</h1>
 <p class="small">「${esc(project.title)}」の要望です。ためて、選んで、まとめて作れます。 <a href="${esc(pmLink(project.id, base))}">PM に相談</a></p>
 ${err}
-<h2>要望を足す</h2>
+<details class="sec" open data-sec="add"><summary>要望を足す</summary>
 <form method="post" action="${base}/add">
 <textarea name="text" maxlength="${MAX_WISH_TEXT}" placeholder="作ってほしいこと（${MAX_WISH_TEXT} 文字まで）" required>${esc(draft)}</textarea>
 <p><button class="btn" type="submit">ためる</button></p>
-</form>
-<h2>ためた要望</h2>
-<div id="wsaved">${p.savedHtml}</div>
-<h2>進んでいる作業</h2>
-<div id="wgoing">${p.goingHtml}</div><div id="wtask">${p.taskHtml}</div>
-<h2>済んだ要望</h2>
-<div id="wdone">${p.doneHtml}</div>
-<h2>作業の記録</h2>
-<div id="wrecords">${p.recordsHtml}</div>
+</form></details>
+<details class="sec" open data-sec="saved"><summary>ためた要望</summary>
+<div id="wsaved">${p.savedHtml}</div></details>
+<details class="sec" open data-sec="going"><summary>進んでいる作業</summary>
+<div id="wgoing">${p.goingHtml}</div><div id="wtask">${p.taskHtml}</div></details>
+<details class="sec" open data-sec="done"><summary>済んだ要望</summary>
+<div id="wdone">${p.doneHtml}</div></details>
+<details class="sec" open data-sec="records"><summary>作業の記録</summary>
+<div id="wrecords">${p.recordsHtml}</div></details>
 <script>${WISHES_SCRIPT.replace('__BASE__', base)}</script>`,
   });
   return task

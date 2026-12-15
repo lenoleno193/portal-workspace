@@ -50,6 +50,10 @@ textarea{min-height:7em}
 .hero a:hover{background:#eaf1ff}
 .boxes{display:grid;gap:10px;grid-template-columns:1fr 1fr}
 details.box{background:#fff;border:1px solid #d5dbe5;border-radius:10px;padding:.5em .8em}
+details.sec>summary{font-size:1.15rem;font-weight:bold;margin:1.2em 0 .6em;padding:.6em .7em;min-height:44px;box-sizing:border-box;background:#1f3a6e;color:#fff;border-radius:8px;cursor:pointer;list-style:none}
+details.sec>summary::-webkit-details-marker{display:none}
+details.sec>summary::before{content:"▶ "}
+details.sec[open]>summary::before{content:"▼ "}
 details.box summary{font-weight:bold;cursor:pointer;color:#1f3a6e}
 details.box[open]{grid-column:1/-1}
 ul,ol{margin:.4em 0;padding-left:1.4em}

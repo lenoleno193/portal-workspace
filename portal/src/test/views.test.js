@@ -229,8 +229,25 @@ test('要望の画面：5 つの部分に分かれ、script に \\ を使わず�
   for (const id of ['wsaved', 'wgoing', 'wtask', 'wdone', 'wrecords']) {
     assert.ok(html.includes(`id="${id}"`));
   }
+  // 5 つの見出しは開いた枠で、描き直す id は枠の中にある
+  for (const [sec, title, id] of [
+    ['add', '要望を足す', null],
+    ['saved', 'ためた要望', 'wsaved'],
+    ['going', '進んでいる作業', 'wgoing'],
+    ['done', '済んだ要望', 'wdone'],
+    ['records', '作業の記録', 'wrecords'],
+  ]) {
+    const re = new RegExp(
+      `<details class="sec" open data-sec="${sec}"><summary>${title}</summary>[\\s\\S]*?</details>`,
+    );
+    const m = html.match(re);
+    assert.ok(m, sec);
+    if (id) assert.ok(m[0].includes(`id="${id}"`));
+  }
+  assert.equal((html.match(/<details class="sec" open/g) || []).length, 5);
   const code = html.match(/<script>([\s\S]*?)<\/script>/)[1];
   assert.ok(!code.includes('\\'));
+  assert.ok(code.includes('localStorage'));
   assert.ok(code.includes("base + '/status'"));
   assert.ok(code.includes("var base = '/projects/alpha/wishes'"));
 });
