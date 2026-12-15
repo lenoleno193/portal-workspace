@@ -228,7 +228,7 @@ export function createPortalServer(options = {}) {
       );
     }
     m = /^\/p\/([^/]+)\/docs\/(.+)$/.exec(req.url.split('?')[0]);
-    if (m) return handleDoc(res, repoDir, m[1], m[2]);
+    if (m) return handleDoc(res, repoDir, m[1], m[2], current);
 
     return notFound(res);
   }
@@ -619,7 +619,7 @@ export function createPortalServer(options = {}) {
     return redirect(res, pmLink(name, ''));
   }
 
-  async function handleDoc(res, repo, name, rest) {
+  async function handleDoc(res, repo, name, rest, from) {
     const project = await getProject(repo, name);
     if (!project) return notFound(res);
     const file = await resolveDocFile(project, rest.split('/'));
@@ -629,7 +629,14 @@ export function createPortalServer(options = {}) {
     if (!type) return notFound(res);
     const data = await readFile(file);
     if (ext === '.md') {
-      return send(res, 200, markdownPage(path.basename(file), data.toString('utf8')));
+      return send(
+        res,
+        200,
+        markdownPage(project, path.basename(file), data.toString('utf8'), {
+          project: project.id,
+          from,
+        }),
+      );
     }
     return send(res, 200, data, { 'Content-Type': type });
   }

@@ -25,14 +25,16 @@ export function wishesLink(project) {
 }
 
 // 全ページの枠。loggedIn のときだけ「ログアウト」を出す
+// crumb（パンくずの HTML）があれば、上の帯と一緒に固定の塊にして出す
 // ask があれば、下の帯に「PM に相談」を出す（ask = { project, from }）
-export function layout({ title, body, loggedIn = true, ask = null }) {
+export function layout({ title, body, loggedIn = true, ask = null, crumb = '' }) {
   const logout = loggedIn
     ? '<form method="post" action="/logout"><button class="out" type="submit">ログアウト</button></form>'
     : '';
   const askbar = ask
     ? `<div class="askbar"><div class="in"><small>いま見ている画面：<br>${esc(title)}</small><a class="btn pm" href="${esc(pmLink(ask.project, ask.from))}">PM に相談</a></div></div>`
     : '';
+  const crumbBar = crumb ? `<div class="crumb"><div class="in">${crumb}</div></div>\n` : '';
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -42,7 +44,9 @@ export function layout({ title, body, loggedIn = true, ask = null }) {
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<div class="fixtop">
 <header class="top"><div class="in"><a href="/">開発ポータル</a><span class="env">開発用</span><span class="sp"></span>${logout}</div></header>
+${crumbBar}</div>
 <main>
 ${body}
 </main>
@@ -100,8 +104,8 @@ export function projectsPage(projects, ask, live = null) {
   return layout({
     ask,
     title: 'プロジェクト一覧',
-    body: `<div class="crumb"><a href="/">トップ</a> ＞ 作る</div>
-<h1>プロジェクト一覧</h1>
+    crumb: '<a href="/">トップ</a> ＞ 作る',
+    body: `<h1>プロジェクト一覧</h1>
 <p><a class="btn" href="/projects/new">＋ 新しいプロジェクトを起こす</a></p>
 ${rows || '<p class="small">プロジェクトはまだありません。</p>'}`,
   });
@@ -126,8 +130,8 @@ export function projectPage(project, docs, ask, live = null) {
   return layout({
     ask,
     title: project.title,
-    body: `<div class="crumb"><a href="/">トップ</a> ＞ <a href="/projects">作る</a> ＞ ${esc(project.title)}</div>
-<h1>${esc(project.title)}</h1>${live?.project === project.id ? `<p>${taskPill(live)}</p>` : ''}
+    crumb: `<a href="/">トップ</a> ＞ <a href="/projects">作る</a> ＞ ${esc(project.title)}`,
+    body: `<h1>${esc(project.title)}</h1>${live?.project === project.id ? `<p>${taskPill(live)}</p>` : ''}
 <div class="boxes">
 <details class="box" open><summary>1. 概要</summary>${overview}</details>
 <details class="box"><summary>2. 既存のものの使い方</summary>${later}</details>
@@ -141,11 +145,12 @@ export function projectPage(project, docs, ask, live = null) {
 }
 
 // .md はそのまま表示する
-export function markdownPage(name, text) {
+export function markdownPage(project, name, text, ask) {
   return layout({
+    ask,
     title: name,
-    body: `<div class="crumb"><a href="javascript:history.back()">← 戻る</a></div>
-<div class="docview"><h3>${esc(name)}</h3><pre style="white-space:pre-wrap;word-break:break-word">${esc(text)}</pre></div>`,
+    crumb: `<a href="/">トップ</a> ＞ <a href="/projects">作る</a> ＞ <a href="/projects/${encodeURIComponent(project.id)}">${esc(project.title)}</a> ＞ ${esc(name)}`,
+    body: `<div class="docview"><h3>${esc(name)}</h3><pre style="white-space:pre-wrap;word-break:break-word">${esc(text)}</pre></div>`,
   });
 }
 
@@ -604,9 +609,10 @@ export function wishesPage({
   const p = wishesParts({ project, wishes, task, records, canFix }, true);
   const err = notice ? `<div class="err">${esc(notice)}</div>` : '';
   const page = layout({
+    ask: { project: project.id, from: base },
     title: `要望と作業の記録（${project.title}）`,
-    body: `<div class="crumb"><a href="/projects/${encodeURIComponent(project.id)}">← プロジェクトへ戻る</a></div>
-<h1>要望と作業の記録</h1>
+    crumb: `<a href="/">トップ</a> ＞ <a href="/projects">作る</a> ＞ <a href="/projects/${encodeURIComponent(project.id)}">${esc(project.title)}</a> ＞ 要望と作業の記録`,
+    body: `<h1>要望と作業の記録</h1>
 <p class="small">「${esc(project.title)}」の要望です。ためて、選んで、まとめて作れます。 <a href="${esc(pmLink(project.id, base))}">PM に相談</a></p>
 ${err}
 <h2>要望を足す</h2>
@@ -634,8 +640,8 @@ export function newProjectPage({ values = {}, error = '' } = {}) {
   const err = error ? `<div class="err">${esc(error)}</div>` : '';
   return layout({
     title: 'プロジェクトを起こす',
-    body: `<div class="crumb"><a href="/">トップ</a> ＞ <a href="/projects">作る</a> ＞ 起こす</div>
-<h1>プロジェクトを起こす</h1>
+    crumb: '<a href="/">トップ</a> ＞ <a href="/projects">作る</a> ＞ 起こす',
+    body: `<h1>プロジェクトを起こす</h1>
 ${err}
 <form method="post" action="/projects/new">
 <label for="n">フォルダ名</label>

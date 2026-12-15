@@ -7,13 +7,16 @@ h2{font-size:1.15rem;margin:1.6em 0 .6em;padding:.4em .7em;background:#1f3a6e;co
 h3{font-size:1.02rem;margin:1.2em 0 .4em;border-left:5px solid #3b6fd4;padding-left:.6em}
 p{margin:.5em 0}
 code{background:#e9edf3;padding:.05em .35em;border-radius:4px;font-size:.92em;word-break:break-all}
-.top{background:#1f3a6e;color:#fff;position:sticky;top:0;z-index:5}
+.fixtop{position:sticky;top:0;z-index:5}
+.top{background:#1f3a6e;color:#fff}
 .top .in{max-width:860px;margin:0 auto;padding:.5em 14px;display:flex;gap:.6em;align-items:center;flex-wrap:wrap}
 .top a{color:#fff;text-decoration:none;font-weight:bold}
 .top .env{font-size:.75rem;background:#e0a000;color:#222;border-radius:99px;padding:0 .6em;font-weight:bold}
 .top .sp{flex:1}
 .top .out{font-size:.85rem;font-weight:normal;text-decoration:underline}
 .crumb{font-size:.85rem;color:#555;margin:.2em 0 .4em}
+.fixtop .crumb{margin:0;background:#fff;border-bottom:1px solid #d5dbe5}
+.crumb .in{max-width:860px;margin:0 auto;padding:.4em 14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pmbar{position:sticky;top:0;z-index:10;background:#fff;display:flex;justify-content:space-between;gap:.5em;white-space:nowrap;padding:.4em 0;border-bottom:1px solid #ddd}
 .pmbar a{overflow:hidden;text-overflow:ellipsis}
 .askbar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid #d5dbe5;padding:.5em 14px;z-index:6}
