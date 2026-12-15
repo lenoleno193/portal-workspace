@@ -5,7 +5,10 @@ import { appendFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 
 const [repo, releases, result] = process.argv.slice(2);
-const sha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo }).toString().trim();
+// 切り離して動くので、隠す指定が無いと Windows では git のたびに黒い窓が一瞬出る
+const sha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo, windowsHide: true })
+  .toString()
+  .trim();
 const d = new Date();
 const p = (n) => String(n).padStart(2, '0');
 const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
