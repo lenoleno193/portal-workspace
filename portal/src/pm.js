@@ -3,7 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadChat, saveChat } from './chats.js';
 import { writeBack } from './writeback.js';
-import { PORTAL_ID, canUseFixer } from './projects.js';
+import { PORTAL_ID } from './projects.js';
+import { fixTarget } from './target.js';
 import { runCommand } from './proc.js';
 import { splitRequests } from './requests.js';
 import { splitWishes } from './wishes.js';
@@ -31,15 +32,19 @@ export function pathRule(tool, repoDir, rel) {
 export function buildArgs({ text, name, from, sessionId, repoDir }) {
   const docs = docsRelPath(name);
   const where = from || '（指定なし）';
-  const canFix = canUseFixer(name);
-  const fixRule = canFix
-    ? 'コードの直しが必要なときは、直す担当（別の Claude）への指示を、返事の最後に次の形で書いてください。' +
-      '持ち主が「直す担当に頼む」ボタンを押すと、直す担当が直して、試作で見せます。' +
-      'あとでまとめて作りたいときは、同じ札の「要望に足す」ボタンで、要望の画面にためられます。' +
-      '指示は短く具体的に（何を・どこを・どう確かめるか）。コードは portal/src の中だけが対象です。\n' +
-      '[依頼]\n（指示の本文）\n[/依頼]'
-    : 'コードの直しが必要なときは、「このプロジェクトの直す担当は次の段で作ります」と伝えてください。' +
-      '[依頼] の形は書かないでください。';
+  const target = fixTarget(name);
+  const scope = target.isApp
+    ? `コードは ${target.srcRel} の中だけが対象です（Web アプリ。まだ無ければ、直す担当がひな形から作ります）。` +
+      'アプリの決まり：Node の標準機能だけで作る。データは環境変数 APP_DATA_DIR の下だけに置く。' +
+      'ログイン確認（portal-login.js）は消さない。本物の個人情報を、テストやコードに書かない。' +
+      '直す担当の 1 回の作業は 20 分までなので、依頼は小さく分けて、1 回に 1 つずつ指示を出す。\n'
+    : 'コードは portal/src の中だけが対象です。\n';
+  const fixRule =
+    'コードの直しが必要なときは、直す担当（別の Claude）への指示を、返事の最後に次の形で書いてください。' +
+    '持ち主が「直す担当に頼む」ボタンを押すと、直す担当が直して、試作で見せます。' +
+    'あとでまとめて作りたいときは、同じ札の「要望に足す」ボタンで、要望の画面にためられます。' +
+    `指示は短く具体的に（何を・どこを・どう確かめるか）。${scope}` +
+    '[依頼]\n（指示の本文）\n[/依頼]';
   const system =
     `あなたは開発ポータルのプロジェクト「${name}」の PM です。` +
     '最初に README.md と common/rules.md と、そのプロジェクトの docs/ を読んでください。' +
@@ -164,11 +169,7 @@ export class PmRunner {
           chat.messages.push({ role: 'pm', kind: 'wish', text: body, at: at() });
         }
         for (const body of requests) {
-          if (canUseFixer(name)) {
-            chat.messages.push({ role: 'pm', kind: 'request', text: body, at: at() });
-          } else {
-            add(`このプロジェクトの直す担当は次の段で作ります。（PM が出した指示：${body}）`);
-          }
+          chat.messages.push({ role: 'pm', kind: 'request', text: body, at: at() });
         }
       } else {
         add(parsed.text);

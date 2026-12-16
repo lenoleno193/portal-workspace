@@ -1,0 +1,19 @@
+[Unit]
+Description=開発ポータルのアプリ（%i）。版 current から動かす
+After=network.target
+
+[Service]
+Type=simple
+User=lenon
+WorkingDirectory=/home/lenon/app-releases/%i/current
+Environment=HOME=/home/lenon
+EnvironmentFile=/home/lenon/app-releases/%i/current/app.env
+ExecStart=/usr/local/bin/node server.js
+Restart=on-failure
+RestartSec=3
+UMask=0077
+MemoryMax=512M
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

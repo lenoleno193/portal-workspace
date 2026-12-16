@@ -4,7 +4,11 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import path from 'node:path';
 
-const [repo, releases, result] = process.argv.slice(2);
+const [repo, releases, result, ...extra] = process.argv.slice(2);
+// 渡された引数（--app <id> など）と置き場を記録する（試験用）
+if (process.env.FAKE_RELEASE_LOG) {
+  appendFileSync(process.env.FAKE_RELEASE_LOG, `${JSON.stringify({ releases, extra })}\n`);
+}
 // 切り離して動くので、隠す指定が無いと Windows では git のたびに黒い窓が一瞬出る
 const sha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: repo, windowsHide: true })
   .toString()

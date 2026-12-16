@@ -17,7 +17,6 @@ import {
   listProjects,
   getProject,
   listDocs,
-  canUseFixer,
   resolveDocFile,
   validateNewProject,
   createProjectFiles,
@@ -39,7 +38,6 @@ import {
   wishesPage,
   wishesParts,
   wishesLink,
-  FIXER_OFF,
   usageHtml,
   USAGE_MARK,
   fillMarks,
@@ -56,7 +54,7 @@ import {
 } from './wishes.js';
 import { PmRunner } from './pm.js';
 import { loadChat, saveChat } from './chats.js';
-import { TaskManager, STATES } from './tasks.js';
+import { TaskManager, STATES, hostNameOf } from './tasks.js';
 import { MAX_REQUEST_TEXT } from './requests.js';
 import { UsageMonitor, usageDisplay } from './usage.js';
 
@@ -195,6 +193,18 @@ export function createPortalServer(options = {}) {
       return send(res, 200, 'ok', { 'Content-Type': 'text/plain; charset=utf-8' });
     }
 
+    // アプリが「ログイン済みか」を確かめに来る入口。リダイレクトはしない（204 か 401）
+    if (pathname === '/api/session' && (method === 'GET' || method === 'HEAD')) {
+      await sessions.ready();
+      const sid = parseCookies(req.headers.cookie)[COOKIE];
+      const ok = sessions.isValid(sid, authMark(await loadAuth(dataDir)));
+      res.writeHead(ok ? 204 : 401, {
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      return res.end();
+    }
+
     if (method !== 'GET' && method !== 'HEAD' && method !== 'POST') {
       return send(res, 405, 'Method Not Allowed', { 'Content-Type': 'text/plain; charset=utf-8' });
     }
@@ -276,6 +286,11 @@ export function createPortalServer(options = {}) {
       await tasks.refresh();
       const docs = await listDocs(project);
       const opts = {};
+      // 動いているアプリがあれば、「アプリを開く」リンク（見ているホスト名＋番号）
+      const appHost = hostNameOf(req.headers.host);
+      if (appHost && project.app && tasks.appRunning(project.id)) {
+        opts.appUrl = `http://${appHost}:${project.app.port}/`;
+      }
       if (m[2]) {
         // PC の「資料」タブ：選んだ資料が Markdown なら、中身を読んでその場に出す
         const cur = pickDoc(docs, url.searchParams.get('doc') ?? '');
@@ -346,8 +361,8 @@ export function createPortalServer(options = {}) {
     }
     return ids;
   }
-  function withDone(chat, id) {
-    return { ...chat, doneTaskIds: doneTaskIds(chat), canFix: canUseFixer(id) };
+  function withDone(chat) {
+    return { ...chat, doneTaskIds: doneTaskIds(chat) };
   }
 
   async function handlePm(req, res, method, name, action, url) {
@@ -373,7 +388,6 @@ export function createPortalServer(options = {}) {
             from,
             project: id,
             doneTaskIds: doneTaskIds(chat),
-            canFix: canUseFixer(id),
             embed,
           }),
           task,
@@ -392,7 +406,7 @@ export function createPortalServer(options = {}) {
         200,
         pmPage({
           project,
-          chat: withDone(chat, id),
+          chat: withDone(chat),
           status: pm.status(id),
           from,
           task: taskView(req, id),
@@ -422,7 +436,7 @@ export function createPortalServer(options = {}) {
         status,
         pmPage({
           project,
-          chat: withDone(await loadChat(dataDir, id), id),
+          chat: withDone(await loadChat(dataDir, id)),
           status: pm.status(id),
           from,
           notice,
@@ -476,7 +490,7 @@ export function createPortalServer(options = {}) {
         status,
         pmPage({
           project,
-          chat: withDone(await loadChat(dataDir, id), id),
+          chat: withDone(await loadChat(dataDir, id)),
           status: pm.status(id),
           from,
           notice,
@@ -484,7 +498,6 @@ export function createPortalServer(options = {}) {
           embed,
         }),
       );
-    if (!canUseFixer(id)) return refuse(400, 'このプロジェクトの直す担当は次の段で作ります');
     if (pm.status(id).running)
       return refuse(409, 'PM の返事を待っています。終わってから押してください');
     const chat = await loadChat(dataDir, id);
@@ -536,7 +549,7 @@ export function createPortalServer(options = {}) {
         409,
         pmPage({
           project,
-          chat: withDone(await loadChat(dataDir, id), id),
+          chat: withDone(await loadChat(dataDir, id)),
           status: pm.status(id),
           from,
           notice: result.error,
@@ -559,7 +572,6 @@ export function createPortalServer(options = {}) {
       wishes: await loadWishes(dataDir, id),
       task: live?.active ? live : null,
       records: tasks.finishedFor(id).map((t) => tasks.view(t, host)),
-      canFix: canUseFixer(id),
     };
   }
 
@@ -605,7 +617,6 @@ export function createPortalServer(options = {}) {
       return redirect(res, back);
     }
     // まとめて作る
-    if (!canUseFixer(id)) return refuse(400, FIXER_OFF);
     const picked = await pickSaved(dataDir, id, form.getAll('id'));
     if (!picked.length) return refuse(400, '作りたい要望を選んでください');
     const result = await tasks.create({ project: id, instruction: buildBatchInstruction(picked) });
@@ -653,7 +664,7 @@ export function createPortalServer(options = {}) {
         400,
         pmPage({
           project,
-          chat: withDone(chat, id),
+          chat: withDone(chat),
           status: pm.status(id),
           from,
           notice: 'この札は、もう足してあるか、頼んであるか、見つかりません',
@@ -690,7 +701,7 @@ export function createPortalServer(options = {}) {
         400,
         pmPage({
           project,
-          chat: withDone(chat, id),
+          chat: withDone(chat),
           status: pm.status(id),
           from,
           notice: 'この札は、もう頼んだか、足したか、却下したか、見つかりません',
@@ -772,6 +783,8 @@ export function createPortalServer(options = {}) {
     });
   });
   server.on('listening', () => {
+    // 試作のアプリが、動いているポータルにログインを確かめに行けるように、実際の番号を渡す
+    tasks.setPortal({ port: server.address().port, cookie: COOKIE });
     tasks.refresh().catch((err) => console.error(err));
   });
   server.on('close', () => usage.close()); // 動いている使用率の確認を止める

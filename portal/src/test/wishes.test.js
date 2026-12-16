@@ -149,9 +149,12 @@ test('まとめた指示：1 行目は「要望 N 件をまとめて直す」、
   assert.equal(buildBatchInstruction([{ text: 'a' }]).split('\n')[0], '要望 1 件をまとめて直す');
 });
 
-test('直す担当を使えるか：いまはポータルだけ', () => {
+test('直す担当を使えるか：ポータルと、名前の正しい projects/*', () => {
   assert.equal(canUseFixer('portal'), true);
-  assert.equal(canUseFixer('alpha'), false);
+  assert.equal(canUseFixer('alpha'), true);
+  assert.equal(canUseFixer('a b'), false);
+  assert.equal(canUseFixer('../x'), false);
+  assert.equal(canUseFixer(''), false);
 });
 
 test('PM の説明文：[依頼] の塊だけを教え、[要望] は教えない', () => {

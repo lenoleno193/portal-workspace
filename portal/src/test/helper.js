@@ -136,3 +136,64 @@ export async function waitFor(fn, ms = 15000) {
     await new Promise((r) => setTimeout(r, 50));
   }
 }
+
+// アプリの試験用：ひな形（偽の小さなサーバー）と、アプリのプロジェクトの入った git リポジトリ
+const templateServer = `import http from 'node:http';
+http
+  .createServer((req, res) => {
+    if (req.url === '/health') return res.end('ok');
+    const e = process.env;
+    res.end(
+      JSON.stringify({
+        PORT: e.PORT,
+        APP_DATA_DIR: e.APP_DATA_DIR,
+        PORTAL_URL: e.PORTAL_URL,
+        PORTAL_PORT: e.PORTAL_PORT,
+        PORTAL_COOKIE: e.PORTAL_COOKIE,
+        token: Boolean(e.CLAUDE_CODE_OAUTH_TOKEN),
+        anthropic: Object.keys(e).filter((k) => k.startsWith('ANTHROPIC_')),
+        cwd: process.cwd(),
+      }),
+    );
+  })
+  .listen(Number(process.env.PORT), '127.0.0.1');
+`;
+
+export async function makeAppEnv({ projects = { alpha: { title: 'アルファ' } } } = {}) {
+  const env = await makeEnv();
+  const tpl = path.join(env.repoDir, 'portal', 'template', 'web');
+  await mkdir(tpl, { recursive: true });
+  await writeFile(
+    path.join(tpl, 'package.json'),
+    JSON.stringify({ name: 'tpl', private: true, scripts: { test: 'true', lint: 'true' } }),
+  );
+  await writeFile(path.join(tpl, 'server.js'), templateServer);
+  await writeFile(path.join(tpl, 'value.txt'), 'good');
+  await writeFile(path.join(tpl, 'app-info.json'), '{"title":"アプリ"}\n');
+  await mkdir(path.join(tpl, 'node_modules', 'x'), { recursive: true });
+  await writeFile(path.join(tpl, 'node_modules', 'x', 'i.js'), 'x'); // 写されないこと
+  await writeFile(path.join(tpl, '.gitignore'), 'node_modules\n');
+  for (const [name, json] of Object.entries(projects)) {
+    await mkdir(path.join(env.repoDir, 'projects', name, 'docs'), { recursive: true });
+    await writeFile(
+      path.join(env.repoDir, 'projects', name, 'project.json'),
+      JSON.stringify(json, null, 2) + '\n',
+    );
+  }
+  // portal/src は、ポータル自身の流れが動くための最小のもの
+  const src = path.join(env.repoDir, 'portal', 'src');
+  await mkdir(src, { recursive: true });
+  await writeFile(
+    path.join(src, 'package.json'),
+    JSON.stringify({ name: 'mini', private: true, scripts: { test: 'true', lint: 'true' } }),
+  );
+  await writeFile(path.join(src, 'server.js'), templateServer);
+  await writeFile(path.join(src, 'value.txt'), 'good');
+  git(env.repoDir, 'init', '-q');
+  git(env.repoDir, 'config', 'core.autocrlf', 'false');
+  git(env.repoDir, 'config', 'user.name', 't');
+  git(env.repoDir, 'config', 'user.email', 't@example.com');
+  git(env.repoDir, 'add', '-A');
+  git(env.repoDir, 'commit', '-q', '-m', 'first');
+  return env;
+}

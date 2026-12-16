@@ -19,20 +19,22 @@ npm start          # 既定はポート 8800
 
 ## 環境変数
 
-| 名前               | 既定                       | 意味                                                                                 |
-| ------------------ | -------------------------- | ------------------------------------------------------------------------------------ |
-| PORT               | 8800                       | 待ち受けの番号                                                                       |
-| REPO_DIR           | このリポジトリの最上位     | `projects/` と `portal/` を探す場所                                                  |
-| PORTAL_DATA_DIR    | ~/.portal-data             | auth.json・sessions.json と会話（chats/）を置く場所                                  |
-| CLAUDE_BIN         | ~/.local/bin/claude        | PM を呼ぶ claude の場所                                                              |
-| PORTAL_GIT_PUSH    | （未設定＝push する）      | 0 なら資料の書き戻しで push しない                                                   |
-| PORTAL_WORK_DIR    | ~/portal-work              | 直す担当の作業場所（worktree）を作る場所                                             |
-| PORTAL_TRIAL_PORT  | 8801                       | 試作の番号                                                                           |
-| PORTAL_RELEASE_CMD | sudo systemd-run …（下記） | 本番の入れ替えを切り離して動かす命令                                                 |
-| PORTAL_RELEASES    | ~/portal-releases          | `history.log` のある場所（反映の結果を読む）                                         |
-| PORTAL_NPM         | npm                        | 作業場所で `npm ci` / `npm test` / `npm run lint` を動かす命令（テストで差し替える） |
+| 名前                | 既定                       | 意味                                                                                       |
+| ------------------- | -------------------------- | ------------------------------------------------------------------------------------------ |
+| PORT                | 8800                       | 待ち受けの番号                                                                             |
+| REPO_DIR            | このリポジトリの最上位     | `projects/` と `portal/` を探す場所                                                        |
+| PORTAL_DATA_DIR     | ~/.portal-data             | auth.json・sessions.json と会話（chats/）を置く場所                                        |
+| CLAUDE_BIN          | ~/.local/bin/claude        | PM を呼ぶ claude の場所                                                                    |
+| PORTAL_GIT_PUSH     | （未設定＝push する）      | 0 なら資料の書き戻しで push しない                                                         |
+| PORTAL_WORK_DIR     | ~/portal-work              | 直す担当の作業場所（worktree）を作る場所                                                   |
+| PORTAL_TRIAL_PORT   | 8801                       | 試作の番号                                                                                 |
+| PORTAL_RELEASE_CMD  | sudo systemd-run …（下記） | 本番の入れ替えを切り離して動かす命令                                                       |
+| PORTAL_RELEASES     | ~/portal-releases          | `history.log` のある場所（反映の結果を読む）                                               |
+| PORTAL_APP_RELEASES | ~/app-releases             | アプリの版の置き場（`<id>/history.log` を読む。`<id>/current` があれば動いているとみなす） |
+| PORTAL_NPM          | npm                        | 作業場所で `npm ci` / `npm test` / `npm run lint` を動かす命令（テストで差し替える）       |
 
 `GET /health` はログイン不要で `ok` を返します（見張り役用）。
+`GET /api/session` は、ログイン済みなら 204、そうでなければ 401 を返します（リダイレクトなし・`Cache-Control: no-store`）。アプリが、届いた印をポータルに確かめに来る入口です。
 
 ログインの状態（セッション）は `PORTAL_DATA_DIR/sessions.json`（権限 600）に保存し、再起動しても続きます。
 保存するのは ID のハッシュと期限だけです。`auth.json` のパスワードを変えると、前のセッションは無効になります。
@@ -53,7 +55,8 @@ npm start          # 既定はポート 8800
 ## 直す担当（第 2 段の最初の一歩）
 
 PM は資料しか書けません。コードの直しが要るときは、PM が返事の最後に `[依頼]` … `[/依頼]` の塊で指示を書きます。
-画面では、塊を除いた文の下に指示の本文と「直す担当に頼む」ボタンが出ます（対象はプロジェクト「ポータル」だけ。ほかは「次の段で」と出ます）。
+画面では、塊を除いた文の下に指示の本文と「直す担当に頼む」ボタンが出ます（対象はポータルと、名前の正しい `projects/<id>` のどれでも）。
+直す対象（フォルダ・コミットの見出し・版の置き場など）は `target.js` の `fixTarget(id)` 1 か所で決めます。
 
 ```
 頼む → 準備中 → 直している → 確かめている → 試作で確認待ち → 反映中 → 反映した
@@ -63,7 +66,7 @@ PM は資料しか書けません。コードの直しが要るときは、PM �
 
 - 同時に動かす作業は全体で 1 つ。進んでいる間（確認待ち・反映中を含む）は、新しい依頼を断ります。
 - 準備：REPO_DIR の今の HEAD から `git worktree add <PORTAL_WORK_DIR>/<id> -b task/<id>`、`portal/src` で `npm ci`。
-- 直す：作業場所で `claude -p … --model sonnet`。許すのは読む・`portal/src` の書き換え・`npm test` / `npm run lint` / `npx prettier` だけ。20 分で時間切れ。
+- 直す：作業場所で `claude -p … --model sonnet`。許すのは読む・対象の src（ポータルは `portal/src`）の書き換え・`npm test` / `npm run lint` / `npx prettier` だけ。20 分で時間切れ。
 - 確かめる：ポータル自身が `npm test` と `npm run lint` を動かす。だめなら 1 回だけ、失敗の出力の末尾 3000 文字を付けて `--resume` で直させる。変更が無ければ失敗。
 - コミットは `portal/src` だけ（`[portal] <指示の 1 行目>`）。
 - 試作：作業場所の `node server.js` を `PORT=8801`（`PORTAL_TRIAL_PORT`）、`PORTAL_GIT_PUSH=0`、`CLAUDE_BIN=/bin/false`、本物の `auth.json` を写した置き場で起動し、`/health` を確かめてから「試作で確認待ち」にします。URL は今見ているページの Host に番号を付けたもの。動いている試作は 1 つだけ。
@@ -73,6 +76,13 @@ PM は資料しか書けません。コードの直しが要るときは、PM �
 - 作業は `PORTAL_DATA_DIR/tasks/<id>.json` に保存。ポータルが再起動したとき、途中だった作業は失敗にして片付けます（反映中は結果を読みに行きます）。
 - `PORTAL_RELEASE_CMD` の `{id}` `{repo}` `{releases}` は置き換えられます。既定は
   `sudo systemd-run --quiet --collect --unit=portal-release-{id} --uid=lenon --setenv=HOME=/home/lenon {repo}/portal/deploy/release.sh`。
+- **アプリ（`projects/<id>`）のとき**は、同じ流れで次のように変わります。
+  - 直す場所は `projects/<id>/src`、コミットの見出しは `[<id>]`。直す担当が書けるのはその中だけ。`project.json` はポータルが書いた分だけをコミットし、直す担当が変えても元に戻して取り入れません。
+  - 準備で `projects/<id>/src` が無ければ、作業場所に `portal/template/web/`（ひな形。ポータルの今の作業用の写しから読む）を写し、`app-info.json` に表示名を書き、`project.json` に `"app": {"kind": "web", "port": <番号>}` を足します。番号は全プロジェクトの `project.json` を見て、空いている最小（8810〜8899）。すでにあればそれを確かめて使います（整数・範囲・重なり）。ひな形のままで直す担当が何もしなかったときは「変更がありませんでした」で失敗です。src と `project.json` は 1 つのコミットに入ります。やめた・失敗したときは main に何も残りません。
+  - `npm ci` / `npm test` / `npm run lint` / 試作には、`CLAUDE_CODE_OAUTH_TOKEN` と `ANTHROPIC_` で始まる環境変数を渡しません（claude を呼ぶときだけ残します）。
+  - 試作は `projects/<id>/src` で `node server.js`。`PORT`（8801）、`APP_DATA_DIR`（作業用の空の置き場。本物のデータも `auth.json` も写しません）、`PORTAL_URL`・`PORTAL_PORT`・`PORTAL_COOKIE`（いま動いているポータルの実際の番号から）を渡します。
+  - 反映は `PORTAL_RELEASE_CMD` に `--app <id>` を足して動かします（`{project}` を書けばその位置に入ります。シェルは通しません）。結果は `PORTAL_APP_RELEASES/<id>/history.log` から読みます。終わった作業と、動いている版があるプロジェクトの概要に「アプリを開く」（見ているホスト名＋`app.port`、別の窓）が出ます。
+  - ログインはポータルのものを共用します（ひな形の `portal-login.js` が `/api/session` に確かめに来ます）。
 - テストでは偽の claude（`test/fake-claude.js`）・偽の npm（`test/fake-npm.js`）・偽の release（`test/fake-release.js`）と、一時の git リポジトリを使います。
 
 ## 使用率のメーター

@@ -73,25 +73,21 @@ async function withServer(fn, { reply = WISH_REPLY } = {}) {
 
 const addDirect = (post, project, text) => post(`/projects/${project}/wishes/add`, { text });
 
-test('ポータル以外でも、要望をためる・見る・消すはできるが、まとめて作るは断る', () =>
+test('ポータル以外でも、要望をためる・見る・消す・選ぶができ、ほかのプロジェクトには入らない', () =>
   withServer(async ({ get, post, wishes }) => {
     assert.equal((await addDirect(post, 'alpha', 'ボタンを大きく')).status, 302);
     assert.equal((await addDirect(post, 'alpha', '色を変える')).status, 302);
     const page = await get('/projects/alpha/wishes');
     assert.equal(page.status, 200);
     assert.match(page.text, /ボタンを大きく/);
-    assert.match(page.text, /このプロジェクトの直す担当は、設定を書いたら使えます/);
-    assert.ok(!page.text.includes('まとめて作る'));
+    assert.match(page.text, /まとめて作る/);
+    assert.ok(!page.text.includes('設定を書いたら使えます'));
     const list = await wishes('alpha');
     assert.equal(list.length, 2);
-
-    const make = await post('/projects/alpha/wishes/make', [['id', list[0].id]]);
-    assert.equal(make.status, 400);
-    assert.match(make.text, /設定を書いたら使えます/);
-    assert.deepEqual(
-      (await wishes('alpha')).map((w) => w.state),
-      ['saved', 'saved'],
-    );
+    // 選ばずに作ろうとすると断る
+    const none = await post('/projects/alpha/wishes/make', {});
+    assert.equal(none.status, 400);
+    assert.match(none.text, /選んでください/);
     assert.deepEqual(await wishes('portal'), []); // ほかのプロジェクトには入らない
 
     const del = await post('/projects/alpha/wishes/delete', { del: list[0].id });

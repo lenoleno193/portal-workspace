@@ -12,6 +12,11 @@ import path from 'node:path';
 
 const args = process.argv.slice(2);
 if (process.env.FAKE_LOG) appendFileSync(process.env.FAKE_LOG, `${JSON.stringify(args)}\n`);
+// FAKE_ENV_LOG：合言葉が渡っているか（直す担当には渡す）
+if (process.env.FAKE_ENV_LOG) {
+  const hasToken = Boolean(process.env.CLAUDE_CODE_OAUTH_TOKEN);
+  appendFileSync(process.env.FAKE_ENV_LOG, `${JSON.stringify({ hasToken })}\n`);
+}
 
 if (args.includes('stream-json')) {
   const win = (u, r) => ({ utilization: u, resetsAt: r, status: 'allowed' });

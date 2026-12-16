@@ -6,11 +6,15 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { setInterval, clearInterval } from 'node:timers';
-import { copyFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { cp, copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { git, inGitQueue } from './writeback.js';
 import { runCommand, resolveCommand } from './proc.js';
 import { defaultClaudeBin, parseOutput, pathRule } from './pm.js';
 import { writeJson } from './store.js';
+import { allocateAppPort } from './projects.js';
+import { fixTarget, releasesDirFor, stripSecrets, agentSystem, agentRules } from './target.js';
 
 export const STATES = {
   preparing: '準備中',
@@ -32,29 +36,42 @@ export const RELEASE_POLL_MS = 5 * 1000; // 反映中の間、結果を見に行
 const HEALTH_WAIT_MS = 20 * 1000;
 const SHOW_FINISHED_MS = 24 * 60 * 60 * 1000;
 const MAX_LOG = 200;
-const SRC_REL = 'portal/src';
+const TEMPLATE_REL = path.join('portal', 'template', 'web');
 
 export const DEFAULT_RELEASE_CMD =
   'sudo systemd-run --quiet --collect --unit=portal-release-{id} --uid=lenon ' +
   '--setenv=HOME=/home/lenon {repo}/portal/deploy/release.sh';
 
-export const AGENT_SYSTEM =
-  'あなたは直す担当です。portal/src の中だけ直してください。' +
-  'ロジックを変えたら単体テストも直してください。' +
-  '最後に npm test と npm run lint を通してください。' +
-  '何をしたかを日本語で 3 行以内で答えてください。';
+export const AGENT_SYSTEM = agentSystem(fixTarget('portal'));
 
 // 書き込みの許可は作業場所の絶対の場所で渡す（直す担当が cd しても範囲がずれないように）
-export const agentTools = (workDir) => [
+export const agentTools = (workDir, target = fixTarget('portal')) => [
   'Read',
   'Glob',
   'Grep',
-  pathRule('Edit', workDir, SRC_REL),
-  pathRule('Write', workDir, SRC_REL),
+  pathRule('Edit', workDir, target.srcRel),
+  pathRule('Write', workDir, target.srcRel),
   'Bash(npm test:*)',
   'Bash(npm run lint:*)',
   'Bash(npx prettier:*)',
 ];
+
+// フォルダの中の全ファイルの印（相対の場所 → 中身のハッシュ）。ひな形を写した直後と比べる用
+// node_modules は、あとから npm ci で入るので数えない
+async function snapshotDir(dir, rel = '') {
+  const out = new Map();
+  for (const e of await readdir(path.join(dir, rel), { withFileTypes: true })) {
+    if (e.name === 'node_modules') continue;
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    if (e.isDirectory()) {
+      for (const [k, v] of await snapshotDir(dir, r)) out.set(k, v);
+    } else {
+      const data = await readFile(path.join(dir, r)).catch(() => Buffer.alloc(0));
+      out.set(r, createHash('sha1').update(data).digest('hex'));
+    }
+  }
+  return out;
+}
 
 // 予想した失敗（画面にそのまま出せる文を持つ）
 class Failure extends Error {}
@@ -109,6 +126,12 @@ function portInUse(port) {
   });
 }
 
+// Host ヘッダーから番号を除いたホスト名。形が正しくなければ空
+export function hostNameOf(host) {
+  const m = /^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:\d{1,5})?$/.exec(String(host ?? ''));
+  return m ? m[1] : '';
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class TaskManager {
@@ -125,6 +148,11 @@ export class TaskManager {
     this.releaseCmd = o.releaseCmd ?? e.PORTAL_RELEASE_CMD ?? DEFAULT_RELEASE_CMD;
     this.releasesDir =
       o.releasesDir ?? e.PORTAL_RELEASES ?? path.join(os.homedir(), 'portal-releases');
+    this.appReleasesDir =
+      o.appReleasesDir ?? e.PORTAL_APP_RELEASES ?? path.join(os.homedir(), 'app-releases');
+    // 試作のアプリがログインを確かめに行く、いま動いているポータルの番号と印の名前
+    const portalPort = o.portalPort ?? (Number(e.PORT) || 8800);
+    this.portal = { port: portalPort, cookie: o.portalCookie ?? `portal_sid_${portalPort}` };
     this.now = o.now ?? Date.now;
     this.onState = o.onState ?? null; // 状態が変わったときに呼ぶ（要望の状態を合わせる用）
     this.agentTimeoutMs = o.agentTimeoutMs ?? AGENT_TIMEOUT_MS;
@@ -218,6 +246,25 @@ export class TaskManager {
     return this.tasks.get(id) ?? null;
   }
 
+  // 実際に待ち受けている番号が決まったら知らせる（試作のアプリへ渡す）
+  setPortal({ port, cookie }) {
+    this.portal = { port, cookie: cookie ?? `portal_sid_${port}` };
+  }
+
+  // アプリの動いている版（~/app-releases/<id>/current）があるか。id は呼ぶ側で確かめたもの
+  appRunning(id) {
+    return existsSync(path.join(this.appReleasesDir, id, 'current'));
+  }
+
+  // 対象のプロジェクトの、npm・試作に渡す環境（アプリは合言葉を除く）
+  #stepEnv(target) {
+    return target.isApp ? stripSecrets(this.env) : this.env;
+  }
+
+  #releasesFor(target) {
+    return releasesDirFor(target, this);
+  }
+
   // 画面に出す作業：動いているもの、なければ最近終わったもの
   forProject(project) {
     const own = [...this.tasks.values()].filter((t) => t.project === project);
@@ -240,7 +287,7 @@ export class TaskManager {
   view(task, host = '') {
     const active = ACTIVE.has(task.state);
     const end = active ? this.now() : (task.finishedAt ?? task.updatedAt);
-    const hostName = /^\[.*\]/.test(host) ? host.replace(/\].*$/, ']') : host.replace(/:\d+$/, '');
+    const hostName = hostNameOf(host);
     const trialUp = task.state === 'trial' && this.trial?.id === task.id;
     return {
       id: task.id,
@@ -252,6 +299,10 @@ export class TaskManager {
       elapsedSec: Math.max(0, Math.floor((end - task.createdAt) / 1000)),
       log: task.log.slice(-5),
       trialUrl: trialUp && hostName ? `http://${hostName}:${task.trialPort}/` : null,
+      appUrl:
+        task.state === 'done' && task.appPort && hostName
+          ? `http://${hostName}:${task.appPort}/`
+          : null,
       result: task.result ?? '',
       summary: task.summary ?? '',
       finishedAt: task.finishedAt ?? null,
@@ -271,6 +322,7 @@ export class TaskManager {
   // 作業を 1 つ作って、裏で始める。すぐ戻る。ほかの作業が進んでいれば { busy: true, task }
   async create({ project, instruction }) {
     await this.ready();
+    fixTarget(project); // 名前が正しくなければ、ここで例外
     const busy = this.activeTask();
     if (busy) return { busy: true, task: busy };
     const d = new Date(this.now());
@@ -294,6 +346,7 @@ export class TaskManager {
       releaseSha: null,
       releaseStartedAt: null,
       trialPort: null,
+      appPort: null,
       summary: '',
       result: '',
     };
@@ -341,9 +394,12 @@ export class TaskManager {
     if (!r.ok) throw new Failure(`作業場所を作れませんでした：${firstLine(r.stderr)}`);
     await this.#log(task, `作業場所を作りました（枝 ${task.branch}）`);
     this.#stopIfCancelled(control);
+    const target = fixTarget(task.project);
+    if (target.isApp) await this.#prepareApp(task, control, target);
+    this.#stopIfCancelled(control);
     const out = await runCommand(this.npmBin, ['ci', '--no-audit', '--no-fund'], {
-      cwd: path.join(task.workDir, SRC_REL),
-      env: this.env,
+      cwd: path.join(task.workDir, target.srcRel),
+      env: this.#stepEnv(target),
       timeoutMs: this.stepTimeoutMs,
       control,
     });
@@ -355,15 +411,73 @@ export class TaskManager {
     }
   }
 
+  // アプリの準備：番号を決め、src が無ければひな形を写し、project.json に app を足す
+  // （作業場所の中だけで行う。コミットされるまで main には何も残らない）
+  async #prepareApp(task, control, target) {
+    const srcDir = path.join(task.workDir, target.srcRel);
+    const jsonFile = path.join(task.workDir, target.projectJsonRel);
+    let alloc;
+    try {
+      alloc = await allocateAppPort(task.workDir, target.id);
+    } catch (err) {
+      throw new Failure(err.message);
+    }
+    let data = {};
+    try {
+      data = JSON.parse(await readFile(jsonFile, 'utf8'));
+    } catch (err) {
+      if (err.code !== 'ENOENT')
+        throw new Failure('project.json を読めませんでした（壊れています）');
+    }
+    if (!existsSync(srcDir)) {
+      const template = path.join(this.repoDir, TEMPLATE_REL);
+      if (!existsSync(template)) throw new Failure(`ひな形が見つかりません：${TEMPLATE_REL}`);
+      await cp(template, srcDir, {
+        recursive: true,
+        filter: (p) => path.basename(p) !== 'node_modules',
+      });
+      const title =
+        typeof data.title === 'string' && data.title.trim() ? data.title.trim() : target.id;
+      await writeFile(
+        path.join(srcDir, 'app-info.json'),
+        JSON.stringify({ title }, null, 2) + '\n',
+        'utf8',
+      );
+      control.baseline = await snapshotDir(srcDir); // 直す担当が何もしなかったかを見分ける
+      await this.#log(task, 'ひな形を写しました');
+    }
+    if (alloc.fresh || data.app?.kind !== 'web') {
+      data.app = { ...data.app, kind: 'web', port: alloc.port };
+      await mkdir(path.dirname(jsonFile), { recursive: true });
+      await writeFile(jsonFile, JSON.stringify(data, null, 2) + '\n', 'utf8');
+      await this.#log(task, `アプリの番号を ${alloc.port} にしました`);
+    }
+    task.appPort = alloc.port;
+    control.projectJson = await readFile(jsonFile, 'utf8').catch(() => null);
+    await this.#log(task, `アプリの作業場所は ${target.srcRel}（番号 ${alloc.port}）`);
+  }
+
+  // 直す担当が project.json を書き換えていたら、ポータルが書いた中身に戻す
+  async #guardProjectJson(task, control, target) {
+    if (!target.isApp || control.projectJson === undefined) return;
+    const file = path.join(task.workDir, target.projectJsonRel);
+    const now = await readFile(file, 'utf8').catch(() => null);
+    if (now === control.projectJson) return;
+    if (control.projectJson === null) await rm(file, { force: true });
+    else await writeFile(file, control.projectJson, 'utf8');
+    await this.#log(task, 'project.json の変更は取り入れません（元に戻しました）');
+  }
+
   async #askAgent(task, control, prompt, resume) {
+    const target = fixTarget(task.project);
     const args = ['-p', prompt.startsWith('-') ? ` ${prompt}` : prompt];
     args.push('--output-format', 'json', '--model', 'sonnet');
     if (resume) args.push('--resume', task.sessionId);
     args.push(
       '--append-system-prompt',
-      AGENT_SYSTEM,
+      agentSystem(target),
       '--allowedTools',
-      ...agentTools(task.workDir),
+      ...agentTools(task.workDir, target),
     );
     control.timedOut = false;
     const out = await runCommand(this.claudeBin, args, {
@@ -372,6 +486,7 @@ export class TaskManager {
       timeoutMs: this.agentTimeoutMs,
       control,
     });
+    await this.#guardProjectJson(task, control, target);
     this.#stopIfCancelled(control);
     if (control.timedOut) {
       throw new Failure(
@@ -392,8 +507,8 @@ export class TaskManager {
     await this.#log(task, `直す担当の答え：${firstLine(parsed.text) || '（空でした）'}`);
   }
 
-  // 作業場所の、portal/src の中で変わったファイル
-  async #changedFiles(task) {
+  // 作業場所の、対象の src の中で変わったファイル
+  async #changedFiles(task, target) {
     const st = await git(task.workDir, ['status', '--porcelain', '-uall']);
     if (!st.ok) throw new Failure(`変更を確かめられませんでした：${firstLine(st.stderr)}`);
     const all = st.stdout
@@ -405,30 +520,42 @@ export class TaskManager {
           .replace(/^.* -> /, '')
           .replace(/^"|"$/g, ''),
       );
+    const inside = (f) => f.startsWith(`${target.srcRel}/`);
     return {
-      inSrc: all.filter((f) => f.startsWith(`${SRC_REL}/`)),
-      outside: all.filter((f) => !f.startsWith(`${SRC_REL}/`)),
+      inSrc: all.filter(inside),
+      // アプリの project.json は、ポータルが書いた分（直す担当の変更は戻してある）だけコミットする
+      outside: all.filter((f) => !inside(f) && f !== target.projectJsonRel),
     };
   }
 
-  async #needChanges(task) {
-    const { inSrc, outside } = await this.#changedFiles(task);
+  async #needChanges(task, control) {
+    const target = fixTarget(task.project);
+    const { inSrc, outside } = await this.#changedFiles(task, target);
     if (outside.length) {
-      await this.#log(task, `portal/src の外の変更は取り入れません：${outside.join('、')}`);
+      await this.#log(task, `${target.srcRel} の外の変更は取り入れません：${outside.join('、')}`);
     }
     if (inSrc.length === 0) throw new Failure('変更がありませんでした');
+    if (control.baseline) {
+      // ひな形を写した作業：ひな形のままなら、直す担当は何もしなかった
+      const nowSnap = await snapshotDir(path.join(task.workDir, target.srcRel));
+      const same =
+        nowSnap.size === control.baseline.size &&
+        [...nowSnap].every(([k, v]) => control.baseline.get(k) === v);
+      if (same) throw new Failure('変更がありませんでした（ひな形のままです）');
+    }
     return inSrc;
   }
 
   async #verify(task, control) {
+    const target = fixTarget(task.project);
     const steps = [
       ['npm test', ['test']],
       ['npm run lint', ['run', 'lint']],
     ];
     for (const [label, args] of steps) {
       const out = await runCommand(this.npmBin, args, {
-        cwd: path.join(task.workDir, SRC_REL),
-        env: this.env,
+        cwd: path.join(task.workDir, target.srcRel),
+        env: this.#stepEnv(target),
         timeoutMs: this.stepTimeoutMs,
         control,
       });
@@ -446,13 +573,9 @@ export class TaskManager {
   async #fixAndCheck(task, control) {
     await this.#setState(task, 'fixing');
     await this.#log(task, '直す担当に頼みました');
-    const prompt =
-      `${task.instruction}\n\n【決まりごと】\n` +
-      '- 直してよいのは portal/src の中だけです。\n' +
-      '- ロジックを変えたら、単体テストも直してください。\n' +
-      '- 最後に portal/src で npm test と npm run lint を通してください。';
+    const prompt = `${task.instruction}\n\n${agentRules(fixTarget(task.project))}`;
     await this.#askAgent(task, control, prompt, false);
-    await this.#needChanges(task);
+    await this.#needChanges(task, control);
 
     await this.#setState(task, 'checking');
     let v = await this.#verify(task, control);
@@ -461,7 +584,7 @@ export class TaskManager {
       await this.#setState(task, 'fixing');
       const again = `${v.label} が通りませんでした。出力の終わりの部分です。直して、もう一度通してください。\n\n${v.tail}`;
       await this.#askAgent(task, control, again, Boolean(task.sessionId));
-      await this.#needChanges(task);
+      await this.#needChanges(task, control);
       await this.#setState(task, 'checking');
       v = await this.#verify(task, control);
       if (!v.ok) {
@@ -473,13 +596,15 @@ export class TaskManager {
   }
 
   async #commit(task) {
+    const target = fixTarget(task.project);
     const first = firstLine(task.instruction).slice(0, 50);
-    const msg = `[portal] ${first}`;
+    const msg = `${target.tag} ${first}`;
+    const paths = [target.srcRel, ...(target.isApp ? [target.projectJsonRel] : [])];
     const done = await inGitQueue(async () => {
-      const add = await git(task.workDir, ['add', '--', SRC_REL]);
+      const add = await git(task.workDir, ['add', '--', ...paths]);
       if (!add.ok) return `記録（add）に失敗しました：${firstLine(add.stderr)}`;
-      // パスを付けて、portal/src の外が入らないようにする
-      const c = await git(task.workDir, ['commit', '-m', msg, '--', SRC_REL]);
+      // パスを付けて、src（と、ポータルが書いた project.json）の外が入らないようにする
+      const c = await git(task.workDir, ['commit', '-m', msg, '--', ...paths]);
       if (!c.ok) return `記録（commit）に失敗しました：${firstLine(c.stderr || c.stdout)}`;
       return '';
     });
@@ -517,24 +642,39 @@ export class TaskManager {
     if (await portInUse(port)) {
       throw new Failure(`試作の番号 ${port} は、ほかで使われています`);
     }
+    const target = fixTarget(task.project);
     const dataDir = path.join(this.workDir, `${task.id}-data`);
-    await mkdir(dataDir, { recursive: true });
-    try {
-      await copyFile(path.join(this.dataDir, 'auth.json'), path.join(dataDir, 'auth.json'));
-    } catch {
-      // ログインの設定が無ければ、試作もログインできない
-    }
-    this.#stopIfCancelled(control);
-    const child = spawn(process.execPath, ['server.js'], {
-      cwd: path.join(task.workDir, SRC_REL),
-      env: {
+    await mkdir(dataDir, { recursive: true, mode: 0o700 });
+    let trialEnv;
+    if (target.isApp) {
+      // アプリの試作：データは空の置き場だけ。本物のデータも auth.json も写さない。ログインは動いているポータルに確かめに行く
+      trialEnv = {
+        ...stripSecrets(this.env),
+        PORT: String(port),
+        APP_DATA_DIR: dataDir,
+        PORTAL_URL: `http://127.0.0.1:${this.portal.port}`,
+        PORTAL_PORT: String(this.portal.port),
+        PORTAL_COOKIE: this.portal.cookie,
+      };
+    } else {
+      try {
+        await copyFile(path.join(this.dataDir, 'auth.json'), path.join(dataDir, 'auth.json'));
+      } catch {
+        // ログインの設定が無ければ、試作もログインできない
+      }
+      trialEnv = {
         ...this.env,
         PORT: String(port),
         REPO_DIR: task.workDir,
         PORTAL_DATA_DIR: dataDir,
         PORTAL_GIT_PUSH: '0',
         CLAUDE_BIN: '/bin/false',
-      },
+      };
+    }
+    this.#stopIfCancelled(control);
+    const child = spawn(process.execPath, ['server.js'], {
+      cwd: path.join(task.workDir, target.srcRel),
+      env: trialEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
@@ -620,13 +760,19 @@ export class TaskManager {
 
   // release.sh はポータル自身を再起動するので、ポータルの子としては動かさない（切り離す）
   #spawnRelease(task) {
+    const target = fixTarget(task.project);
     const tokens =
       typeof this.releaseCmd === 'string' ? splitCommand(this.releaseCmd) : [...this.releaseCmd];
+    // アプリは `--app <id>` を渡す（{project} を書いてあればその位置、無ければ末尾に足す）
+    if (target.isApp && !tokens.some((t) => t.includes('{project}'))) {
+      tokens.push('--app', '{project}');
+    }
     const fill = (s) =>
       s
         .replaceAll('{id}', task.id)
         .replaceAll('{repo}', this.repoDir)
-        .replaceAll('{releases}', this.releasesDir);
+        .replaceAll('{releases}', this.#releasesFor(target))
+        .replaceAll('{project}', task.project);
     const [bin, ...rest] = tokens.map(fill);
     const r = resolveCommand(bin, rest);
     let child;
@@ -645,7 +791,9 @@ export class TaskManager {
     }
     child.on('error', (err) => this.#releaseFailedToStart(task, String(err.message)));
     child.on('exit', (code) => {
-      if (code) this.#resolveReleasing(task, { exitCode: code }).catch(() => {});
+      if (code || target.isApp) {
+        this.#resolveReleasing(task, { exitCode: code }).catch(() => {});
+      }
     });
     child.unref();
   }
@@ -712,7 +860,8 @@ export class TaskManager {
     try {
       let text = '';
       try {
-        text = await readFile(path.join(this.releasesDir, 'history.log'), 'utf8');
+        const dir = this.#releasesFor(fixTarget(task.project));
+        text = await readFile(path.join(dir, 'history.log'), 'utf8');
       } catch {
         // まだ記録が無い
       }
@@ -731,7 +880,9 @@ export class TaskManager {
           await this.#end(
             task,
             'failed',
-            '失敗（前の版に戻しました）。コードは main に入っていますが、本番は前の版のままです',
+            fixTarget(task.project).isApp
+              ? '失敗しました。前の版があれば戻し、無ければアプリを止めています。コードは main に入っています'
+              : '失敗（前の版に戻しました）。コードは main に入っていますが、本番は前の版のままです',
           );
           return;
         }

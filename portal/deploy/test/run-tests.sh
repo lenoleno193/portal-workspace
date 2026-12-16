@@ -27,7 +27,12 @@ export FAKE_DIR="$fake"
 cat >"$fake/systemctl" <<'F'
 #!/usr/bin/env bash
 case "$1" in
-  restart) echo "restart $2" >>"$FAKE_DIR/calls" ;;
+  restart | enable | stop | disable)
+    echo "$1 $2" >>"$FAKE_DIR/calls"
+    # FAKE_RESTART=fail なら、起動の命令そのものが失敗する
+    [ "$1" = restart ] && [ "${FAKE_RESTART:-}" = fail ] && exit 1
+    exit 0
+    ;;
   is-enabled) cat "$FAKE_DIR/enabled" 2>/dev/null || echo enabled ;;
   is-active) cat "$FAKE_DIR/active" 2>/dev/null || echo active ;;
 esac
@@ -41,7 +46,8 @@ F
 cat >"$fake/curl" <<'F'
 #!/usr/bin/env bash
 [ "${FAKE_HEALTH:-}" = down ] && exit 7
-if [ "$PORTAL_LINK_MODE" = file ]; then cur="$(cat "$PORTAL_RELEASES/current")"; else cur="$PORTAL_RELEASES/current"; fi
+base="${FAKE_CURRENT_DIR:-$PORTAL_RELEASES}"
+if [ "$PORTAL_LINK_MODE" = file ]; then cur="$(cat "$base/current")"; else cur="$base/current"; fi
 grep -q OK "$cur/server.js" 2>/dev/null || exit 22
 echo ok
 F
@@ -164,6 +170,104 @@ check "inactive: current は動かない" "$([ "$(cur_name)" = "$cur_before" ]; 
 check "inactive: 再起動なし・回数 0" "$([ ! -s "$fake/calls" ] && [ "$(state_line 1)" = 0 ]; echo $?)"
 rm -f "$fake/active"
 unset FAKE_HEALTH
+
+echo "[8] --app: 初回の成功"
+export PORTAL_APP_RELEASES="$work/app-releases" PORTAL_APP_DATA="$work/app-data" PORTAL_MAIN_PORT=18800
+app_dir="$PORTAL_APP_RELEASES/app1"
+export FAKE_CURRENT_DIR="$app_dir"
+mkdir -p "$PORTAL_REPO/projects/app1/src/node_modules/x" "$PORTAL_REPO/projects/app1/src/test"
+echo '{"title":"ア","app":{"kind":"web","port":8815}}' >"$PORTAL_REPO/projects/app1/project.json"
+echo dep >"$PORTAL_REPO/projects/app1/src/node_modules/x/i.js"
+echo t >"$PORTAL_REPO/projects/app1/src/test/t.js"
+app_src() { echo "// $1" >"$PORTAL_REPO/projects/app1/src/server.js"; }
+app_cur() { if [ "$PORTAL_LINK_MODE" = file ]; then basename "$(cat "$app_dir/current")"; else basename "$(readlink "$app_dir/current")"; fi; }
+app_release() { PORTAL_STAMP="$1" bash "$deploy/release.sh" --app app1 >"$work/out.txt" 2>&1; }
+portal_before="$(cur_name)"
+portal_wd_before="$(cat "$PORTAL_RELEASES/watchdog.state")"
+mkdir -p "$PORTAL_APP_DATA/app1"
+echo keep >"$PORTAL_APP_DATA/app1/data.txt"
+: >"$fake/calls"
+app_src OK1
+app_release 20260201-000001
+check "終了コード 0" $?
+check "current が新しい版を指す" "$([[ "$(app_cur)" == 20260201-000001-* ]] && echo 0 || echo 1)"
+check "server.js がコピーされ、node_modules と test は除く" "$([ -f "$app_dir/$(app_cur)/server.js" ] && [ ! -e "$app_dir/$(app_cur)/node_modules" ] && [ ! -e "$app_dir/$(app_cur)/test" ] && echo 0 || echo 1)"
+check "app.env の中身" "$(grep -qx 'PORT=8815' "$app_dir/$(app_cur)/app.env" && grep -qx "APP_DATA_DIR=$PORTAL_APP_DATA/app1" "$app_dir/$(app_cur)/app.env" && grep -qx 'PORTAL_URL=http://127.0.0.1:18800' "$app_dir/$(app_cur)/app.env" && grep -qx 'PORTAL_PORT=18800' "$app_dir/$(app_cur)/app.env" && grep -qx 'PORTAL_COOKIE=portal_sid_18800' "$app_dir/$(app_cur)/app.env" && echo 0 || echo 1)"
+check "enable と restart が portal-app@app1 に" "$(grep -qx 'enable portal-app@app1' "$fake/calls" && grep -qx 'restart portal-app@app1' "$fake/calls" && echo 0 || echo 1)"
+check "history.log は app-releases/app1 に残る" "$(grep -q '成功' "$app_dir/history.log" && echo 0 || echo 1)"
+check "データの置き場は残り、中身に触れない" "$([ "$(cat "$PORTAL_APP_DATA/app1/data.txt")" = keep ] && echo 0 || echo 1)"
+if [ "$PORTAL_LINK_MODE" != file ]; then
+  check "データの置き場は 700" "$([ "$(stat -c %a "$PORTAL_APP_DATA/app1")" = 700 ] && echo 0 || echo 1)"
+fi
+check "ポータル本体の current・history.log・見張り役の状態は変わらない" "$([ "$(cur_name)" = "$portal_before" ] && [ "$(cat "$PORTAL_RELEASES/watchdog.state")" = "$portal_wd_before" ] && ! grep -q 'app1' "$PORTAL_RELEASES/history.log" && echo 0 || echo 1)"
+check "ポータルの再起動は呼ばれない" "$(! grep -q 'portal-test' "$fake/calls" && echo 0 || echo 1)"
+check "見張り役の本体は app の置き場に置かない" "$([ ! -e "$app_dir/watchdog.sh" ] && echo 0 || echo 1)"
+
+echo "[9] --app: 更新（3 つだけ残る）"
+for i in 2 3 4 5; do
+  app_src "OK$i"
+  app_release "20260201-00000$i"
+done
+check "最新が current" "$([[ "$(app_cur)" == 20260201-000005-* ]] && echo 0 || echo 1)"
+check "版は 3 つ" "$([ "$(find "$app_dir" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')" = 3 ]; echo $?)"
+
+echo "[10] --app: 失敗したら前の版に戻る"
+app_before="$(app_cur)"
+: >"$fake/calls"
+app_src NG-SERVER
+app_release 20260201-000006
+rc=$?
+check "終了コード 1" "$([ "$rc" = 1 ]; echo $?)"
+check "current が元の版のまま" "$([ "$(app_cur)" = "$app_before" ]; echo $?)"
+check "失敗した版は残らない" "$([ ! -e "$app_dir"/20260201-000006-* ]; echo $?)"
+check "戻したことが記録された" "$(grep -q '前の版 .* に戻しました' "$app_dir/history.log" && echo 0 || echo 1)"
+check "止めたり無効にしたりはしない" "$(! grep -q '^stop\|^disable' "$fake/calls" && echo 0 || echo 1)"
+
+echo "[10b] --app: 起動の命令そのものが失敗しても、前の版に戻す"
+app_src NG-SERVER
+export FAKE_RESTART=fail
+app_release 20260201-000007
+check "終了コード 1" "$([ $? -eq 1 ]; echo $?)"
+unset FAKE_RESTART
+check "current が元の版のまま" "$([ "$(app_cur)" = "$app_before" ]; echo $?)"
+check "失敗が記録された（画面が結果を読める）" "$(grep -q '失敗: 20260201-000007' "$app_dir/history.log" && echo 0 || echo 1)"
+
+echo "[11] --app: 初回の失敗（前の版が無い）"
+mkdir -p "$PORTAL_REPO/projects/app2/src"
+echo '{"app":{"kind":"web","port":8816}}' >"$PORTAL_REPO/projects/app2/project.json"
+echo "// NG" >"$PORTAL_REPO/projects/app2/src/server.js"
+: >"$fake/calls"
+export FAKE_CURRENT_DIR="$PORTAL_APP_RELEASES/app2"
+PORTAL_STAMP=20260201-000010 bash "$deploy/release.sh" --app app2 >"$work/out.txt" 2>&1
+rc=$?
+check "終了コード 1" "$([ "$rc" = 1 ]; echo $?)"
+check "current が無い" "$([ ! -e "$PORTAL_APP_RELEASES/app2/current" ]; echo $?)"
+check "版が残らない" "$([ ! -e "$PORTAL_APP_RELEASES"/app2/20260201-* ]; echo $?)"
+check "サービスを止めて無効にした" "$(grep -qx 'stop portal-app@app2' "$fake/calls" && grep -qx 'disable portal-app@app2' "$fake/calls" && echo 0 || echo 1)"
+check "記録に残った" "$(grep -q '戻す先の版がありません' "$PORTAL_APP_RELEASES/app2/history.log" && echo 0 || echo 1)"
+check "データの置き場は作られている（中身は触らない）" "$([ -d "$PORTAL_APP_DATA/app2" ] && echo 0 || echo 1)"
+
+echo "[12] --app: 変な名前・組み合わせは断る"
+export FAKE_CURRENT_DIR="$app_dir"
+before_count="$(find "$PORTAL_APP_RELEASES" -mindepth 1 | wc -l | tr -d ' ')"
+: >"$fake/calls"
+bad_ok=0
+for bad in '../x' 'a b' '' '-x' 'portal' 'a/b' 'x;y' '.' '..' "$(printf 'a%.0s' $(seq 1 70))"; do
+  bash "$deploy/release.sh" --app "$bad" >"$work/out.txt" 2>&1
+  [ $? -eq 2 ] || { bad_ok=1; echo "    通ってしまった: '$bad'"; }
+done
+check "変な名前は終了コード 2" "$bad_ok"
+bash "$deploy/release.sh" --app >"$work/out.txt" 2>&1
+check "名前なしは終了コード 2" "$([ $? -eq 2 ]; echo $?)"
+bash "$deploy/release.sh" --app app1 --port 9000 >"$work/out.txt" 2>&1
+check "--port との組み合わせは終了コード 2" "$([ $? -eq 2 ]; echo $?)"
+mkdir -p "$PORTAL_REPO/projects/noport/src"
+echo '{"title":"x"}' >"$PORTAL_REPO/projects/noport/project.json"
+echo OK >"$PORTAL_REPO/projects/noport/src/server.js"
+bash "$deploy/release.sh" --app noport >"$work/out.txt" 2>&1
+check "app.port が無ければ失敗（終了コード 1）" "$([ $? -eq 1 ]; echo $?)"
+check "何も呼ばれず、何も作られない" "$([ ! -s "$fake/calls" ] && [ "$(find "$PORTAL_APP_RELEASES" -mindepth 1 | wc -l | tr -d ' ')" -le $((before_count + 2)) ] && [ ! -e "$PORTAL_APP_RELEASES/noport/current" ] && echo 0 || echo 1)"
+unset FAKE_CURRENT_DIR
 
 echo
 echo "結果: 成功 $pass / 失敗 $failn（current の方式: $PORTAL_LINK_MODE）"

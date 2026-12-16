@@ -28,7 +28,7 @@ test('塊が複数あっても、本文だけを取り出す（最大 3 つ）',
   assert.match(r.text, /後/);
 });
 
-test('PM の説明文：コードは直せないと書き、ポータルでは依頼の形を教える', () => {
+test('PM の説明文：コードは直せないと書き、依頼の形を教える（アプリは決まりも足す）', () => {
   const system = (name) => {
     const a = buildArgs({ text: 'こんにちは', name, from: '/', sessionId: null });
     return a[a.indexOf('--append-system-prompt') + 1];
@@ -39,6 +39,14 @@ test('PM の説明文：コードは直せないと書き、ポータルでは�
   assert.match(portal, /\[依頼\]\n（指示の本文）\n\[\/依頼\]/);
   const other = system('alpha');
   assert.match(other, /コードを直せません/);
-  assert.match(other, /次の段で作ります/);
-  assert.ok(!other.includes('（指示の本文）'));
+  assert.match(other, /\[依頼\]\n（指示の本文）\n\[\/依頼\]/);
+  assert.match(other, /projects\/alpha\/src の中だけ/);
+  assert.match(other, /Node の標準機能だけ/);
+  assert.match(other, /APP_DATA_DIR/);
+  assert.match(other, /ログイン確認.*消さない/);
+  assert.match(other, /本物の個人情報/);
+  assert.match(other, /20 分までなので.*小さく分けて.*1 つずつ/);
+  assert.ok(!portal.includes('APP_DATA_DIR'));
+  assert.match(portal, /コードは portal\/src の中だけが対象です/);
+  assert.ok(!portal.includes('次の段で作ります'));
 });

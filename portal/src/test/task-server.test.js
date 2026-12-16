@@ -93,14 +93,17 @@ test('PM の返事の依頼の塊は、会話では指示とボタンになる',
     assert.match(page.text, /id="taskbox"/);
   }));
 
-test('ほかのプロジェクトの依頼は「次の段で」と出し、ボタンにしない', () =>
+test('ほかのプロジェクト（alpha）の依頼も、ボタンになる', () =>
   withServer(async (ctx) => {
     const s = await ask(ctx, 'alpha');
-    assert.ok(!s.messages.some((m) => m.kind === 'request'));
-    assert.match(s.messages.map((m) => m.text).join('\n'), /直す担当は次の段で作ります/);
-    const r = await ctx.post('/projects/alpha/pm/request', { index: '2' });
-    assert.equal(r.status, 400);
-    assert.match(r.text, /次の段で作ります/);
+    assert.equal(s.messages[2].kind, 'request');
+    assert.match(s.chatHtml, /action="\/projects\/alpha\/pm\/request"/);
+    assert.ok(
+      !s.messages
+        .map((m) => m.text)
+        .join('\n')
+        .includes('次の段で'),
+    );
   }));
 
 test('頼む → 試作で確認待ち → 本番に反映 → 反映した（画面と状態の道で）', () =>

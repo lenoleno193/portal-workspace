@@ -5,8 +5,13 @@ import path from 'node:path';
 export const NAME_RE = /^[A-Za-z0-9_-]+$/;
 export const PORTAL_ID = 'portal';
 
-// このプロジェクトで直す担当を使えるか。いまはポータルだけ（あとで project.json の設定で広げる）
-export const canUseFixer = (id) => id === PORTAL_ID;
+// このプロジェクトで直す担当を使えるか。ポータルと、名前の正しい projects/* で使える
+export const canUseFixer = (id) => id === PORTAL_ID || (typeof id === 'string' && NAME_RE.test(id));
+
+// アプリの番号の範囲（8800 はポータル、8801 は試作）
+export const APP_PORT_MIN = 8810;
+export const APP_PORT_MAX = 8899;
+const validPort = (n) => Number.isInteger(n) && n >= APP_PORT_MIN && n <= APP_PORT_MAX;
 const DOC_EXT = new Set(['.html', '.md']);
 
 function projectFor(repoDir, id) {
@@ -27,9 +32,67 @@ async function readTitle(dir) {
   }
 }
 
+// project.json の app 設定（{ kind: 'web', port }）。無い・正しくないときは null
+async function readApp(dir) {
+  try {
+    const app = JSON.parse(await readFile(path.join(dir, 'project.json'), 'utf8'))?.app;
+    return app?.kind === 'web' && validPort(app.port) ? { kind: 'web', port: app.port } : null;
+  } catch {
+    return null;
+  }
+}
+
 async function withTitle(project) {
   if (project.id === PORTAL_ID) return project;
-  return { ...project, title: (await readTitle(project.dir)) ?? project.title };
+  return {
+    ...project,
+    title: (await readTitle(project.dir)) ?? project.title,
+    app: await readApp(project.dir),
+  };
+}
+
+// root/projects/*/project.json を見て、id のアプリの番号を決める。
+// すでに app.port があればそれを確かめて使い（fresh: false）、無ければ空いている最小の番号（fresh: true）。
+// 正しくない・重なっているときは例外（文は画面に出せる）
+export async function allocateAppPort(root, id) {
+  const used = new Map(); // 番号 → 持ち主の id
+  let mine;
+  let names = [];
+  try {
+    names = await readdir(path.join(root, 'projects'));
+  } catch {
+    // projects/ が無ければ空
+  }
+  for (const name of names) {
+    if (!NAME_RE.test(name)) continue;
+    let app;
+    try {
+      app = JSON.parse(
+        await readFile(path.join(root, 'projects', name, 'project.json'), 'utf8'),
+      )?.app;
+    } catch {
+      continue;
+    }
+    if (name === id) mine = app;
+    else if (app && Number.isInteger(app.port)) used.set(app.port, name);
+  }
+  if (mine?.port !== undefined) {
+    if (!validPort(mine.port)) {
+      throw new Error(
+        `project.json の app.port が正しくありません（${APP_PORT_MIN}〜${APP_PORT_MAX} の整数にしてください）`,
+      );
+    }
+    if (used.has(mine.port)) {
+      throw new Error(
+        `app.port ${mine.port} は、ほかのプロジェクト（${used.get(mine.port)}）が使っています`,
+      );
+    }
+    return { port: mine.port, fresh: false };
+  }
+  for (let p = APP_PORT_MIN; p <= APP_PORT_MAX; p++) {
+    if (!used.has(p)) return { port: p, fresh: true };
+  }
+  throw new Error(`アプリの番号（${APP_PORT_MIN}〜${APP_PORT_MAX}）に空きがありません`);
 }
 
 async function isDir(p) {

@@ -402,11 +402,11 @@ function docsPaneHtml(project, docs, opts) {
 }
 
 // PC の「概要」タブ：番号なしの 4 つの箱（資料は「資料」タブにある）。スマホの箱（.boxes）とは別に持つ
-function pcBoxesHtml(project, hasOverview) {
+function pcBoxesHtml(project, hasOverview, appLink = '') {
   const link = hasOverview
     ? `<p><a href="/projects/${encodeURIComponent(project.id)}/docs?doc=overview.html">概要の資料を開く</a></p>`
     : '<p>まだありません</p>';
-  return `<div class="pcboxes"><details class="box" open><summary>概要</summary><div class="secbody">${link}</div></details>
+  return `<div class="pcboxes"><details class="box" open><summary>概要</summary><div class="secbody">${link}${appLink}</div></details>
 <details class="box" open><summary>既存のものの使い方</summary><div class="secbody">${later}</div></details>
 <details class="box" open><summary>やることリスト</summary><div class="secbody">${later}</div></details>
 <details class="box" open><summary>プロジェクトだけのルール</summary><div class="secbody">${later}</div></details></div>`;
@@ -417,9 +417,11 @@ export function projectPage(project, docs, ask, live = null, opts = {}) {
   const id = esc(project.id);
   const tab = opts.tab === 'docs' ? 'docs' : 'project';
   const hasOverview = docs.some((d) => d.name === 'overview.html');
-  const overview = hasOverview
-    ? `<p><a href="/p/${id}/docs/overview.html">概要の資料を開く</a></p>`
-    : '<p>まだありません</p>';
+  const appLink = opts.appUrl ? appLinkHtml(opts.appUrl) : '';
+  const overview =
+    (hasOverview
+      ? `<p><a href="/p/${id}/docs/overview.html">概要の資料を開く</a></p>`
+      : '<p>まだありません</p>') + appLink;
   const docList = docs.length
     ? `<ul>${docs
         .map(
@@ -442,7 +444,7 @@ export function projectPage(project, docs, ask, live = null, opts = {}) {
 <details class="box" id="docs" open><summary>3. 設計書と資料</summary>${docList}</details>
 <details class="box"><summary>4. やることリスト</summary>${later}</details>
 <details class="box"><summary>5. プロジェクトだけのルール</summary>${later}</details></div>
-${tab === 'docs' ? docsPaneHtml(project, docs, opts) : pcBoxesHtml(project, hasOverview)}`,
+${tab === 'docs' ? docsPaneHtml(project, docs, opts) : pcBoxesHtml(project, hasOverview, appLink)}`,
   });
 }
 
@@ -603,7 +605,7 @@ function messageHtml(m, ctx, index) {
       'btn sub sm',
       ` onsubmit="return confirm('この札を却下しますか')"`,
     );
-    const ask = ctx.canFix === false ? '' : form('request', '直す担当に頼む');
+    const ask = form('request', '直す担当に頼む');
     const buttons = m.taskId
       ? `<span class="small">頼みました（作業 ${esc(m.taskId)}）</span>`
       : `<div class="row">${ask}${form('wish', '要望に足す')}${reject}</div>`;
@@ -626,6 +628,10 @@ export function chatHtml(messages, ctx) {
     .join('\n');
 }
 
+// 動いているアプリへのリンク（別の窓）
+const appLinkHtml = (url) =>
+  `<p><a class="btn sub sm" href="${esc(url)}" target="_blank" rel="noopener">アプリを開く（別の窓）</a> <span class="small">${esc(url)}</span></p>`;
+
 // 「作業」の札。ctx = { from, embed }。経過時間は、画面の script が .tsec に入れる
 export function taskCardHtml(t, ctx, withSec = false) {
   if (!t) return '';
@@ -640,6 +646,7 @@ export function taskCardHtml(t, ctx, withSec = false) {
     ? `<p><a class="btn sub sm" href="${esc(t.trialUrl)}" target="_blank" rel="noopener">試作を開く（別の窓）</a> <span class="small">${esc(t.trialUrl)}</span></p>`
     : '';
   const result = t.result ? `<div class="note">${esc(t.result)}</div>` : '';
+  const app = t.appUrl ? appLinkHtml(t.appUrl) : '';
   const buttons = [];
   if (t.canReflect) {
     buttons.push(
@@ -653,7 +660,7 @@ export function taskCardHtml(t, ctx, withSec = false) {
   }
   const sec = withSec ? formatElapsed(t.elapsedSec) : '';
   return `<div class="card task"><div class="row"><h3>作業</h3><span class="pill ${STATE_PILL[t.state] ?? 'p-n'}">${esc(t.label)}</span><span class="small">経過 <span class="tsec">${sec}</span></span></div>
-<div class="small">指示：${summaryHtml(t.instruction, `i-${t.id}`)}</div>${trial}${log}${result}<div class="row">${buttons.join('')}</div></div>`;
+<div class="small">指示：${summaryHtml(t.instruction, `i-${t.id}`)}</div>${trial}${log}${result}${app}<div class="row">${buttons.join('')}</div></div>`;
 }
 
 // 作業の札は、進んでいる作業のときだけ出す（会話の下。ボタンを押すため）。
@@ -874,14 +881,9 @@ const PM_SCRIPT = `
 })();
 `;
 
-export const FIXER_OFF = 'このプロジェクトの直す担当は、設定を書いたら使えます';
-
 // 要望の画面の、描き直す 5 つの部分（画面の初めと、2 秒ごとの様子見の両方で同じものを使う）
 // task = 進んでいる作業、records = 終わった作業（新しい順）
-export function wishesParts(
-  { project, wishes, task = null, records = [], canFix },
-  withSec = false,
-) {
+export function wishesParts({ project, wishes, task = null, records = [] }, withSec = false) {
   const base = wishesLink(project.id);
   const mark = (w) => (w.source === 'pm' ? 'PM' : '直接');
   const saved = wishes.filter((w) => w.state === 'saved');
@@ -890,14 +892,10 @@ export function wishesParts(
   const rows = saved
     .map(
       (w) =>
-        `<li class="wish">${canFix ? `<label><input type="checkbox" name="id" value="${esc(w.id)}"> ${esc(w.text)}</label>` : esc(w.text)} <span class="small">（${mark(w)}・${esc(formatDate(new Date(w.createdAt)))}）</span> <button class="btn sub sm" type="submit" name="del" value="${esc(w.id)}" formaction="${base}/delete">消す</button></li>`,
+        `<li class="wish"><label><input type="checkbox" name="id" value="${esc(w.id)}"> ${esc(w.text)}</label> <span class="small">（${mark(w)}・${esc(formatDate(new Date(w.createdAt)))}）</span> <button class="btn sub sm" type="submit" name="del" value="${esc(w.id)}" formaction="${base}/delete">消す</button></li>`,
     )
     .join('');
-  const make = canFix
-    ? '<p><button class="btn" type="submit" formaction="' +
-      base +
-      '/make">選んだ要望をまとめて作る</button></p>'
-    : `<div class="note">${FIXER_OFF}</div>`;
+  const make = `<p><button class="btn" type="submit" formaction="${base}/make">選んだ要望をまとめて作る</button></p>`;
   const savedHtml = saved.length
     ? `<form method="post" action="${base}/make">${make}<ul class="wishes">${rows}</ul></form>`
     : '<p class="small">ためた要望はありません。</p>';
@@ -992,12 +990,11 @@ export function wishesPage({
   wishes,
   task = null,
   records = [],
-  canFix,
   notice = '',
   draft = '',
 }) {
   const base = wishesLink(project.id);
-  const p = wishesParts({ project, wishes, task, records, canFix }, true);
+  const p = wishesParts({ project, wishes, task, records }, true);
   const err = notice ? `<div class="err">${esc(notice)}</div>` : '';
   const page = layout({
     side: { here: 'wishes', project },
