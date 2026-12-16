@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>次のアプリの覚え書き（2026-12-16）</title>
+<style>
+body{margin:0;background:#f6f7f9;color:#222;font-family:system-ui,"Yu Gothic UI","Hiragino Sans",sans-serif;line-height:1.7}
+main{max-width:860px;margin:0 auto;padding:16px}
+h1{font-size:1.4rem;color:#1f3a6e;margin:.4em 0}
+h2{font-size:1.1rem;color:#fff;background:#1f3a6e;border-radius:8px;padding:.4em .8em;margin:1.8em 0 .8em}
+.box{background:#fff;border:1.5px solid #3b6fd4;border-radius:10px;padding:.6em 1em}
+.small{color:#555;font-size:.88rem}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;background:#fff;font-size:.93rem}
+th,td{border:1px solid #d5dbe5;padding:.45em .6em;text-align:left;vertical-align:top}
+th{background:#eaf1ff;color:#1f3a6e}
+svg{display:block;width:100%;height:auto;background:#fff;border:1px solid #d5dbe5;border-radius:10px}
+svg text{font-size:20px;fill:#222;text-anchor:middle}
+svg .s{font-size:17px;fill:#555}
+svg .l{stroke:#55617a;stroke-width:2;fill:none;marker-end:url(#a)}
+.b{fill:#eaf1ff;stroke:#3b6fd4;stroke-width:1.5}.o{fill:#fff1e0;stroke:#d9822b;stroke-width:1.5}.g{fill:#e3f4e8;stroke:#3a9a5b;stroke-width:1.5}
+</style>
+</head>
+<body><main>
+<h1>次のアプリの覚え書き</h1>
+<p class="small">2026-12-16 の相談のまとめ。まだ作り始めていない。テーマや見た目は変わるかもしれない。</p>
+
+<div class="box">
+<b>概要</b>
+<ul>
+<li><b>中心</b>：いた場所を自動で覚え、一言書けば日記になる。「ここにいたよね」から始まるので、思い出すだけで済む。</li>
+<li><b>おまけ</b>：たまった記録から、キャラが気の利いた一言を聞いたり、すすめたりする。</li>
+<li><b>進め方</b>：今の歩数道場は直さず、ポータルで起こす新しいプロジェクトで作る。実機での確かめも、そのときに行う。</li>
+</ul>
+</div>
+
+<h2>1. 全体の形</h2>
+<svg viewBox="0 0 640 250" role="img" aria-label="場所の記録と一言から日記ができ、たまった記録から次の一言が生まれる">
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#55617a"/></marker></defs>
+<rect class="b" x="5" y="30" width="195" height="70" rx="12"/><text x="102" y="60">いた場所を記録</text><text class="s" x="102" y="84">自動</text>
+<rect class="o" x="222" y="30" width="195" height="70" rx="12"/><text x="320" y="60">夜にキャラが聞く</text><text class="s" x="320" y="84">一言だけ答える</text>
+<rect class="g" x="440" y="30" width="195" height="70" rx="12"/><text x="537" y="60">日記ができる</text><text class="s" x="537" y="84">AI が書く</text>
+<rect class="b" x="222" y="165" width="195" height="70" rx="12"/><text x="320" y="195">頻度と過去の答え</text><text class="s" x="320" y="217">プログラムで数える</text>
+<path class="l" d="M202 65H218"/><path class="l" d="M419 65H436"/><path class="l" d="M537 102V200H421"/><path class="l" d="M320 163V104"/>
+<text class="s" x="402" y="138">次の一問に生かす</text>
+</svg>
+
+<h2>2. 場所の記録のしかた（案）</h2>
+<p>時間で起きるのではなく、<b>動いたら起きる</b>形にする。持ち主の案。</p>
+<svg viewBox="0 0 640 330" role="img" aria-label="起点で休み、動いたら現在地を取り、周辺なら休み、離れていれば記録を始め、止まったら新しい起点にする">
+<rect class="b" x="215" y="15" width="210" height="62" rx="12"/><text x="320" y="41">起点を覚えて休む</text><text class="s" x="320" y="64">家・職場・お店など</text>
+<rect class="o" x="215" y="130" width="210" height="62" rx="12"/><text x="320" y="156">現在地を 1 回取る</text><text class="s" x="320" y="180">起点から離れた？</text>
+<rect class="g" x="215" y="250" width="210" height="62" rx="12"/><text x="320" y="276">道筋を細かく記録</text><text class="s" x="320" y="300">1〜2 分おき</text>
+<path class="l" d="M320 79V126"/><text class="s" x="386" y="109">動いた知らせ</text>
+<path class="l" d="M320 194V246"/><text class="s" x="358" y="226">離れた</text>
+<path class="l" d="M213 161H110V46H211"/><text class="s" x="62" y="108">周辺なら</text><text class="s" x="62" y="130">何もしない</text>
+<path class="l" d="M427 281H535V46H429"/><text class="s" x="586" y="160">止まったら</text><text class="s" x="586" y="182">新しい起点に</text>
+</svg>
+<ul>
+<li>家の Wi-Fi につながっている間は、位置を調べない。</li>
+<li>知らせが来なかったときの保険に、30 分に 1 回ほどは時間でも起きる。</li>
+<li>GPS を使うのは、動いている間と、止まった直後だけにする。</li>
+</ul>
+<div class="scroll"><table>
+<tr><th>今の歩数道場</th><th>弱いところ</th></tr>
+<tr><td>外は約 10 分おき、家は約 15 分おき（家では位置を調べない）</td><td>歩くと点の間が 700〜800m になり、道筋が粗い</td></tr>
+<tr><td>20 分以上いたら「滞在」</td><td>短い立ち寄りが残らない</td></tr>
+<tr><td>GPS を使わない</td><td>隣の店と取り違えることがある</td></tr>
+</table></div>
+
+<h2>3. キャラの一言（案）</h2>
+<div class="scroll"><table>
+<tr><th>材料</th><th>例</th></tr>
+<tr><td>数日前の答え</td><td>「この前の◯◯、その後どう？」</td></tr>
+<tr><td>お店に行く頻度</td><td>「いつものスーパーに 6 日行ってないね。切れてるものある？」</td></tr>
+<tr><td>外食が続いた</td><td>「好きだね〜。家でも 10 分で作れるやつあるけど、見る？」と、簡単なレシピと近くのスーパー</td></tr>
+<tr><td>健康</td><td>「ラーメンいいね！スープを少し残すのが修行のコツ」</td></tr>
+<tr><td>自炊した・よく歩いた</td><td>一緒に喜び、経験値などを少しおまけする</td></tr>
+</table></div>
+<p><b>大事にしたいこと</b></p>
+<ul>
+<li>聞くのは 1 日 1 問だけ。食事のすすめは、食べる前の時間に、多くて週 1 回。</li>
+<li>責めない。良いことから入り、断られたらしばらく黙る。日が空いても軽く再開できるようにする。</li>
+<li>録音はしない。医療の判断はせず、通院の記録とも結びつけない。</li>
+<li>買い物と食事は、最初から別の種類として覚える（今の道場では同じ「お店」になっている）。</li>
+<li>学ぶ元は、日記の文章ではなく本人の答え。日記は少し大げさに書かれるため。</li>
+</ul>
+
+<h2>4. ポータルからアプリを配る（案）</h2>
+<svg viewBox="0 0 640 130" role="img" aria-label="直す担当が直し、GitHub が組み立て、ポータルに置き、スマホで更新する">
+<rect class="b" x="8" y="30" width="135" height="66" rx="12"/><text x="75" y="58">直す担当</text><text class="s" x="75" y="82">コードを直す</text>
+<rect class="o" x="171" y="30" width="135" height="66" rx="12"/><text x="238" y="58">GitHub</text><text class="s" x="238" y="82">組み立てる</text>
+<rect class="b" x="334" y="30" width="135" height="66" rx="12"/><text x="401" y="58">ポータル</text><text class="s" x="401" y="82">取ってきて置く</text>
+<rect class="g" x="497" y="30" width="135" height="66" rx="12"/><text x="564" y="58">スマホ</text><text class="s" x="564" y="82">押して更新</text>
+<path class="l" d="M145 63H167"/><path class="l" d="M308 63H330"/><path class="l" d="M471 63H493"/>
+</svg>
+<ul>
+<li>ラズパイは CPU の種類が違い、公式の道具のままでは組み立てられない。そこだけ GitHub に任せる。</li>
+<li>要るもの：いつも同じ署名の鍵、毎回上げる版番号、ラズパイが GitHub から受け取るための鍵。</li>
+<li>更新のときは、毎回スマホで「更新」を押す。</li>
+</ul>
+
+<h2>5. 始めるときに確かめること</h2>
+<div class="scroll"><table>
+<tr><th>確かめること</th><th>なぜ</th></tr>
+<tr><td>リンクからのインストールと更新が、お使いの Redmi で通るか</td><td>通らないと、配る仕組みが使えない</td></tr>
+<tr><td>「大きく動いた」と知らせるセンサーがあるか、どのくらい早く気づくか</td><td>2 の方法の土台になる</td></tr>
+<tr><td>アプリが途中で止められないか</td><td>Redmi はアプリを止めることがある</td></tr>
+<tr><td>電池の減り</td><td>細かく記録する間隔を決めるため</td></tr>
+<tr><td>GitHub の無料で使える量</td><td>まだ調べていない</td></tr>
+</table></div>
+
+<h2>6. まだ決めていないこと</h2>
+<ul>
+<li>アプリのテーマ・名前・見た目</li>
+<li>最初の小さな版で、どこまで作るか（案：場所 → 一言 → 日記 だけ）</li>
+<li>道筋を地図で見返して楽しみたいか、寄った場所が分かれば十分か</li>
+<li>今の道場にたまった記録を引き継ぐか</li>
+<li>「健康管理」のプロジェクトとは別のアプリとして考えている。将来つなげるか</li>
+</ul>
+</main></body></html>
