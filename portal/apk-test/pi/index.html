@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>更新テスト</title>
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 24px; text-align: center; color: #222; }
+  #ver { font-size: 56px; font-weight: bold; margin: 16px 0; }
+  #meta { font-size: 18px; line-height: 1.8; color: #555; }
+  #dl { display: block; margin: 28px auto; padding: 22px 0; max-width: 360px; font-size: 26px;
+        font-weight: bold; color: #fff; background: #1a73e8; border-radius: 14px; text-decoration: none; }
+  #dl[hidden] { display: none; }
+  ol { text-align: left; display: inline-block; font-size: 16px; line-height: 1.8; }
+</style>
+</head>
+<body>
+<h1>更新テスト</h1>
+<div id="ver">読み込み中…</div>
+<div id="meta"></div>
+<a id="dl" hidden>ダウンロード</a>
+<ol>
+  <li>「ダウンロード」を押して apk を保存する</li>
+  <li>開くと「このアプリを入れる」確認が出るので許可する</li>
+  <li>入れたあとアプリを開き、版番号が変わったか確かめる</li>
+</ol>
+<script>
+(async function () {
+  var ver = document.getElementById("ver");
+  var meta = document.getElementById("meta");
+  var dl = document.getElementById("dl");
+  try {
+    var res = await fetch("info.json", { cache: "no-store" });
+    if (res.status === 404) {
+      ver.textContent = "まだ配布がありません";
+      return;
+    }
+    if (!res.ok) throw new Error("status " + res.status);
+    var info = await res.json();
+    var vc = Number(info.versionCode);
+    if (!Number.isInteger(vc)) throw new Error("versionCode");
+    ver.textContent = "版 " + vc;
+    var built = new Date(info.builtAt);
+    var when = isNaN(built) ? "不明" : built.toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" });
+    meta.textContent = "作った日時（日本時間）: " + when + " / 大きさ: " + (info.size / 1048576).toFixed(2) + " MB";
+    dl.setAttribute("href", "apk-test-" + vc + ".apk");
+    dl.hidden = false;
+  } catch (e) {
+    ver.textContent = "読み込めませんでした";
+    meta.textContent = "時間をおいて、もう一度開いてください";
+  }
+})();
+</script>
+</body>
+</html>

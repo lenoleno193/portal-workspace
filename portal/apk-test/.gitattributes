@@ -1,0 +1,5 @@
+# gradlew とラズパイ用ファイルは LF のまま
+gradlew text eol=lf
+*.sh text eol=lf
+*.service text eol=lf
+*.timer text eol=lf

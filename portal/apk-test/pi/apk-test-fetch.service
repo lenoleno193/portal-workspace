@@ -1,0 +1,8 @@
+[Unit]
+Description=apk-test の配布ブランチを取って公開する
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=lenon
+ExecStart=/home/lenon/portal-workspace/portal/apk-test/pi/fetch.sh

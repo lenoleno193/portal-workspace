@@ -1,0 +1,86 @@
+name: apk-test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "portal/apk-test/**"
+      - ".github/workflows/apk-test.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: apk-test
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: portal/apk-test
+    steps:
+      # push には下の「配布ブランチへ追加」だけで明示的にトークンを渡す
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: 鍵を一時ファイルに戻す
+        id: key
+        env:
+          APK_TEST_KEYSTORE: ${{ secrets.APK_TEST_KEYSTORE }}
+          APK_TEST_KEY_PASSWORD: ${{ secrets.APK_TEST_KEY_PASSWORD }}
+        run: |
+          if [ -n "$APK_TEST_KEYSTORE" ] && [ -n "$APK_TEST_KEY_PASSWORD" ]; then
+            umask 077
+            printf '%s' "$APK_TEST_KEYSTORE" | base64 -d > "$RUNNER_TEMP/apktest.p12"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: ライセンスに同意（足りない SDK を取れるように）
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: release をビルド
+        env:
+          APK_TEST_KEYSTORE_FILE: ${{ steps.key.outputs.signed == 'true' && format('{0}/apktest.p12', runner.temp) || '' }}
+          APK_TEST_KEY_PASSWORD: ${{ secrets.APK_TEST_KEY_PASSWORD }}
+        run: bash ./gradlew --no-daemon assembleRelease
+
+      - name: 鍵が未登録なら配布しない
+        if: steps.key.outputs.signed != 'true'
+        run: |
+          echo "鍵が未登録なので配布しない（署名なしのビルドまでは成功）" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 署名を確かめる
+        if: steps.key.outputs.signed == 'true'
+        run: |
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$apksigner" verify --verbose app/build/outputs/apk/release/app-release.apk
+
+      - name: 配布ブランチへ追加
+        if: steps.key.outputs.signed == 'true' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION_CODE=$(tr -d '[:space:]' < version.txt)
+          export VERSION_CODE
+          export APK=app/build/outputs/apk/release/app-release.apk
+          export COMMIT="$GITHUB_SHA"
+          export REMOTE_URL="https://github.com/$GITHUB_REPOSITORY.git"
+          export AUTH_HEADER="Authorization: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          bash ci/publish-dist.sh
+          echo "配布ブランチに版 $VERSION_CODE を追加した" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: 鍵を消す
+        if: always()
+        run: rm -f "$RUNNER_TEMP/apktest.p12"

@@ -1,0 +1,10 @@
+[Unit]
+Description=apk-test の取り込みを 1 分ごとに行う
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target
