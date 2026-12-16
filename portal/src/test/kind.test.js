@@ -180,7 +180,7 @@ test('PM の指示：未定・android・web の 3 種類。portal は今のま�
   assert.match(und, /違いとおすすめを、そのプロジェクトの使い方に合わせて短く/);
   assert.match(und, /VPN につながらないと基本使えない/);
   assert.match(und, /画面を閉じている間の記録（歩数・位置など）/);
-  assert.match(und, /更新のたびにタップが要る/);
+  assert.match(und, /アプリを直すたびに更新のタップが要る/);
   assert.match(und, /決まるまで \[依頼\] の塊は書かないでください/);
   assert.match(und, /勝手に決めたり、決まったことのように資料に書いたり/);
   assert.ok(!und.includes('（指示の本文）'));
