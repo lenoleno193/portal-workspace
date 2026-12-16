@@ -13,7 +13,7 @@ import { git, inGitQueue } from './writeback.js';
 import { runCommand, resolveCommand } from './proc.js';
 import { defaultClaudeBin, parseOutput, pathRule } from './pm.js';
 import { writeJson } from './store.js';
-import { allocateAppPort } from './projects.js';
+import { allocateAppPort, readKindOf, kindOf, kindRefusal } from './projects.js';
 import { fixTarget, releasesDirFor, stripSecrets, agentSystem, agentRules } from './target.js';
 
 export const STATES = {
@@ -322,7 +322,12 @@ export class TaskManager {
   // 作業を 1 つ作って、裏で始める。すぐ戻る。ほかの作業が進んでいれば { busy: true, task }
   async create({ project, instruction }) {
     await this.ready();
-    fixTarget(project); // 名前が正しくなければ、ここで例外
+    const target = fixTarget(project); // 名前が正しくなければ、ここで例外
+    if (target.isApp) {
+      // 念のため：種類が Web アプリに決まっていないアプリは作らない（画面側でも先に断る）
+      const refusal = kindRefusal(await readKindOf(this.repoDir, project));
+      if (refusal) throw new Error(refusal);
+    }
     const busy = this.activeTask();
     if (busy) return { busy: true, task: busy };
     const d = new Date(this.now());
@@ -446,8 +451,10 @@ export class TaskManager {
       control.baseline = await snapshotDir(srcDir); // 直す担当が何もしなかったかを見分ける
       await this.#log(task, 'ひな形を写しました');
     }
-    if (alloc.fresh || data.app?.kind !== 'web') {
-      data.app = { ...data.app, kind: 'web', port: alloc.port };
+    // 種類は持ち主が決める。黙って Web アプリにはしない（port が無いだけなら、ここで番号を足す）
+    if (data.app?.kind !== 'web') throw new Failure(kindRefusal(kindOf(data)));
+    if (alloc.fresh) {
+      data.app = { ...data.app, port: alloc.port };
       await mkdir(path.dirname(jsonFile), { recursive: true });
       await writeFile(jsonFile, JSON.stringify(data, null, 2) + '\n', 'utf8');
       await this.#log(task, `アプリの番号を ${alloc.port} にしました`);

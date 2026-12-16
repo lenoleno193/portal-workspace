@@ -401,12 +401,43 @@ function docsPaneHtml(project, docs, opts) {
 <div class="docpane"><div class="dochead"><b>${esc(cur.name)}</b><a class="btn sub sm" href="${raw}" target="_blank" rel="noopener">別の窓で開く</a></div>${view}</div></section>`;
 }
 
+// 「作る種類」の札。kind = { value: 'web' | 'android' | null（未定）, lock: '' | 'src' | 'task' }。
+// ポータルには渡さない（空を返す）。ctx = { back: 'project'（概要）| 'pm'（相談）, from, embed }
+// 相談の画面には、未定のときだけ出す
+const KIND_NAME = { web: 'Web アプリ', android: 'スマホアプリ（作る機能は準備中）' };
+const KIND_BUTTON = {
+  web: 'Web アプリにする',
+  android: 'スマホアプリにする（作る機能は準備中）',
+};
+export function kindCardHtml(project, kind, ctx = {}) {
+  if (!kind) return '';
+  const { back = 'project', from = '', embed = false } = ctx;
+  if (back === 'pm' && kind.value) return '';
+  const action = `/projects/${encodeURIComponent(project.id)}/kind${embed ? '?embed=1' : ''}`;
+  const form = (value, cls) =>
+    `<form method="post" action="${action}"${embed ? ' target="_self"' : ''}><input type="hidden" name="back" value="${back}"><input type="hidden" name="from" value="${esc(from)}"><input type="hidden" name="kind" value="${value}"><button class="${cls}" type="submit">${KIND_BUTTON[value]}</button></form>`;
+  let inner;
+  if (!kind.value) {
+    inner = `<p>まだ決まっていません。PM に相談してから選べます</p><div class="row">${form('web', 'btn sub sm')}${form('android', 'btn sub sm')}</div>`;
+  } else if (kind.lock) {
+    const why =
+      kind.lock === 'src'
+        ? 'もう作り始めているので、変えるときは PM に相談してください。'
+        : '作業が進んでいる間は、変えられません。';
+    inner = `<p>${KIND_NAME[kind.value]}</p><p class="small">${why}</p>`;
+  } else {
+    const other = kind.value === 'web' ? 'android' : 'web';
+    inner = `<p>${KIND_NAME[kind.value]}</p><details><summary class="small">変更する</summary><div class="row">${form(other, 'btn sub sm')}</div></details>`;
+  }
+  return `<div class="card kind"><h3>作る種類</h3>${inner}</div>`;
+}
+
 // PC の「概要」タブ：番号なしの 4 つの箱（資料は「資料」タブにある）。スマホの箱（.boxes）とは別に持つ
-function pcBoxesHtml(project, hasOverview, appLink = '') {
+function pcBoxesHtml(project, hasOverview, appLink = '', kindCard = '') {
   const link = hasOverview
     ? `<p><a href="/projects/${encodeURIComponent(project.id)}/docs?doc=overview.html">概要の資料を開く</a></p>`
     : '<p>まだありません</p>';
-  return `<div class="pcboxes"><details class="box" open><summary>概要</summary><div class="secbody">${link}${appLink}</div></details>
+  return `<div class="pcboxes"><details class="box" open><summary>概要</summary><div class="secbody">${link}${appLink}${kindCard}</div></details>
 <details class="box" open><summary>既存のものの使い方</summary><div class="secbody">${later}</div></details>
 <details class="box" open><summary>やることリスト</summary><div class="secbody">${later}</div></details>
 <details class="box" open><summary>プロジェクトだけのルール</summary><div class="secbody">${later}</div></details></div>`;
@@ -417,11 +448,14 @@ export function projectPage(project, docs, ask, live = null, opts = {}) {
   const id = esc(project.id);
   const tab = opts.tab === 'docs' ? 'docs' : 'project';
   const hasOverview = docs.some((d) => d.name === 'overview.html');
+  const kindCard = kindCardHtml(project, opts.kind, { back: 'project' });
   const appLink = opts.appUrl ? appLinkHtml(opts.appUrl) : '';
   const overview =
     (hasOverview
       ? `<p><a href="/p/${id}/docs/overview.html">概要の資料を開く</a></p>`
-      : '<p>まだありません</p>') + appLink;
+      : '<p>まだありません</p>') +
+    appLink +
+    kindCard;
   const docList = docs.length
     ? `<ul>${docs
         .map(
@@ -437,14 +471,14 @@ export function projectPage(project, docs, ask, live = null, opts = {}) {
     ask: projectAsk(project, ask, 'project'),
     title: project.title,
     crumb: [TOP, LIST, [project.title]],
-    body: `<h1>${esc(project.title)}</h1>${live?.project === project.id ? `<p class="mob">${taskPill(live)}</p>` : ''}
+    body: `<h1>${esc(project.title)}</h1>${opts.notice ? `<div class="err">${esc(opts.notice)}</div>` : ''}${live?.project === project.id ? `<p class="mob">${taskPill(live)}</p>` : ''}
 <div class="boxes">
 <details class="box" id="overview" open><summary>1. 概要</summary>${overview}</details>
 <details class="box"><summary>2. 既存のものの使い方</summary>${later}</details>
 <details class="box" id="docs" open><summary>3. 設計書と資料</summary>${docList}</details>
 <details class="box"><summary>4. やることリスト</summary>${later}</details>
 <details class="box"><summary>5. プロジェクトだけのルール</summary>${later}</details></div>
-${tab === 'docs' ? docsPaneHtml(project, docs, opts) : pcBoxesHtml(project, hasOverview, appLink)}`,
+${tab === 'docs' ? docsPaneHtml(project, docs, opts) : pcBoxesHtml(project, hasOverview, appLink, kindCard)}`,
   });
 }
 
@@ -705,6 +739,7 @@ export function pmPage({
   draft = '',
   task = null,
   embed = false,
+  kind = null,
 }) {
   const id = encodeURIComponent(project.id);
   const base = `/projects/${id}/pm`;
@@ -747,7 +782,7 @@ export function pmPage({
     body: `${intro}${lead}
 ${err}
 <div class="chatscroll"><div class="chat" id="chat">${msgs || '<p class="small" id="empty">まだ会話はありません。</p>'}</div></div>
-<div class="pmside"><div id="donebox">${doneHtml}</div><div id="taskbox">${activeHtml}</div></div>
+<div class="pmside"><div id="kindbox">${kindCardHtml(project, kind, { back: 'pm', from, embed })}</div><div id="donebox">${doneHtml}</div><div id="taskbox">${activeHtml}</div></div>
 <div id="wait">${waiting}</div>
 <div class="chatdock">
 <form class="chatform" method="post" action="${base}${q}"${embed ? ' target="_self"' : ''} id="sendform">
@@ -771,12 +806,14 @@ const PM_SCRIPT = `
   var wait = document.getElementById('wait');
   var taskbox = document.getElementById('taskbox');
   var donebox = document.getElementById('donebox');
+  var kindbox = document.getElementById('kindbox');
   var t = document.getElementById('t');
   var sb = document.getElementById('sb');
   var from = document.querySelector('#sendform input[name=from]').value;
   var lastChat = null;
   var lastTask = null;
   var lastDone = null;
+  var lastKind = null;
   var wasRunning = !!document.getElementById('think');
   function fmt(sec) {
     var m = Math.floor(sec / 60);
@@ -820,6 +857,11 @@ const PM_SCRIPT = `
     if (s.doneHtml !== lastDone) {
       put(donebox, s.doneHtml);
       lastDone = s.doneHtml;
+    }
+    // 作る種類の札：決まったら消える（入力欄は触らない）
+    if (s.kindHtml !== undefined && s.kindHtml !== lastKind) {
+      kindbox.innerHTML = s.kindHtml;
+      lastKind = s.kindHtml;
     }
     var ts = document.querySelector('#taskbox .tsec, #donebox .tsec');
     if (ts && s.task) ts.textContent = fmt(s.task.elapsedSec);

@@ -258,7 +258,7 @@ test('直す担当が src の外・project.json・portal/src・別プロジェ�
     {
       write:
         'projects/alpha/src/value.txt,projects/alpha/project.json,portal/src/value.txt,projects/beta/x.txt,outside.txt',
-      projects: { alpha: { title: 'アルファ' }, beta: { title: 'ベータ' } },
+      projects: { alpha: { title: 'アルファ', app: { kind: 'web' } }, beta: { title: 'ベータ' } },
     },
     async (c) => {
       const { env } = c;

@@ -1,5 +1,7 @@
 // PM が書き換えた資料フォルダだけを、コミットして push する
 import { execFile } from 'node:child_process';
+import { readFile, writeFile, rm, stat } from 'node:fs/promises';
+import path from 'node:path';
 
 // 同時に git を触ると index.lock で失敗するので、1 つずつ順番に行う
 let queue = Promise.resolve();
@@ -94,6 +96,71 @@ export function commitNewProject({ repoDir, name, push }) {
 // fn は、その順番が来たときに動く。複数の git をまとめて 1 つの順番にできる
 export function inGitQueue(fn) {
   const job = queue.then(fn);
+  queue = job.catch(() => {});
+  return job;
+}
+
+// 作る種類を project.json の app.kind に書いて、project.json だけを commit（と push）する。
+// ほかの値は残す。同じ順番待ちを通す。戻り値：
+//   { ok: true, changed: false }                … すでに同じ値（何もしない）
+//   { ok: true, changed: true, pushError }     … 書いた（push だけ失敗したら pushError に文）
+//   { ok: false, error }                       … 断った・失敗した（失敗したときは中身を元に戻してある）
+const KIND_TEXT = { web: '作る種類を Web アプリにする', android: '作る種類をスマホアプリにする' };
+
+async function runSetKind(repoDir, id, kind, push) {
+  const rel = `projects/${id}/project.json`;
+  const file = path.join(repoDir, rel);
+  const exists = await stat(path.join(repoDir, 'projects', id, 'src')).then(
+    () => true,
+    () => false,
+  );
+  if (exists) {
+    return {
+      ok: false,
+      error: 'もう作り始めているので、ここでは変えられません。PM に相談してください',
+    };
+  }
+  let before = null;
+  let data = {};
+  try {
+    before = await readFile(file, 'utf8');
+    data = JSON.parse(before);
+  } catch (err) {
+    if (err.code !== 'ENOENT') return { ok: false, error: 'project.json を読めませんでした' };
+  }
+  if (data?.app?.kind === kind) return { ok: true, changed: false };
+  data.app = { ...data.app, kind };
+  await writeFile(file, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  const restore = async () => {
+    await git(repoDir, ['reset', '-q', '--', rel]);
+    if (before === null) await rm(file, { force: true });
+    else await writeFile(file, before, 'utf8');
+  };
+  const add = await git(repoDir, ['add', '--', rel]);
+  if (!add.ok) {
+    await restore();
+    return { ok: false, error: `記録（add）に失敗しました：${firstLine(add.stderr)}` };
+  }
+  const msg = `[${id}] ${KIND_TEXT[kind]}`;
+  const commit = await git(repoDir, ['commit', '-m', msg, '--', rel]);
+  if (!commit.ok) {
+    await restore();
+    return {
+      ok: false,
+      error: `記録（commit）に失敗しました：${firstLine(commit.stderr || commit.stdout)}`,
+    };
+  }
+  if (!push) return { ok: true, changed: true, pushError: '' };
+  const pushed = await git(repoDir, ['push']);
+  return {
+    ok: true,
+    changed: true,
+    pushError: pushed.ok ? '' : firstLine(pushed.stderr) || 'push に失敗しました',
+  };
+}
+
+export function setProjectKind({ repoDir, id, kind, push }) {
+  const job = queue.then(() => runSetKind(repoDir, id, kind, push));
   queue = job.catch(() => {});
   return job;
 }

@@ -1,6 +1,6 @@
 // 開発ポータルのサーバー本体。createPortalServer で作り、テストからも使う
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import os from 'node:os';
@@ -16,13 +16,17 @@ import {
 import {
   listProjects,
   getProject,
+  readKindOf,
+  kindRefusal,
+  KIND_LABELS,
+  PORTAL_ID,
   listDocs,
   resolveDocFile,
   validateNewProject,
   createProjectFiles,
   removeProjectDir,
 } from './projects.js';
-import { commitNewProject } from './writeback.js';
+import { commitNewProject, setProjectKind } from './writeback.js';
 import {
   loginPage,
   homePage,
@@ -31,6 +35,7 @@ import {
   markdownPage,
   notFoundPage,
   pmPage,
+  kindCardHtml,
   pmLink,
   newProjectPage,
   chatHtml,
@@ -265,6 +270,8 @@ export function createPortalServer(options = {}) {
     if (m) return handleWishes(req, res, method, m[1], m[2]);
     m = /^\/projects\/([^/]+)\/task\/([A-Za-z0-9-]+)\/(reflect|cancel)$/.exec(pathname);
     if (m) return handleTask(req, res, method, m[1], m[2], m[3], url);
+    m = /^\/projects\/([^/]+)\/kind$/.exec(pathname);
+    if (m) return handleKind(req, res, method, m[1], url);
     if (pathname === '/projects/new') return handleNew(req, res, method);
     if (method === 'POST') return notFound(res);
 
@@ -285,12 +292,7 @@ export function createPortalServer(options = {}) {
       if (!project) return notFound(res);
       await tasks.refresh();
       const docs = await listDocs(project);
-      const opts = {};
-      // 動いているアプリがあれば、「アプリを開く」リンク（見ているホスト名＋番号）
-      const appHost = hostNameOf(req.headers.host);
-      if (appHost && project.app && tasks.appRunning(project.id)) {
-        opts.appUrl = `http://${appHost}:${project.app.port}/`;
-      }
+      const opts = await overviewOpts(req, project);
       if (m[2]) {
         // PC の「資料」タブ：選んだ資料が Markdown なら、中身を読んでその場に出す
         const cur = pickDoc(docs, url.searchParams.get('doc') ?? '');
@@ -311,6 +313,42 @@ export function createPortalServer(options = {}) {
     if (m) return handleDoc(res, repoDir, m[1], m[2], current);
 
     return notFound(res);
+  }
+
+  // 概要の画面の追加の材料：「アプリを開く」リンク（見ているホスト名＋番号）と「作る種類」の札
+  async function overviewOpts(req, project) {
+    const opts = { kind: await kindState(project) };
+    const appHost = hostNameOf(req.headers.host);
+    if (appHost && project.app && tasks.appRunning(project.id)) {
+      opts.appUrl = `http://${appHost}:${project.app.port}/`;
+    }
+    return opts;
+  }
+
+  // 「作る種類」の札の材料。ポータルは対象外（null）。lock：変えられない理由（作業が進んでいる／src ができている）
+  async function kindState(project) {
+    if (project.id === PORTAL_ID) return null;
+    await tasks.ready();
+    let lock = '';
+    if (tasks.activeTask()?.project === project.id) lock = 'task';
+    else if (
+      await stat(path.join(project.dir, 'src')).then(
+        () => true,
+        () => false,
+      )
+    )
+      lock = 'src';
+    return { value: project.kind ?? null, lock };
+  }
+
+  // PM 相談の画面（作る種類の札つき）
+  async function pmView(args) {
+    return pmPage({ ...args, kind: await kindState(args.project) });
+  }
+
+  // 依頼・まとめて作るの前に、作る種類が Web アプリに決まっているかを確かめる（決まっていれば空）
+  async function kindBlock(id) {
+    return id === PORTAL_ID ? '' : kindRefusal(await readKindOf(repoDir, id));
   }
 
   function cookie(value, maxAgeSec) {
@@ -393,6 +431,11 @@ export function createPortalServer(options = {}) {
           task,
           taskHtml: activeHtml,
           doneHtml,
+          kindHtml: kindCardHtml(project, await kindState(project), {
+            back: 'pm',
+            from,
+            embed,
+          }),
         }),
         { 'Content-Type': 'application/json; charset=utf-8' },
       );
@@ -404,7 +447,7 @@ export function createPortalServer(options = {}) {
       return send(
         res,
         200,
-        pmPage({
+        await pmView({
           project,
           chat: withDone(chat),
           status: pm.status(id),
@@ -434,7 +477,7 @@ export function createPortalServer(options = {}) {
       send(
         res,
         status,
-        pmPage({
+        await pmView({
           project,
           chat: withDone(await loadChat(dataDir, id)),
           status: pm.status(id),
@@ -488,7 +531,7 @@ export function createPortalServer(options = {}) {
       send(
         res,
         status,
-        pmPage({
+        await pmView({
           project,
           chat: withDone(await loadChat(dataDir, id)),
           status: pm.status(id),
@@ -505,6 +548,8 @@ export function createPortalServer(options = {}) {
     if (!item || item.kind !== 'request' || item.taskId || item.wishId || item.rejectedAt) {
       return refuse(400, 'この依頼は、もう頼んだか、要望に足したか、見つかりません');
     }
+    const blocked = await kindBlock(id);
+    if (blocked) return refuse(409, blocked);
     const result = await tasks.create({
       project: id,
       instruction: String(item.text).slice(0, MAX_REQUEST_TEXT),
@@ -547,7 +592,7 @@ export function createPortalServer(options = {}) {
       return send(
         res,
         409,
-        pmPage({
+        await pmView({
           project,
           chat: withDone(await loadChat(dataDir, id)),
           status: pm.status(id),
@@ -619,6 +664,8 @@ export function createPortalServer(options = {}) {
     // まとめて作る
     const picked = await pickSaved(dataDir, id, form.getAll('id'));
     if (!picked.length) return refuse(400, '作りたい要望を選んでください');
+    const blocked = await kindBlock(id);
+    if (blocked) return refuse(409, blocked);
     const result = await tasks.create({ project: id, instruction: buildBatchInstruction(picked) });
     if (result.busy) {
       return refuse(
@@ -662,7 +709,7 @@ export function createPortalServer(options = {}) {
       return send(
         res,
         400,
-        pmPage({
+        await pmView({
           project,
           chat: withDone(chat),
           status: pm.status(id),
@@ -699,7 +746,7 @@ export function createPortalServer(options = {}) {
       return send(
         res,
         400,
-        pmPage({
+        await pmView({
           project,
           chat: withDone(chat),
           status: pm.status(id),
@@ -713,6 +760,56 @@ export function createPortalServer(options = {}) {
     item.rejectedAt = new Date(now()).toISOString();
     await saveChat(dataDir, id, chat);
     return redirect(res, pmLink(id, from, embed));
+  }
+
+  // 作る種類を決める：確かめる → project.json だけを commit（と push）→ 来た画面へ戻る
+  async function handleKind(req, res, method, name, url) {
+    if (method !== 'POST') return notFound(res);
+    const project = await getProject(repoDir, name);
+    if (!project) return notFound(res);
+    const id = project.id;
+    const embed = isEmbed(url);
+    let form;
+    try {
+      form = await readForm(req, MAX_PM_BODY);
+    } catch {
+      return send(res, 400, 'Bad Request', { 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    const back = form.get('back') === 'pm' ? 'pm' : 'project';
+    const from = back === 'pm' ? cleanFrom(form.get('from')) : '';
+    const to = back === 'pm' ? pmLink(id, from, embed) : `/projects/${encodeURIComponent(id)}`;
+    const refuse = async (status, notice) => {
+      if (back === 'pm') {
+        return send(
+          res,
+          status,
+          await pmView({
+            project,
+            chat: withDone(await loadChat(dataDir, id)),
+            status: pm.status(id),
+            from,
+            notice,
+            task: taskView(req, id),
+            embed,
+          }),
+        );
+      }
+      const docs = await listDocs(project);
+      const opts = { ...(await overviewOpts(req, project)), notice };
+      const ask = { project: id, from: to };
+      return send(res, status, projectPage(project, docs, ask, liveView(req), opts));
+    };
+    const kind = form.get('kind') ?? '';
+    if (!Object.hasOwn(KIND_LABELS, kind)) return refuse(400, '作る種類が正しくありません');
+    if (id === PORTAL_ID) return refuse(400, 'ポータルには、作る種類はありません');
+    await tasks.ready();
+    if (tasks.activeTask()?.project === id) {
+      return refuse(409, '作業が進んでいる間は、作る種類を変えられません');
+    }
+    const result = await setProjectKind({ repoDir, id, kind, push: pm.push });
+    if (!result.ok) return refuse(409, result.error);
+    if (result.pushError) console.error(`push に失敗しました（${id}）：${result.pushError}`);
+    return redirect(res, to);
   }
 
   // プロジェクトを起こす：確かめる → フォルダを作る → commit → PM の最初の発言

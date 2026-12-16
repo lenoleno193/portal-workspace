@@ -42,12 +42,39 @@ async function readApp(dir) {
   }
 }
 
+// 作る種類（project.json の app.kind）。'web' か 'android'。無い・知らない値は null（未定）
+export const KIND_LABELS = { web: 'Web アプリ', android: 'スマホアプリ' };
+export const kindOf = (data) => {
+  const k = data?.app?.kind;
+  return Object.hasOwn(KIND_LABELS, k) ? k : null;
+};
+
+export async function readKind(dir) {
+  try {
+    return kindOf(JSON.parse(await readFile(path.join(dir, 'project.json'), 'utf8')));
+  } catch {
+    return null;
+  }
+}
+
+// repoDir の projects/<id> の種類。ポータルは対象外（null）
+export const readKindOf = (repoDir, id) =>
+  id === PORTAL_ID ? Promise.resolve(null) : readKind(path.join(repoDir, 'projects', id));
+
+// 作り始めてよい種類か。よければ空の文字、だめなら画面に出せる文
+export function kindRefusal(kind) {
+  if (kind === 'web') return '';
+  if (kind === 'android') return 'スマホアプリを作る機能は準備中です';
+  return '先に、作る種類（Web アプリかスマホアプリ）を決めてください';
+}
+
 async function withTitle(project) {
   if (project.id === PORTAL_ID) return project;
   return {
     ...project,
     title: (await readTitle(project.dir)) ?? project.title,
     app: await readApp(project.dir),
+    kind: await readKind(project.dir),
   };
 }
 

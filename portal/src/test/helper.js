@@ -159,7 +159,9 @@ http
   .listen(Number(process.env.PORT), '127.0.0.1');
 `;
 
-export async function makeAppEnv({ projects = { alpha: { title: 'アルファ' } } } = {}) {
+export async function makeAppEnv({
+  projects = { alpha: { title: 'アルファ', app: { kind: 'web' } } },
+} = {}) {
   const env = await makeEnv();
   const tpl = path.join(env.repoDir, 'portal', 'template', 'web');
   await mkdir(tpl, { recursive: true });

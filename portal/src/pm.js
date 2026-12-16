@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadChat, saveChat } from './chats.js';
 import { writeBack } from './writeback.js';
-import { PORTAL_ID } from './projects.js';
+import { PORTAL_ID, readKindOf } from './projects.js';
 import { fixTarget } from './target.js';
 import { runCommand } from './proc.js';
 import { splitRequests } from './requests.js';
@@ -29,7 +29,25 @@ export function pathRule(tool, repoDir, rel) {
   return `${tool}(/${abs.startsWith('/') ? abs : `/${abs}`}/**)`;
 }
 
-export function buildArgs({ text, name, from, sessionId, repoDir }) {
+// 作る種類が web でないアプリの、[依頼] を書かせない決まり（kind は 'android' か null＝未定）
+function kindRule(kind) {
+  if (kind === 'android') {
+    return (
+      'このプロジェクトは、作る種類がスマホアプリに決まっています。' +
+      '今は、スマホアプリを作る機能は準備中です。設計の相談までにして、[依頼] の塊は書かないでください。'
+    );
+  }
+  return (
+    'このプロジェクトは、作る種類（Web アプリかスマホアプリ）がまだ決まっていません。種類は持ち主が、画面の「作る種類」のボタンで決めます。' +
+    'コードを作る話になったら、まず Web アプリとスマホアプリの違いとおすすめを、そのプロジェクトの使い方に合わせて短く伝え、' +
+    '画面の「作る種類」のボタンで持ち主に決めてもらってください。' +
+    '目安：Web アプリは、スマホでも PC でも使える・開き直せば新しくなる・記録や閲覧や写真を上げるのに向く・VPN につながらないと基本使えない。' +
+    'スマホアプリは、画面を閉じている間の記録（歩数・位置など）や待ち受けに向く・更新のたびにタップが要る・今は作る機能が準備中。' +
+    '決まるまで [依頼] の塊は書かないでください。種類を勝手に決めたり、決まったことのように資料に書いたりしないでください。'
+  );
+}
+
+export function buildArgs({ text, name, from, sessionId, repoDir, kind = 'web' }) {
   const docs = docsRelPath(name);
   const where = from || '（指定なし）';
   const target = fixTarget(name);
@@ -39,12 +57,14 @@ export function buildArgs({ text, name, from, sessionId, repoDir }) {
       'ログイン確認（portal-login.js）は消さない。本物の個人情報を、テストやコードに書かない。' +
       '直す担当の 1 回の作業は 20 分までなので、依頼は小さく分けて、1 回に 1 つずつ指示を出す。\n'
     : 'コードは portal/src の中だけが対象です。\n';
-  const fixRule =
-    'コードの直しが必要なときは、直す担当（別の Claude）への指示を、返事の最後に次の形で書いてください。' +
-    '持ち主が「直す担当に頼む」ボタンを押すと、直す担当が直して、試作で見せます。' +
-    'あとでまとめて作りたいときは、同じ札の「要望に足す」ボタンで、要望の画面にためられます。' +
-    `指示は短く具体的に（何を・どこを・どう確かめるか）。${scope}` +
-    '[依頼]\n（指示の本文）\n[/依頼]';
+  const needKind = target.isApp && kind !== 'web';
+  const fixRule = needKind
+    ? kindRule(kind)
+    : 'コードの直しが必要なときは、直す担当（別の Claude）への指示を、返事の最後に次の形で書いてください。' +
+      '持ち主が「直す担当に頼む」ボタンを押すと、直す担当が直して、試作で見せます。' +
+      'あとでまとめて作りたいときは、同じ札の「要望に足す」ボタンで、要望の画面にためられます。' +
+      `指示は短く具体的に（何を・どこを・どう確かめるか）。${scope}` +
+      '[依頼]\n（指示の本文）\n[/依頼]';
   const system =
     `あなたは開発ポータルのプロジェクト「${name}」の PM です。` +
     '最初に README.md と common/rules.md と、そのプロジェクトの docs/ を読んでください。' +
@@ -144,7 +164,16 @@ export class PmRunner {
   }
 
   async #run(name, entry, chat, text, from) {
-    const args = buildArgs({ text, name, from, sessionId: chat.sessionId, repoDir: this.repoDir });
+    // 作る種類は会話の途中で決まることがあるので、毎回読み直す
+    const kind = await readKindOf(this.repoDir, name);
+    const args = buildArgs({
+      text,
+      name,
+      from,
+      sessionId: chat.sessionId,
+      repoDir: this.repoDir,
+      kind,
+    });
     const outcome = await this.#spawn(entry, args);
     const at = () => new Date(this.now()).toISOString();
     const add = (t) => chat.messages.push({ role: 'pm', text: t, at: at() });
