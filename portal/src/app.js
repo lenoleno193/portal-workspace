@@ -62,6 +62,14 @@ import { loadChat, saveChat } from './chats.js';
 import { TaskManager, STATES, hostNameOf } from './tasks.js';
 import { MAX_REQUEST_TEXT } from './requests.js';
 import { UsageMonitor, usageDisplay } from './usage.js';
+import {
+  MAX_UPLOAD_BODY,
+  IMAGE_TYPES,
+  parseMultipart,
+  checkImages,
+  saveImages,
+  resolveUpload,
+} from './uploads.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const defaultRepoDir = path.resolve(here, '..', '..');
@@ -119,7 +127,7 @@ function send(res, status, body, headers = {}) {
 const redirect = (res, to, headers = {}) => send(res, 302, '', { Location: to, ...headers });
 const notFound = (res) => send(res, 404, notFoundPage());
 
-function readForm(req, limit = MAX_BODY) {
+function readBody(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0;
     const chunks = [];
@@ -130,9 +138,13 @@ function readForm(req, limit = MAX_BODY) {
         req.destroy();
       } else chunks.push(c);
     });
-    req.on('end', () => resolve(new URLSearchParams(Buffer.concat(chunks).toString('utf8'))));
+    req.on('end', () => resolve(Buffer.concat(chunks)));
     req.on('error', reject);
   });
+}
+
+async function readForm(req, limit = MAX_BODY) {
+  return new URLSearchParams((await readBody(req, limit)).toString('utf8'));
 }
 
 // POST は、同じ出どころ（Origin の host が Host と同じ）のときだけ通す
@@ -184,7 +196,7 @@ export function createPortalServer(options = {}) {
   // 埋め込み（右の PM）・JSON・資料そのものには、左の列がない
   function needsShell(pathname, url) {
     if (url.searchParams.get('embed') === '1') return false;
-    if (/^\/usage|\/status$|^\/logout$/.test(pathname)) return false;
+    if (/^\/usage|\/status$|^\/logout$|^\/projects\/[^/]+\/uploads\//.test(pathname)) return false;
     return !pathname.startsWith('/p/') || pathname.toLowerCase().endsWith('.md');
   }
 
@@ -260,6 +272,8 @@ export function createPortalServer(options = {}) {
     }
     let m = /^\/projects\/([^/]+)\/pm(?:\/(status|cancel))?$/.exec(pathname);
     if (m) return handlePm(req, res, method, m[1], m[2], url);
+    m = /^\/projects\/([^/]+)\/uploads\/([^/]+)$/.exec(pathname);
+    if (m && method !== 'POST') return handleUpload(res, m[1], m[2]);
     m = /^\/projects\/([^/]+)\/pm\/request$/.exec(pathname);
     if (m) return handleRequest(req, res, method, m[1], url);
     m = /^\/projects\/([^/]+)\/pm\/wish$/.exec(pathname);
@@ -458,6 +472,10 @@ export function createPortalServer(options = {}) {
       );
     }
     if (method !== 'POST' || (action && action !== 'cancel')) return notFound(res);
+    // 画像つきの送信（画面の script が fetch で送る）。返事は JSON
+    if (!action && /^multipart\/form-data/i.test(req.headers['content-type'] ?? '')) {
+      return handlePmUpload(req, res, id);
+    }
 
     let form;
     try {
@@ -493,6 +511,45 @@ export function createPortalServer(options = {}) {
     const result = await pm.start(id, text, from);
     if (result.busy) return page(409, '前の返事を待っています。終わってから送ってください');
     return redirect(res, back);
+  }
+
+  async function handlePmUpload(req, res, id) {
+    const reply = (status, body) => send(res, status, JSON.stringify(body), JSON_TYPE);
+    let parsed = null;
+    try {
+      parsed = parseMultipart(await readBody(req, MAX_UPLOAD_BODY), req.headers['content-type']);
+    } catch {
+      return reply(413, {
+        ok: false,
+        error: '送る量が多すぎます（画像は 1 枚 5MB・4 枚までです）',
+      });
+    }
+    if (!parsed) return reply(400, { ok: false, error: '送る形が正しくありません' });
+    const text = (parsed.fields.get('text') ?? '').trim();
+    const from = cleanFrom(parsed.fields.get('from'));
+    const checked = checkImages(parsed.files);
+    if (!checked.ok) return reply(400, { ok: false, error: checked.error });
+    if (!text && checked.images.length === 0) return reply(200, { ok: true });
+    if (text.length > MAX_PM_TEXT) {
+      return reply(400, {
+        ok: false,
+        error: `長すぎます（${MAX_PM_TEXT} 文字までです）。分けて送ってください`,
+      });
+    }
+    const busy = { ok: false, error: '前の返事を待っています。終わってから送ってください' };
+    if (pm.status(id).running) return reply(409, busy);
+    const names = await saveImages(dataDir, id, checked.images, now());
+    const result = await pm.start(id, text, from, names);
+    if (result.busy) return reply(409, busy);
+    return reply(200, { ok: true });
+  }
+
+  // 相談で送られた画像を見せる。ログイン済みのときだけ（上で確かめ済み）。決まった形の名前だけ
+  async function handleUpload(res, id, name) {
+    const file = await resolveUpload(dataDir, id, name);
+    if (!file) return notFound(res);
+    const type = IMAGE_TYPES[path.extname(file).slice(1)];
+    return send(res, 200, await readFile(file), { 'Content-Type': type });
   }
 
   // 右の区画に入れる埋め込みの形か（?embed=1）。POST の行き先にも付けてあり、送ったあとも同じ形で返す

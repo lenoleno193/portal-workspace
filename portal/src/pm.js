@@ -8,6 +8,7 @@ import { fixTarget } from './target.js';
 import { runCommand } from './proc.js';
 import { splitRequests } from './requests.js';
 import { splitWishes } from './wishes.js';
+import { uploadDir, withImages } from './uploads.js';
 
 export const TIMEOUT_MS = 10 * 60 * 1000;
 export const LOGIN_MESSAGE =
@@ -47,7 +48,7 @@ function kindRule(kind) {
   );
 }
 
-export function buildArgs({ text, name, from, sessionId, repoDir, kind = 'web' }) {
+export function buildArgs({ text, name, from, sessionId, repoDir, dataDir, kind = 'web' }) {
   const docs = docsRelPath(name);
   const where = from || '（指定なし）';
   const target = fixTarget(name);
@@ -85,6 +86,8 @@ export function buildArgs({ text, name, from, sessionId, repoDir, kind = 'web' }
     pathRule('Edit', repoDir, docs),
     pathRule('Write', repoDir, docs),
   );
+  // 画像は、そのプロジェクトの置き場だけ読める
+  if (dataDir) args.push(pathRule('Read', dataDir, `uploads/${name}`));
   return args;
 }
 
@@ -131,15 +134,17 @@ export class PmRunner {
   }
 
   // 発言を会話に足して、裏で PM を呼ぶ。すぐ戻る。動いている最中なら { busy: true }
-  async start(name, text, from = '') {
+  async start(name, text, from = '', images = []) {
     if (this.running.has(name)) return { busy: true };
     const entry = { child: null, startedAt: this.now(), cancelled: false, timedOut: false };
     this.running.set(name, entry); // await の前に押さえて、同時の 2 つ目を防ぐ
     try {
       const chat = await loadChat(this.dataDir, name);
-      chat.messages.push({ role: 'you', text, at: new Date(this.now()).toISOString() });
+      const msg = { role: 'you', text, at: new Date(this.now()).toISOString() };
+      if (images.length) msg.images = images;
+      chat.messages.push(msg);
       await saveChat(this.dataDir, name, chat);
-      entry.done = this.#run(name, entry, chat, text, from).finally(() => {
+      entry.done = this.#run(name, entry, chat, text, from, images).finally(() => {
         this.running.delete(name);
       });
     } catch (err) {
@@ -163,15 +168,20 @@ export class PmRunner {
     await this.running.get(name)?.done;
   }
 
-  async #run(name, entry, chat, text, from) {
+  async #run(name, entry, chat, text, from, images) {
     // 作る種類は会話の途中で決まることがあるので、毎回読み直す
     const kind = await readKindOf(this.repoDir, name);
+    const dir = images.length ? uploadDir(this.dataDir, name) : '';
     const args = buildArgs({
-      text,
+      text: withImages(
+        text,
+        images.map((n) => path.join(dir, n).split(path.sep).join('/')),
+      ),
       name,
       from,
       sessionId: chat.sessionId,
       repoDir: this.repoDir,
+      dataDir: this.dataDir,
       kind,
     });
     const outcome = await this.#spawn(entry, args);

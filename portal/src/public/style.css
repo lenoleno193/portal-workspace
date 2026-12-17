@@ -93,6 +93,14 @@ details.full>summary{cursor:pointer;font-size:.85rem;color:#1f3a6e}
 .chatform{background:#f6f7f9;padding:.5em 0;display:flex;gap:.5em}
 .chatform textarea{min-height:6em;height:6em}
 .chatform .btn{flex-shrink:0;white-space:nowrap}
+.btn[hidden]{display:none}
+.thumbs{display:flex;flex-wrap:wrap;gap:.4em;margin-top:.4em}
+.thumbs:empty{display:none}
+.thumbs img{display:block;width:120px;max-width:100%;height:auto;border-radius:8px;border:1px solid #d9dde4}
+.picks{margin:0 0 .4em}
+.pick{position:relative}
+.pick img{width:80px;height:80px;object-fit:cover}
+.pickx{position:absolute;top:2px;right:2px;width:24px;height:24px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font:inherit;line-height:1;cursor:pointer}
 .ctx{background:#eaf1ff;border:1.5px solid #3b6fd4;border-radius:8px;padding:.4em .8em;font-size:.9rem}
 .tablebox{overflow-x:auto;margin:.8em 0}
 table{border-collapse:collapse;width:100%;background:#fff;font-size:.93rem;min-width:520px}

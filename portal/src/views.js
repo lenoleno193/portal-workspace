@@ -1,5 +1,6 @@
 // 画面の HTML を組み立てる（試作と同じ作り・見た目）
 import { WISH_STATES, MAX_WISH_TEXT } from './wishes.js';
+import { MAX_IMAGES, IMAGE_MAX_EDGE, UPLOAD_NAME_RE } from './uploads.js';
 
 export function esc(s) {
   return String(s).replace(
@@ -651,7 +652,19 @@ function messageHtml(m, ctx, index) {
   if (m.role !== 'you' && !note) {
     return `<div class="msg pm md">${who}${markdownHtml(m.text, ctx.project, ctx.embed)}</div>`;
   }
-  return `<div class="msg ${cls}${note ? ' note' : ''}">${note ? '' : who}${linkDocs(esc(m.text), ctx.project, ctx.embed)}</div>`;
+  return `<div class="msg ${cls}${note ? ' note' : ''}">${note ? '' : who}${linkDocs(esc(m.text), ctx.project, ctx.embed)}${thumbsHtml(m, ctx)}</div>`;
+}
+
+// 自分の発言につけた画像の小さな見本。押すと別の窓で大きく見られる
+function thumbsHtml(m, ctx) {
+  if (m.role !== 'you' || !Array.isArray(m.images) || !m.images.length) return '';
+  const imgs = m.images
+    .filter((n) => typeof n === 'string' && UPLOAD_NAME_RE.test(n))
+    .map((n) => {
+      const url = `/projects/${encodeURIComponent(ctx.project)}/uploads/${n}`;
+      return `<a href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="送った画像" loading="lazy"></a>`;
+    });
+  return imgs.length ? `<div class="thumbs">${imgs.join('')}</div>` : '';
 }
 
 // 会話の中身（画面の初めと、2 秒ごとの様子見の両方で同じものを使う）
@@ -788,10 +801,16 @@ ${err}
 <form class="chatform" method="post" action="${base}${q}"${embed ? ' target="_self"' : ''} id="sendform">
 <input type="hidden" name="from" value="${esc(from)}">
 <textarea id="t" name="text" placeholder="PM に伝えたいこと" required${status.running ? ' disabled' : ''}>${esc(draft)}</textarea>
+<input type="file" id="img" accept="image/*" multiple hidden>
+<button class="btn sub" id="imgb" type="button" hidden>画像</button>
 <button class="btn" id="sb" type="submit"${status.running ? ' disabled' : ''}>送る</button>
 </form>
+<div class="thumbs picks" id="picks"></div>
 </div>
-<script>${PM_SCRIPT.replace('__BASE__', base).replace('__EMBED__', embed ? '1' : '')}</script>`,
+<script>${PM_SCRIPT.replace('__BASE__', base)
+      .replace('__EMBED__', embed ? '1' : '')
+      .replace('__MAX_IMAGES__', String(MAX_IMAGES))
+      .replace('__MAX_EDGE__', String(IMAGE_MAX_EDGE))}</script>`,
   });
   return page.replace('</head>', `${refresh}</head>`);
 }
@@ -810,6 +829,14 @@ const PM_SCRIPT = `
   var t = document.getElementById('t');
   var sb = document.getElementById('sb');
   var from = document.querySelector('#sendform input[name=from]').value;
+  var MAX_IMAGES = __MAX_IMAGES__;
+  var MAX_EDGE = __MAX_EDGE__;
+  var form = document.getElementById('sendform');
+  var imgInput = document.getElementById('img');
+  var imgBtn = document.getElementById('imgb');
+  var picks = document.getElementById('picks');
+  var picked = [];
+  var sending = false;
   var lastChat = null;
   var lastTask = null;
   var lastDone = null;
@@ -834,6 +861,103 @@ const PM_SCRIPT = `
       document.getElementById('sendform').addEventListener('submit', function () { sessionStorage.removeItem(key); });
     } catch (e) {}
   }
+  // 画像：JS があるときだけ「画像」のボタンを出す。選んだ画像は送る前に小さな見本で並べ、1 枚ずつ外せる
+  imgBtn.hidden = false;
+  imgBtn.addEventListener('click', function () { imgInput.click(); });
+  function showImgError(text) {
+    var old = document.getElementById('imgerr');
+    if (old) old.parentNode.removeChild(old);
+    if (!text) return;
+    var e = document.createElement('div'); e.className = 'err'; e.id = 'imgerr'; e.textContent = text;
+    picks.parentNode.insertBefore(e, picks);
+  }
+  function drawPicks() {
+    picks.textContent = '';
+    picked.forEach(function (p, i) {
+      var box = document.createElement('div'); box.className = 'pick';
+      var im = document.createElement('img'); im.src = p.url; im.alt = '送る画像';
+      var x = document.createElement('button'); x.type = 'button'; x.className = 'pickx'; x.textContent = '×';
+      x.setAttribute('aria-label', '外す');
+      x.addEventListener('click', function () {
+        URL.revokeObjectURL(p.url); picked.splice(i, 1); showImgError(''); drawPicks();
+      });
+      box.appendChild(im); box.appendChild(x); picks.appendChild(box);
+    });
+    t.required = picked.length === 0;
+  }
+  imgInput.addEventListener('change', function () {
+    showImgError('');
+    var files = imgInput.files;
+    for (var k = 0; k < files.length; k++) {
+      if (picked.length >= MAX_IMAGES) { showImgError('画像は ' + MAX_IMAGES + ' 枚までです'); break; }
+      picked.push({ file: files[k], url: URL.createObjectURL(files[k]) });
+    }
+    imgInput.value = '';
+    drawPicks();
+  });
+  // 長い辺を MAX_EDGE 以下に縮めて JPEG にする（小さい PNG はそのまま。小さい画像は引き伸ばさない）
+  function shrink(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () {
+        URL.revokeObjectURL(url);
+        var w = img.naturalWidth;
+        var h = img.naturalHeight;
+        var longSide = Math.max(w, h);
+        if (file.type === 'image/png' && longSide <= MAX_EDGE && file.size <= 1048576) { resolve(file); return; }
+        var scale = Math.min(1, MAX_EDGE / longSide);
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(w * scale));
+        c.height = Math.max(1, Math.round(h * scale));
+        var g = c.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+        g.drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob(function (b) { if (b) resolve(b); else reject(new Error('縮められませんでした')); }, 'image/jpeg', 0.85);
+      };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('画像を読めませんでした')); };
+      img.src = url;
+    });
+  }
+  function setSending(on) {
+    sending = on;
+    t.disabled = sb.disabled = imgBtn.disabled = on || wasRunning;
+  }
+  function sendWithImages() {
+    showImgError('');
+    setSending(true);
+    Promise.all(picked.map(function (p) { return shrink(p.file); }))
+      .then(function (blobs) {
+        var fd = new FormData();
+        fd.append('from', from);
+        fd.append('text', t.value);
+        blobs.forEach(function (b, i) { fd.append('images', b, 'image-' + (i + 1) + (b.type === 'image/png' ? '.png' : '.jpg')); });
+        return fetch(base + (embed ? '?embed=1' : ''), { method: 'POST', body: fd, credentials: 'same-origin', cache: 'no-store' });
+      })
+      .then(function (r) {
+        return r.json().then(function (j) { return { r: r, j: j }; }, function () { return { r: r, j: null }; });
+      })
+      .then(function (x) {
+        if (x.j && x.j.ok) {
+          picked.forEach(function (p) { URL.revokeObjectURL(p.url); });
+          picked = []; t.value = ''; drawPicks();
+          try { sessionStorage.removeItem('pmdraft:' + base); } catch (e) {}
+          wasRunning = true;
+          poll();
+        } else {
+          showImgError((x.j && x.j.error) || '送れませんでした。もう一度試してください');
+        }
+      })
+      .catch(function (err) {
+        showImgError((err && err.message) || '送れませんでした。画像は 1 枚 5MB・4 枚までです');
+      })
+      .then(function () { setSending(false); });
+  }
+  form.addEventListener('submit', function (e) {
+    if (!picked.length) return;
+    e.preventDefault();
+    if (!sending) sendWithImages();
+  });
   // 描き直しても、開いていた枠（全文を見る など）は閉じ直さない
   function put(box, html) {
     var open = {};
@@ -874,7 +998,7 @@ const PM_SCRIPT = `
       var b = document.createElement('button'); b.type = 'submit'; b.className = 'btn sub sm'; b.textContent = '中止する';
       f.appendChild(h); f.appendChild(b); wait.appendChild(d); wait.appendChild(f);
     }
-    t.disabled = sb.disabled = s.running;
+    t.disabled = sb.disabled = imgBtn.disabled = s.running || sending;
     if (wasRunning && !s.running) t.focus();
     wasRunning = s.running;
   }
