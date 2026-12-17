@@ -1,4 +1,7 @@
 {
   "title": "健康管理",
-  "createdAt": "2026-12-15T14:47:33.449Z"
+  "createdAt": "2026-12-15T14:47:33.449Z",
+  "app": {
+    "kind": "android"
+  }
 }
