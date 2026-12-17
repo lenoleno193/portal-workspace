@@ -70,7 +70,7 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <body>
 <main>
 <h1>開発ポータル 設計書</h1>
-<p>2026-12-15 時点。<b>2026-12-14 に疑問 28 件と未決定を決めた</b>（決まった内容は各章に反映済み。疑問の一覧は <a href="../prototype/questions.html">questions.html</a>）。ラズパイの Claude Code 2.1.337 で確かめた内容を含む。</p>
+<p>2026-12-17 時点。<b>2026-12-14 に疑問 28 件と未決定を決めた</b>（決まった内容は各章に反映済み。疑問の一覧は <a href="../prototype/questions.html">questions.html</a>）。ラズパイの Claude Code 2.1.337 で確かめた内容を含む。</p>
 <div class="legend">
 <span><span class="badge b-ok">決定</span> 決まっていること</span>
 <span><span class="badge b-plan">案</span> 案</span>
@@ -78,7 +78,7 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <span><span class="badge b-later">第 2 段</span> 次の段階</span>
 </div>
 <nav>
-<a href="#s1">1 概要</a><a href="#s2">2 全体図</a><a href="#s3">3 URL と画面</a><a href="#s4">4 置き場と形</a><a href="#s5">5 主な流れ</a><a href="#s6">6 確認済み</a><a href="#s7">7 段階</a><a href="#s8">8 試験</a><a href="#s9">9 決めたこと</a><a href="#s10">10 要望の仕組み</a>
+<a href="#s1">1 概要</a><a href="#s2">2 全体図</a><a href="#s3">3 URL と画面</a><a href="#s4">4 置き場と形</a><a href="#s5">5 主な流れ</a><a href="#s6">6 確認済み</a><a href="#s7">7 段階</a><a href="#s8">8 試験</a><a href="#s9">9 決めたこと</a><a href="#s10">10 要望の仕組み</a><a href="#s11">11 PM に画像を送る</a>
 </nav>
 
 <h2 id="s1">1. 概要 <span class="badge b-ok">決定</span></h2>
@@ -472,6 +472,42 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <li>相談の画面とプロジェクトの画面に、「要望と作業の記録」へのリンクを、すべてのプロジェクトで置く。</li>
 <li>相談の中で PM が [要望] の塊で提案し、「要望に足す」で足す仕組みも、すべてのプロジェクトで使える。</li>
 </ul>
+
+<h2 id="s11">11. PM に画像を送る <span class="badge b-ok">決定</span> <span class="badge b-later">第 2 段</span></h2>
+<div class="summary">
+<p><b>目的</b>：どのプロジェクトの相談の画面からでも、PM に画像を見せられるようにする。</p>
+<p><b>きっかけ</b>：画像を読み取るアプリを作っていて、サンプルを PM に送りたい。画面の不具合を見せるのにも使える。2026-12-17 に持ち主が決めた。</p>
+</div>
+
+<h3>今の状態（確かめ済み）</h3>
+<ul>
+<li>画像を送る口は、どのプロジェクトにもない。</li>
+<li>相談の画面は文字の入力欄だけ。</li>
+<li>受け取りは文字だけの形式で、4KB まで。</li>
+<li>PM には文字だけを渡している。</li>
+</ul>
+
+<h3>画面と流れ <span class="badge b-ok">決定</span></h3>
+<div class="fig"><svg viewBox="0 0 440 560" role="img" aria-label="画像を送る流れ"><defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#444"/></marker></defs><line class="life" x1="44" y1="48" x2="44" y2="556"/><line class="life" x1="132" y1="48" x2="132" y2="556"/><line class="life" x1="220" y1="48" x2="220" y2="556"/><line class="life" x1="308" y1="48" x2="308" y2="556"/><line class="life" x1="396" y1="48" x2="396" y2="556"/><rect class="bx user" x="2" y="6" width="84" height="42" rx="8"/><text class="tc" x="44" y="31">持ち主</text><rect class="bx" x="90" y="6" width="84" height="42" rx="8"/><text class="tc sm" x="132" y="23">相談の</text><text class="tc sm" x="132" y="40">画面</text><rect class="bx" x="178" y="6" width="84" height="42" rx="8"/><text class="tc" x="220" y="31">ポータル</text><rect class="bx repo" x="266" y="6" width="84" height="42" rx="8"/><text class="tc sm" x="308" y="23">データの</text><text class="tc sm" x="308" y="40">置き場</text><rect class="bx pm" x="354" y="6" width="84" height="42" rx="8"/><text class="tc" x="396" y="31">PM</text><text class="tc halo sm" x="88" y="78">「画像」で選ぶ（4 枚まで）</text><line class="arrow" x1="44" y1="88" x2="128" y2="88"/><rect class="note" x="8" y="104" width="424" height="44" rx="6"/><text class="tc" x="220" y="123">ブラウザの中で、長い辺 2000px 以下の JPEG に縮める</text><text class="tc" x="220" y="140">小さな見本を並べる（1 枚ずつ外せる）</text><text class="tc halo sm" x="176" y="174">文字と画像を送る</text><line class="arrow" x1="132" y1="184" x2="216" y2="184"/><rect class="note" x="8" y="200" width="424" height="44" rx="6"/><text class="tc" x="220" y="219">ポータルが確かめる（ログイン・形式・先頭の印）</text><text class="tc" x="220" y="236">JPEG・PNG・WebP・GIF、1 枚 5MB まで</text><text class="tc halo sm" x="264" y="262">画像を保存（名前はポータルが付ける）</text><line class="arrow" x1="220" y1="272" x2="304" y2="272"/><text class="tc halo sm" x="308" y="294">文字＋「添付の画像：置き場の場所」</text><text class="tc halo sm" x="308" y="310">を付けて渡す</text><line class="arrow" x1="220" y1="320" x2="392" y2="320"/><text class="te halo sm" x="392" y="342">画像を読む</text><text class="te halo sm" x="392" y="358">（そのプロジェクトの置き場だけ）</text><line class="arrow" x1="396" y1="368" x2="312" y2="368"/><text class="tc halo sm" x="310" y="398">返事</text><line class="arrow" x1="396" y1="408" x2="224" y2="408" stroke-dasharray="6 4"/><text class="tc halo sm" x="178" y="438">返事と、画像の見本</text><line class="arrow" x1="220" y1="448" x2="136" y2="448" stroke-dasharray="6 4"/><text class="ts halo sm" x="50" y="478">発言の下に小さな見本（押すと大きく）</text><line class="arrow" x1="132" y1="488" x2="48" y2="488" stroke-dasharray="6 4"/><rect class="note" x="8" y="504" width="424" height="44" rx="6"/><text class="tc" x="220" y="523">画像を見せるのはログインしているときだけ</text><text class="tc" x="220" y="540">置き場の画像は、自動では消さない</text></svg><p class="cap">実線は依頼、点線は返事。画像は置き場に入れ、PM には場所だけを渡す。</p></div>
+<ul>
+<li>入力欄の横に「画像」のボタンを置く。スマホの写真・スクリーンショットを選べる。</li>
+<li>送る前に小さな見本を並べ、1 枚ずつ外せる。文字なしで画像だけでも送れる。</li>
+</ul>
+
+<h3>決まりごと <span class="badge b-ok">決定</span></h3>
+<div class="tablebox"><table class="narrow">
+<tr><th>項目</th><th>決まり</th></tr>
+<tr><td>枚数</td><td>1 回に 4 枚まで。</td></tr>
+<tr><td>送る前の縮め方</td><td>ブラウザの中で、長い辺 2000px 以下に縮めて JPEG にする。PNG で透明があるもの・小さいものは、そのまま PNG でもよい。通信量と大きさの上限を抑えるため。</td></tr>
+<tr><td>大きさの上限</td><td>1 枚 5MB まで。</td></tr>
+<tr><td>受け付ける形式</td><td>JPEG・PNG・WebP・GIF。中身の先頭の印でも画像か確かめる。</td></tr>
+<tr><td>置き場所</td><td>ラズパイのデータの置き場（PORTAL_DATA_DIR）の下に、プロジェクトごとに保存する。名前はポータルが付ける。</td></tr>
+<tr><td>リポジトリ</td><td>GitHub には入れない（README の「動作データは入れない」に従う）。</td></tr>
+<tr><td>消すこと</td><td>自動では消さない。</td></tr>
+<tr><td>PM への渡し方</td><td>送った文字の後ろに「添付の画像：（置き場の場所）」を付けて渡す。PM には、そのプロジェクトの画像の置き場だけを読む許可を足す。PM は画像を読んで答える。</td></tr>
+<tr><td>会話の表示</td><td>自分の発言の下に小さな見本を出し、押すと大きく見られる。画像を見せるのはログインしているときだけ。</td></tr>
+<tr><td>今回は外す</td><td>直す担当やアプリ自身に画像を渡すこと。テストやコードに本物の個人情報を書かない決まりがあるため。必要になったら別に相談する。</td></tr>
+</table></div>
 
 </main>
 </body>
