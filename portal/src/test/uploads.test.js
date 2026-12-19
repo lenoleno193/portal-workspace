@@ -196,6 +196,12 @@ test('相談の画面：画像のボタン・見本の場所。script は構文�
   assert.match(html, /<input type="file" id="img" accept="image\/\*" multiple hidden>/);
   assert.match(html, /id="imgb"[^>]*hidden>画像</);
   assert.match(html, /id="picks"/);
+  // 音声のボタン：画像の下に縦 2 段。最初は hidden（JS が出す）
+  assert.match(html, /id="voiceb"[^>]*hidden>音声</);
+  assert.match(
+    html,
+    /<div class="btncol"><button[^>]*id="imgb"[^>]*>画像<\/button>\s*<button[^>]*id="voiceb"[^>]*>音声<\/button><\/div>/,
+  );
   assert.equal(IMAGE_MAX_EDGE, 1568);
   const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   assert.ok(scripts.length > 0);

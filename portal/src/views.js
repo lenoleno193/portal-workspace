@@ -802,7 +802,8 @@ ${err}
 <input type="hidden" name="from" value="${esc(from)}">
 <textarea id="t" name="text" placeholder="PM に伝えたいこと" required${status.running ? ' disabled' : ''}>${esc(draft)}</textarea>
 <input type="file" id="img" accept="image/*" multiple hidden>
-<button class="btn sub" id="imgb" type="button" hidden>画像</button>
+<div class="btncol"><button class="btn sub" id="imgb" type="button" hidden>画像</button>
+<button class="btn sub" id="voiceb" type="button" hidden>音声</button></div>
 <button class="btn" id="sb" type="submit"${status.running ? ' disabled' : ''}>送る</button>
 </form>
 <div class="thumbs picks" id="picks"></div>
@@ -861,6 +862,64 @@ const PM_SCRIPT = `
       document.getElementById('sendform').addEventListener('submit', function () { sessionStorage.removeItem(key); });
     } catch (e) {}
   }
+  // 音声：JS があるときだけ「音声」のボタンを出す。話した言葉は、入力欄のカーソルの位置に足す（今ある文字は消さない）
+  var voiceBtn = document.getElementById('voiceb');
+  var rec = null;
+  var listening = false;
+  var placeholder0 = t.placeholder;
+  voiceBtn.hidden = false;
+  function showVoiceError(text) {
+    var old = document.getElementById('voiceerr');
+    if (old) old.parentNode.removeChild(old);
+    if (!text) return;
+    var e = document.createElement('div'); e.className = 'err'; e.id = 'voiceerr'; e.textContent = text;
+    form.parentNode.insertBefore(e, form);
+  }
+  function voiceUnavailable() {
+    showVoiceError('この画面では音声のボタンが使えません。キーボードのマイクで話してください');
+    t.focus();
+  }
+  function setListening(on) {
+    listening = on;
+    voiceBtn.textContent = on ? '止める' : '音声';
+    voiceBtn.className = on ? 'btn rec' : 'btn sub';
+    if (!on) t.placeholder = placeholder0;
+  }
+  function addAtCursor(text) {
+    var s = t.selectionStart; var e = t.selectionEnd;
+    if (typeof s !== 'number') { s = e = t.value.length; }
+    t.value = t.value.slice(0, s) + text + t.value.slice(e);
+    t.selectionStart = t.selectionEnd = s + text.length;
+    t.dispatchEvent(new Event('input'));
+  }
+  voiceBtn.addEventListener('click', function () {
+    if (listening && rec) { rec.stop(); return; }
+    showVoiceError('');
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR || !window.isSecureContext) { voiceUnavailable(); return; }
+    var failed = false;
+    try {
+      rec = new SR();
+      rec.lang = 'ja-JP';
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.onresult = function (ev) {
+        var interim = '';
+        for (var i = ev.resultIndex; i < ev.results.length; i++) {
+          var r = ev.results[i];
+          if (r.isFinal) { addAtCursor(r[0].transcript); } else { interim += r[0].transcript; }
+        }
+        t.placeholder = interim || placeholder0;
+      };
+      rec.onerror = function () { failed = true; voiceUnavailable(); };
+      rec.onend = function () { setListening(false); if (!failed) t.focus(); };
+      rec.start();
+      setListening(true);
+    } catch (err) {
+      setListening(false);
+      voiceUnavailable();
+    }
+  });
   // 画像：JS があるときだけ「画像」のボタンを出す。選んだ画像は送る前に小さな見本で並べ、1 枚ずつ外せる
   imgBtn.hidden = false;
   imgBtn.addEventListener('click', function () { imgInput.click(); });
