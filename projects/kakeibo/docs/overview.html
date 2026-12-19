@@ -69,7 +69,7 @@
   <tr><td>妻</td><td>見るだけ</td><td>読み取り専用</td></tr>
 </table>
 </div>
-<p class="cap">ログインの仕組みは「あとで別に決めること」（10 章）。</p>
+<p class="cap">ログインの仕組みは「あとで別に決めること」（12 章）。</p>
 
 <h2>3. 全体の姿（誰が何をするか）</h2>
 <div class="fig">
@@ -190,12 +190,13 @@
   <tr><th>言葉</th><th>使う場面</th></tr>
   <tr><td>新規作成</td><td>項目を新しく作る</td></tr>
   <tr><td>編集</td><td>項目の中身を変える</td></tr>
-  <tr><td>内訳を追加</td><td>項目の下に内訳を入れる</td></tr>
-  <tr><td>紐づけ</td><td>項目を親につなぐ</td></tr>
+  <tr><td>内訳を追加</td><td>項目の下に内訳を入れる。その場で新しい支出の項目を作って子にする</td></tr>
+  <tr><td>紐づけ</td><td>項目を親につなぐ。先に作った支出の項目を子にする（「内訳を追加」と同じ「子」になる）</td></tr>
   <tr><td>紐づけ解除</td><td>親とのつながりを外す</td></tr>
   <tr><td>削除</td><td>項目を消す（子ごと）</td></tr>
-  <tr><td>上に移動</td><td>並びを 1 つ上へ</td></tr>
-  <tr><td>下に移動</td><td>並びを 1 つ下へ</td></tr>
+  <tr><td>上に移動</td><td>同じ親の中で、内訳の並びを 1 つ上へ入れ替える（金額は変わらない）</td></tr>
+  <tr><td>下に移動</td><td>同じ親の中で、内訳の並びを 1 つ下へ入れ替える（金額は変わらない）</td></tr>
+  <tr><td>収入の下の収入</td><td>収入の下に収入は置かない（今のまま）</td></tr>
   <tr><td>戻る</td><td>しぼった画面から全体の画面へ</td></tr>
   <tr><td>未割り当て</td><td>全体の額のうち、内訳で使い道が決まっていない額</td></tr>
   <tr><td>財源が未設定です</td><td>親をたどった先が収入でない支出に出す言葉</td></tr>
@@ -281,7 +282,73 @@
   </ul>
 </div>
 
-<h2>10. あとで別に決めること（今回は作らない）</h2>
+<h2>10. 画面の流れ（決まった）</h2>
+<div class="fig">
+<svg viewBox="0 0 700 300" role="img" aria-label="表紙の「はじめる」でメニューに進み、メニューから新規作成・一覧・履歴・検索の各画面に進む図">
+  <defs>
+    <marker id="ah5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52606d"/>
+    </marker>
+  </defs>
+  <rect x="10" y="100" width="170" height="100" rx="12" fill="#fef3e2" stroke="#b45309" stroke-width="2"/>
+  <text x="95" y="132" text-anchor="middle" font-size="15" font-weight="700">表紙</text>
+  <text x="95" y="156" text-anchor="middle" font-size="12">イラスト・「家計簿」</text>
+  <text x="95" y="174" text-anchor="middle" font-size="12">最終更新日・はじめる</text>
+  <rect x="250" y="100" width="150" height="100" rx="12" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="325" y="156" text-anchor="middle" font-size="15" font-weight="700">メニュー</text>
+  <rect x="490" y="10" width="200" height="56" rx="8" fill="#fff" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="590" y="44" text-anchor="middle" font-size="14" font-weight="700">新規作成</text>
+  <rect x="490" y="86" width="200" height="56" rx="8" fill="#fff" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="590" y="120" text-anchor="middle" font-size="14" font-weight="700">一覧</text>
+  <rect x="490" y="162" width="200" height="56" rx="8" fill="#fff" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="590" y="196" text-anchor="middle" font-size="14" font-weight="700">履歴</text>
+  <rect x="490" y="238" width="200" height="56" rx="8" fill="#fff" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="590" y="272" text-anchor="middle" font-size="14" font-weight="700">検索</text>
+  <line x1="182" y1="150" x2="248" y2="150" stroke="#52606d" stroke-width="2" marker-end="url(#ah5)"/>
+  <text x="215" y="140" text-anchor="middle" font-size="11">はじめる</text>
+  <line x1="402" y1="135" x2="488" y2="40" stroke="#52606d" stroke-width="2" marker-end="url(#ah5)"/>
+  <line x1="402" y1="145" x2="488" y2="114" stroke="#52606d" stroke-width="2" marker-end="url(#ah5)"/>
+  <line x1="402" y1="158" x2="488" y2="188" stroke="#52606d" stroke-width="2" marker-end="url(#ah5)"/>
+  <line x1="402" y1="168" x2="488" y2="262" stroke="#52606d" stroke-width="2" marker-end="url(#ah5)"/>
+</svg>
+<p class="cap">表紙 → メニュー → 各画面。表紙には未割り当てのお知らせは出さない。</p>
+</div>
+<div class="tablewrap">
+<table>
+  <tr><th>画面</th><th>中身</th></tr>
+  <tr><td>表紙</td><td>イラスト・タイトル「家計簿」・最終更新日・「はじめる」ボタン。未割り当てのお知らせなどは出さない</td></tr>
+  <tr><td>メニュー</td><td>「はじめる」で進む。新規作成・一覧・履歴・検索</td></tr>
+  <tr><td>履歴</td><td>1 か月・半年・1 年などの期間でしぼって、その間の収入の合計・割り当て済み・未割り当てを見る</td></tr>
+  <tr><td>検索</td><td>名前や分類で項目を探す</td></tr>
+  <tr><td>未割り当てのお知らせ</td><td>一覧や履歴で見せる</td></tr>
+</table>
+</div>
+<h3>表紙のイラスト</h3>
+<div class="card">
+  <ul>
+    <li>持ち主が ChatGPT で作って、あとで渡す。それまでは仮の枠でよい。</li>
+    <li>案：小さな家と財布とコイン、落ち着いた色（くすんだ緑・生成り・淡い黄色）、文字なし、横長 3:2。</li>
+  </ul>
+</div>
+
+<h2>11. これから足したいこと（実装の順番）</h2>
+<div class="tablewrap">
+<table>
+  <tr><th class="num">順</th><th>内容</th><th>くわしく</th></tr>
+  <tr><td class="num">1</td><td>試作の作り直し</td><td>今の考え方と言葉で作り直す</td></tr>
+  <tr><td class="num">2</td><td>表紙とメニュー</td><td>10 章の画面の流れ</td></tr>
+  <tr><td class="num">3</td><td>木の形の一覧</td><td>全部の項目を親子の形で 1 画面に出す。たたむ・開くができる</td></tr>
+  <tr><td class="num">4</td><td>前回をまるごと写す</td><td>前回の収入の内訳を写して新しく作る（「同じなら増えた分は余る」がすぐ見える）</td></tr>
+  <tr><td class="num">5</td><td>履歴と検索</td><td>履歴は期間でしぼる</td></tr>
+  <tr><td class="num">6</td><td>比べる画面</td><td>7 章のとおり</td></tr>
+  <tr><td class="num">7</td><td>見せるだけの画面</td><td>ボタンを隠して数字だけ出す。妻が読み取り専用で入ったときの画面にもなる</td></tr>
+  <tr><td class="num">8</td><td>割合の帯</td><td>内訳ごとの割合を横の帯で出す</td></tr>
+  <tr><td class="num">9</td><td>レシートの読み取り</td><td>写真から日付・店・合計（できれば品目）を読み、支出の項目にする。読んだ結果を確かめてから登録する。何で読むかは別に相談</td></tr>
+  <tr><td class="num">10</td><td>長いレシート</td><td>何枚かに分けて撮り、つなげて読む（9 のあと）</td></tr>
+</table>
+</div>
+
+<h2>12. あとで別に決めること（今回は作らない）</h2>
 <div class="card todo">
   <ul>
     <li>本番は、試作とは別の URL・データ・家計簿専用のログイン（管理用と読み取り専用の 2 つ）にする。</li>
