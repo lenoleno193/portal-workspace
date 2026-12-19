@@ -95,13 +95,13 @@ test('未ログインの API 風（/api/）は 401。リダイレクトしない
     assert.ok(!r.headers.location);
   }));
 
-test('ログイン済みなら一覧が出る。守りの見出しも付く', () =>
+test('ログイン済みなら表紙が出る。守りの見出しも付く', () =>
   withApp(async ({ get, portal }) => {
     const r = await get('/', { Cookie: `other=1; ${COOKIE}=good` });
     assert.equal(r.status, 200);
     assert.match(r.headers['content-type'], /text\/html/);
     assert.match(r.text, /<h1>テスト<\/h1>/);
-    assert.match(r.text, /新規作成/);
+    assert.match(r.text, /はじめる/);
     assert.match(r.text, /name="viewport"/);
     assert.equal(r.headers['x-content-type-options'], 'nosniff');
     assert.equal(r.headers['cache-control'], 'no-store');

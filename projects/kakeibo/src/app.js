@@ -14,7 +14,16 @@ import {
   unlink,
   updateItem,
 } from './model.js';
-import { deletePage, formPage, itemPage, linkPage, listPage } from './view.js';
+import {
+  coverPage,
+  deletePage,
+  formPage,
+  itemPage,
+  linkPage,
+  listPage,
+  menuPage,
+  messagePage,
+} from './view.js';
 
 const HOST_RE = /^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:\d{1,5})?$/;
 const CSP =
@@ -52,7 +61,7 @@ function readForm(req) {
 // options: { title, dataDir, portalUrl, portalPort, cookieName, fetchImpl, now }
 export function createAppServer(options = {}) {
   const title = options.title || 'アプリ';
-  const store = createStore(options.dataDir);
+  const store = createStore(options.dataDir, { now: options.clock });
   const portalPort = Number(options.portalPort) || 8800;
   const portalUrl = options.portalUrl ?? `http://127.0.0.1:${portalPort}`;
   const cookieName = options.cookieName ?? `portal_sid_${portalPort}`;
@@ -76,15 +85,20 @@ export function createAppServer(options = {}) {
 
   // GET の画面
   async function showPage(path, ctx) {
+    if (path === '/') return [200, coverPage({ title, savedAt: await store.lastSaved() })];
+    if (path === '/menu') return [200, menuPage({ title })];
+    if (path === '/history' || path === '/search') {
+      return [200, messagePage(title, '準備中です', '/menu')];
+    }
     const items = await store.read();
-    if (path === '/') return [200, listPage({ title, items })];
+    if (path === '/list') return [200, listPage({ title, items })];
     if (path === '/new') {
       const page = formPage({
         title,
         heading: '新規作成',
         action: '/items',
         submit: '新規作成',
-        cancel: '/',
+        cancel: '/menu',
       });
       return [200, page];
     }
@@ -153,7 +167,7 @@ export function createAppServer(options = {}) {
         case 'unlink':
           return unlink(items, id);
         case 'delete':
-          back = parent ? `/items/${parent}` : '/';
+          back = parent ? `/items/${parent}` : '/list';
           return removeItem(items, id);
         default:
           if (referer) back = referer;
@@ -175,7 +189,7 @@ export function createAppServer(options = {}) {
         action: '/items',
         values: form,
         submit: '新規作成',
-        cancel: '/',
+        cancel: '/menu',
         error: err.message,
       });
     }
@@ -238,7 +252,7 @@ export function createAppServer(options = {}) {
         try {
           const r = new URL(req.headers.referer);
           const same = r.host === req.headers.host;
-          if (same && (r.pathname === '/' || /^\/items\/[0-9a-f-]{36}$/.test(r.pathname))) {
+          if (same && (r.pathname === '/list' || /^\/items\/[0-9a-f-]{36}$/.test(r.pathname))) {
             referer = r.pathname;
           }
         } catch {

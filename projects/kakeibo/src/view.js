@@ -23,32 +23,39 @@ const WARN = '財源が未設定です';
 
 const STYLE = `
 * { box-sizing: border-box; }
-body { margin: 0; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; line-height: 1.7; color: #1f2933; background: #f5f7fa; font-size: 16px; }
-main { max-width: 720px; margin: 0 auto; padding: 16px 14px 48px; }
+body { margin: 0; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; line-height: 1.7; color: #2f3a33; background: #f7f3e8; font-size: 16px; }
+main { max-width: 720px; margin: 0 auto; padding: 24px 18px 56px; }
 h1 { font-size: 1.4rem; margin: 8px 0; }
 h2 { font-size: 1.1rem; margin: 20px 0 8px; }
 .sub { color: #52606d; font-size: 0.9rem; margin: 0 0 8px; }
-.card { background: #fff; border: 1px solid #cbd2d9; border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
-.big { background: #fef3e2; border: 2px solid #b45309; border-radius: 12px; padding: 14px; margin: 12px 0; text-align: center; }
+.card { background: #fff; border: 1px solid #d9d3bf; border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+.big { background: #fbf0c8; border: 2px solid #8a6a12; border-radius: 12px; padding: 14px; margin: 12px 0; text-align: center; }
 .big .label { font-size: 0.95rem; color: #52606d; }
 .big .value { font-size: 2.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-.big .note { font-size: 1rem; color: #b45309; font-weight: 700; }
+.big .note { font-size: 1rem; color: #8a6a12; font-weight: 700; }
 .num { font-variant-numeric: tabular-nums; font-weight: 700; }
-.warn { display: inline-block; background: #fef3e2; color: #b45309; border: 1px solid #b45309; border-radius: 99px; padding: 0 10px; font-size: 0.85rem; }
-.tag { display: inline-block; font-size: 0.8rem; padding: 0 8px; border-radius: 99px; color: #fff; background: #2f6fb3; margin-right: 6px; }
-.tag.income { background: #1f7a5c; }
+.warn { display: inline-block; background: #fbf0c8; color: #8a6a12; border: 1px solid #8a6a12; border-radius: 99px; padding: 0 10px; font-size: 0.85rem; }
+.tag { display: inline-block; font-size: 0.8rem; padding: 0 8px; border-radius: 99px; color: #fff; background: #7a8f7f; margin-right: 6px; }
+.tag.income { background: #5f7f6a; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-a.btn, button { display: inline-block; min-height: 44px; padding: 8px 16px; font-size: 1rem; border: 1px solid #1f7a5c; border-radius: 8px; background: #fff; color: #1f7a5c; text-decoration: none; cursor: pointer; font-family: inherit; }
-button.main, a.btn.main { background: #1f7a5c; color: #fff; }
+a.btn, button { display: inline-block; min-height: 44px; padding: 8px 16px; font-size: 1rem; border: 1px solid #5f7f6a; border-radius: 8px; background: #fff; color: #5f7f6a; text-decoration: none; cursor: pointer; font-family: inherit; }
+button.main, a.btn.main { background: #5f7f6a; color: #fff; }
 button.danger { border-color: #9b2c2c; color: #9b2c2c; }
 form { margin: 0; }
+.cover { text-align: center; padding-top: 24px; }
+/* 画像に差し替えるときは、background-image を指定する */
+.illust { aspect-ratio: 3 / 2; width: 100%; border: 2px dashed #9db0a2; border-radius: 16px; background: #fbf0c8 center / cover no-repeat; }
+.cover h1 { font-size: 2rem; margin: 24px 0 8px; }
+.cover .row { justify-content: center; margin-top: 24px; }
+.menu { display: grid; gap: 14px; margin-top: 24px; }
+.menu a.btn { text-align: center; padding: 16px; font-size: 1.1rem; }
 label { display: block; margin: 12px 0 4px; font-weight: 700; }
 input, select, textarea { width: 100%; min-height: 44px; padding: 8px; font-size: 1rem; border: 1px solid #9aa5b1; border-radius: 8px; font-family: inherit; background: #fff; }
 .err { background: #fde8e8; border: 1px solid #9b2c2c; border-radius: 8px; padding: 8px 12px; margin: 10px 0; }
 ul.tree { list-style: none; margin: 0; padding-left: 0; }
-ul.tree ul { list-style: none; padding-left: 14px; margin: 0; border-left: 3px solid #cbd2d9; }
+ul.tree ul { list-style: none; padding-left: 14px; margin: 0; border-left: 3px solid #d9d3bf; }
 li.node { margin: 8px 0; }
-.node-box { background: #fff; border: 1px solid #cbd2d9; border-radius: 10px; padding: 8px 12px; }
+.node-box { background: #fff; border: 1px solid #d9d3bf; border-radius: 10px; padding: 8px 12px; }
 .node-box .row { margin: 4px 0 0; }
 .node-box a.btn, .node-box button { min-height: 40px; padding: 4px 12px; font-size: 0.9rem; }
 `;
@@ -71,7 +78,7 @@ ${body}
 `;
 }
 
-const header = (title) => (title ? `<p class="sub"><a href="/">${esc(title)}</a></p>` : '');
+const header = (title) => (title ? `<p class="sub"><a href="/menu">${esc(title)}</a></p>` : '');
 const errBox = (msg) => (msg ? `<div class="err" role="alert">${esc(msg)}</div>` : '');
 const post = (action, label, cls = '', extra = '') =>
   `<form method="post" action="${esc(action)}">${extra}<button class="${cls}">${esc(label)}</button></form>`;
@@ -170,7 +177,7 @@ export function itemPage({ title, items, id, error }) {
   const it = findItem(items, id);
   const left = unallocated(items, id);
   const kids = childrenOf(items, id);
-  const back = it.parentId ? `/items/${it.parentId}` : '/';
+  const back = it.parentId ? `/items/${it.parentId}` : '/list';
   const parent = it.parentId ? findItem(items, it.parentId) : null;
   const tree = kids.length
     ? `<ul class="tree">${kids.map((k) => node(items, k)).join('')}</ul>`
@@ -241,8 +248,44 @@ function removedCount(items, id) {
   return items.length - n;
 }
 
-export const messagePage = (title, msg) =>
+export const messagePage = (title, msg, back = '/list') =>
   layout(
     title,
-    `${header(title)}<h1>${esc(msg)}</h1><div class="row"><a class="btn" href="/">戻る</a></div>`,
+    `${header(title)}<h1>${esc(msg)}</h1><div class="row"><a class="btn" href="${esc(back)}">戻る</a></div>`,
   );
+
+// 最終更新日（データを最後に保存した日）。日時が無い・読めないときは空の文字
+export function formatSavedDate(iso) {
+  const d = typeof iso === 'string' ? new Date(iso) : null;
+  if (!d || Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+}
+
+// 表紙：イラストの枠（横長 3:2）・タイトル・最終更新日・はじめる
+export function coverPage({ title, savedAt }) {
+  const date = formatSavedDate(savedAt);
+  const name = title || '家計簿';
+  return layout(
+    name,
+    `<div class="cover">
+<div class="illust" role="img" aria-label="イラストの場所"></div>
+<h1>${esc(name)}</h1>
+<p class="sub">最終更新日：${date ? esc(date) : 'まだありません'}</p>
+<div class="row"><a class="btn main" href="/menu">はじめる</a></div>
+</div>`,
+  );
+}
+
+// メニュー：新規作成・一覧・履歴・検索
+export function menuPage({ title }) {
+  return layout(
+    `メニュー - ${title}`,
+    `<h1>${esc(title)}</h1>
+<nav class="menu">
+<a class="btn main" href="/new">新規作成</a>
+<a class="btn" href="/list">一覧</a>
+<a class="btn" href="/history">履歴</a>
+<a class="btn" href="/search">検索</a>
+</nav>`,
+  );
+}

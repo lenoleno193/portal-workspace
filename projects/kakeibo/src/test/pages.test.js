@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createAppServer } from '../app.js';
-import { yen } from '../view.js';
+import { formatSavedDate, yen } from '../view.js';
 
 const COOKIE = 'c';
 
@@ -59,14 +59,63 @@ test('金額は 3 桁ごとにカンマ', () => {
   assert.equal(yen(-1000), '-1,000');
 });
 
+test('最終更新日の出し方：日時があれば「年月日」、無い・読めないときは空', () => {
+  assert.equal(formatSavedDate(new Date(2026, 0, 5, 12).toISOString()), '2026年1月5日');
+  assert.equal(formatSavedDate(new Date(2026, 11, 20, 9).toISOString()), '2026年12月20日');
+  for (const bad of [null, undefined, '', 'ばつ', 123]) assert.equal(formatSavedDate(bad), '');
+});
+
+test('表紙：データが無いときは「まだありません」。null や undefined は出ない', () =>
+  withApp(async ({ get }) => {
+    const r = await get('/');
+    assert.equal(r.status, 200);
+    noNull(r.text);
+    assert.match(r.text, /class="illust"/);
+    assert.match(r.text, /<h1>テスト家計簿<\/h1>/);
+    assert.match(r.text, /最終更新日：まだありません/);
+    assert.match(r.text, /href="\/menu">はじめる</);
+    assert.doesNotMatch(r.text, /未割り当て|財源/);
+  }));
+
+test('表紙：保存すると最終更新日が出る。お知らせは出ない', () =>
+  withApp(async ({ get, make }) => {
+    await make({ name: '支出旅行', kind: 'expense', amount: '200' });
+    const r = await get('/');
+    assert.match(r.text, /最終更新日：\d{4}年\d{1,2}月\d{1,2}日/);
+    assert.doesNotMatch(r.text, /未割り当て|財源が未設定/);
+    noNull(r.text);
+  }));
+
+test('メニュー：新規作成・一覧・履歴・検索。履歴と検索は「準備中です」', () =>
+  withApp(async ({ get }) => {
+    const m = await get('/menu');
+    for (const [href, label] of [
+      ['/new', '新規作成'],
+      ['/list', '一覧'],
+      ['/history', '履歴'],
+      ['/search', '検索'],
+    ]) {
+      assert.match(m.text, new RegExp(`href="${href}">${label}<`));
+    }
+    for (const p of ['/history', '/search']) {
+      const r = await get(p);
+      assert.equal(r.status, 200);
+      assert.match(r.text, /準備中です/);
+    }
+  }));
+
 test('画面に null や undefined が出ない（空の一覧・任意の欄が空・表示名なし）', () =>
   withApp(async ({ get, make }) => {
-    const empty = await get('/');
+    const empty = await get('/list');
     noNull(empty.text);
     const a = await make({ name: '収入A', kind: 'income', amount: '1000' });
     const b = await make({ name: '支出B', kind: 'expense', amount: '300' }, `/items/${a}/child`);
     for (const p of [
       '/',
+      '/menu',
+      '/list',
+      '/history',
+      '/search',
       '/new',
       `/items/${a}`,
       `/items/${a}/edit`,
@@ -85,7 +134,7 @@ test('画面に null や undefined が出ない（空の一覧・任意の欄が
 test('表示名が無くても null と出ない', () =>
   withApp(
     async ({ get }) => {
-      const r = await get('/');
+      const r = await get('/list');
       noNull(r.text);
       assert.match(r.text, /<h1>アプリ<\/h1>/);
     },
@@ -100,7 +149,7 @@ test('作る・開く・内訳を追加：未割り当てが大きく出て、�
     assert.match(page.text, /class="big"[\s\S]*700,000円/);
     assert.match(page.text, /支出B/);
     assert.match(page.text, /内訳を追加/);
-    const list = await get('/');
+    const list = await get('/list');
     assert.match(list.text, /1,000,000円/);
     assert.doesNotMatch(list.text, /財源が未設定です/);
     const saved = JSON.parse(await readFile(path.join(dir, 'kakeibo.json'), 'utf8'));
@@ -114,14 +163,14 @@ test('マイナスなら「〇〇円多く出ています」と出る', () =>
     const page = await get(`/items/${a}`);
     assert.match(page.text, /-500円/);
     assert.match(page.text, /500円多く出ています/);
-    assert.match((await get('/')).text, /500円多く出ています/);
+    assert.match((await get('/list')).text, /500円多く出ています/);
   }));
 
 test('財源の警告：親が無い支出に出て、収入に紐づけると消える', () =>
   withApp(async ({ get, post, make }) => {
     const income = await make({ name: '収入A', kind: 'income', amount: '1000' });
     const e = await make({ name: '支出旅行', kind: 'expense', amount: '200' });
-    assert.match((await get('/')).text, /財源が未設定です/);
+    assert.match((await get('/list')).text, /財源が未設定です/);
     assert.match((await get(`/items/${e}`)).text, /財源が未設定です/);
     const r = await post(`/items/${e}/link`, { parentId: income });
     assert.equal(r.status, 303);
@@ -155,7 +204,7 @@ test('入力の誤りは同じ画面に理由を出し、入れた値を残す�
     assert.equal(r.status, 400);
     assert.match(r.text, /円の整数/);
     assert.match(r.text, /value="支出&#60;B&#62;"/);
-    assert.doesNotMatch((await get('/')).text, /支出B/);
+    assert.doesNotMatch((await get('/list')).text, /支出B/);
   }));
 
 test('削除：確認は画面の中。子ごと消える。ブラウザの確認の窓は使わない', () =>
