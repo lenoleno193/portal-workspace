@@ -1,0 +1,206 @@
+// 画面とデータの保存を、実際に HTTP で確かめる（ログインは偽の確認で通す）
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { createAppServer } from '../app.js';
+import { yen } from '../view.js';
+
+const COOKIE = 'c';
+
+async function withApp(fn, { title = 'テスト家計簿' } = {}) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'kakeibo-'));
+  const app = createAppServer({
+    title,
+    dataDir: dir,
+    cookieName: COOKIE,
+    fetchImpl: async () => ({ status: 204 }),
+  });
+  await new Promise((r) => app.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${app.address().port}`;
+  const headers = { Cookie: `${COOKIE}=ok`, Origin: base };
+  const get = async (p) => {
+    const r = await fetch(base + p, { headers });
+    return { status: r.status, text: await r.text() };
+  };
+  const post = async (p, form = {}, extra = {}) => {
+    const r = await fetch(base + p, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { ...headers, ...extra, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams(form).toString(),
+    });
+    return { status: r.status, location: r.headers.get('location'), text: await r.text() };
+  };
+  // 作って、移動先の id を返す
+  const make = async (form, p = '/items') => {
+    const r = await post(p, form);
+    assert.equal(r.status, 303);
+    return r.location.split('/').pop();
+  };
+  try {
+    await fn({ get, post, make, dir });
+  } finally {
+    await new Promise((r) => app.close(r));
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+const noNull = (text) => {
+  assert.doesNotMatch(text, /\bnull\b/);
+  assert.doesNotMatch(text, /undefined/);
+  assert.doesNotMatch(text, /NaN/);
+};
+
+test('金額は 3 桁ごとにカンマ', () => {
+  assert.equal(yen(0), '0');
+  assert.equal(yen(1234567), '1,234,567');
+  assert.equal(yen(-1000), '-1,000');
+});
+
+test('画面に null や undefined が出ない（空の一覧・任意の欄が空・表示名なし）', () =>
+  withApp(async ({ get, make }) => {
+    const empty = await get('/');
+    noNull(empty.text);
+    const a = await make({ name: '収入A', kind: 'income', amount: '1000' });
+    const b = await make({ name: '支出B', kind: 'expense', amount: '300' }, `/items/${a}/child`);
+    for (const p of [
+      '/',
+      '/new',
+      `/items/${a}`,
+      `/items/${a}/edit`,
+      `/items/${a}/child`,
+      `/items/${a}/delete`,
+      `/items/${b}`,
+      `/items/${b}/edit`,
+      `/items/${b}/link`,
+    ]) {
+      const r = await get(p);
+      assert.equal(r.status, 200, p);
+      noNull(r.text);
+    }
+  }));
+
+test('表示名が無くても null と出ない', () =>
+  withApp(
+    async ({ get }) => {
+      const r = await get('/');
+      noNull(r.text);
+      assert.match(r.text, /<h1>アプリ<\/h1>/);
+    },
+    { title: null },
+  ));
+
+test('作る・開く・内訳を追加：未割り当てが大きく出て、保存ファイルができる', () =>
+  withApp(async ({ get, make, dir }) => {
+    const a = await make({ name: '収入A', kind: 'income', amount: '1000000', category: '分類X' });
+    await make({ name: '支出B', kind: 'expense', amount: '300000' }, `/items/${a}/child`);
+    const page = await get(`/items/${a}`);
+    assert.match(page.text, /class="big"[\s\S]*700,000円/);
+    assert.match(page.text, /支出B/);
+    assert.match(page.text, /内訳を追加/);
+    const list = await get('/');
+    assert.match(list.text, /1,000,000円/);
+    assert.doesNotMatch(list.text, /財源が未設定です/);
+    const saved = JSON.parse(await readFile(path.join(dir, 'kakeibo.json'), 'utf8'));
+    assert.equal(saved.items.length, 2);
+  }));
+
+test('マイナスなら「〇〇円多く出ています」と出る', () =>
+  withApp(async ({ get, make }) => {
+    const a = await make({ name: '収入A', kind: 'income', amount: '1000' });
+    await make({ name: '支出B', kind: 'expense', amount: '1500' }, `/items/${a}/child`);
+    const page = await get(`/items/${a}`);
+    assert.match(page.text, /-500円/);
+    assert.match(page.text, /500円多く出ています/);
+    assert.match((await get('/')).text, /500円多く出ています/);
+  }));
+
+test('財源の警告：親が無い支出に出て、収入に紐づけると消える', () =>
+  withApp(async ({ get, post, make }) => {
+    const income = await make({ name: '収入A', kind: 'income', amount: '1000' });
+    const e = await make({ name: '支出旅行', kind: 'expense', amount: '200' });
+    assert.match((await get('/')).text, /財源が未設定です/);
+    assert.match((await get(`/items/${e}`)).text, /財源が未設定です/);
+    const r = await post(`/items/${e}/link`, { parentId: income });
+    assert.equal(r.status, 303);
+    assert.doesNotMatch((await get(`/items/${e}`)).text, /財源が未設定です/);
+  }));
+
+test('サーバー側でも断る：親は 1 つだけ・自分の子孫は親にできない・収入は親を持てない', () =>
+  withApp(async ({ get, post, make }) => {
+    const income = await make({ name: '収入A', kind: 'income', amount: '1000' });
+    const a = await make({ name: '支出B', kind: 'expense', amount: '300' });
+    const b = await make({ name: '支出C', kind: 'expense', amount: '100' }, `/items/${a}/child`);
+    const other = await make({ name: '支出D', kind: 'expense', amount: '1' });
+    const cycle = await post(`/items/${a}/link`, { parentId: b });
+    assert.equal(cycle.status, 400);
+    assert.match(cycle.text, /自分の子孫は親にできません/);
+    await post(`/items/${a}/link`, { parentId: income });
+    const second = await post(`/items/${a}/link`, { parentId: other });
+    assert.equal(second.status, 409);
+    assert.match(second.text, /紐づけ解除/);
+    const inc = await post(`/items/${income}/link`, { parentId: other });
+    assert.equal(inc.status, 400);
+    // 解除のあとなら付け替えられる
+    await post(`/items/${a}/unlink`);
+    assert.equal((await post(`/items/${a}/link`, { parentId: other })).status, 303);
+    noNull((await get(`/items/${a}/link`)).text);
+  }));
+
+test('入力の誤りは同じ画面に理由を出し、入れた値を残す。保存はしない', () =>
+  withApp(async ({ get, post }) => {
+    const r = await post('/items', { name: '支出<B>', kind: 'expense', amount: 'abc' });
+    assert.equal(r.status, 400);
+    assert.match(r.text, /円の整数/);
+    assert.match(r.text, /value="支出&#60;B&#62;"/);
+    assert.doesNotMatch((await get('/')).text, /支出B/);
+  }));
+
+test('削除：確認は画面の中。子ごと消える。ブラウザの確認の窓は使わない', () =>
+  withApp(async ({ get, post, make }) => {
+    const a = await make({ name: '収入A', kind: 'income', amount: '1000' });
+    const b = await make({ name: '支出B', kind: 'expense', amount: '300' }, `/items/${a}/child`);
+    await make({ name: '支出C', kind: 'expense', amount: '100' }, `/items/${b}/child`);
+    const confirm = await get(`/items/${b}/delete`);
+    assert.match(confirm.text, /2 件|1 件/);
+    assert.doesNotMatch(confirm.text, /confirm\(|<script|onclick/);
+    const r = await post(`/items/${b}/delete`);
+    assert.equal(r.location, `/items/${a}`);
+    const after = await get(`/items/${a}`);
+    assert.doesNotMatch(after.text, /支出B|支出C/);
+    assert.match(after.text, /1,000円/);
+  }));
+
+test('上に移動・下に移動が画面の順に出る', () =>
+  withApp(async ({ get, post, make }) => {
+    const a = await make({ name: '収入A', kind: 'income', amount: '1000' });
+    await make({ name: '支出B', kind: 'expense', amount: '1' }, `/items/${a}/child`);
+    const c = await make({ name: '支出C', kind: 'expense', amount: '1' }, `/items/${a}/child`);
+    const order = async () => {
+      const t = (await get(`/items/${a}`)).text;
+      return t.indexOf('支出B') < t.indexOf('支出C');
+    };
+    assert.equal(await order(), true);
+    await post(`/items/${c}/up`);
+    assert.equal(await order(), false);
+    await post(`/items/${c}/down`);
+    assert.equal(await order(), true);
+  }));
+
+test('編集：値が変わる。名前の中の記号は無害にして出す', () =>
+  withApp(async ({ get, post, make }) => {
+    const a = await make({ name: '収入A', kind: 'income', amount: '1000' });
+    const r = await post(`/items/${a}/edit`, {
+      name: '<b>収入A2</b>',
+      kind: 'income',
+      amount: '2000',
+      memo: 'メモ',
+    });
+    assert.equal(r.status, 303);
+    const page = await get(`/items/${a}`);
+    assert.match(page.text, /&#60;b&#62;収入A2/);
+    assert.doesNotMatch(page.text, /<b>収入A2/);
+    assert.match(page.text, /2,000円/);
+  }));

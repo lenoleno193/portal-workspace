@@ -1,0 +1,207 @@
+// 項目の計算と決まり（画面や保存に依存しない部分）
+// 項目：{ id, name, kind('income'|'expense'), amount(整数), date, category, memo, parentId }
+// 並び順は、配列の中の順番（同じ親の中では、配列で先にあるものが上）
+import { randomUUID } from 'node:crypto';
+
+export const KINDS = ['income', 'expense'];
+export const MAX_ITEMS = 5000;
+const MAX_ABS = 999999999999;
+
+export class ModelError extends Error {
+  constructor(message, status = 400) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const text = (v) => (typeof v === 'string' ? v.trim() : '');
+
+// 入力（フォームの値）を確かめて、項目の中身（id と親を除く）にする
+export function parseFields(input) {
+  const name = text(input.name);
+  if (!name) throw new ModelError('名前を入れてください');
+  if (name.length > 100) throw new ModelError('名前は 100 文字までです');
+  const kind = text(input.kind);
+  if (!KINDS.includes(kind)) throw new ModelError('種類は収入か支出から選んでください');
+  const rawAmount = text(input.amount);
+  if (!/^-?\d{1,12}$/.test(rawAmount)) {
+    throw new ModelError('全体の額は、円の整数で入れてください');
+  }
+  const amount = Number(rawAmount);
+  if (Math.abs(amount) > MAX_ABS) throw new ModelError('全体の額が大きすぎます');
+  const date = text(input.date);
+  if (date) {
+    const d = new Date(`${date}T00:00:00Z`);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(d.getTime())) {
+      throw new ModelError('日付は年-月-日の形で入れてください');
+    }
+    if (d.toISOString().slice(0, 10) !== date) throw new ModelError('日付が正しくありません');
+  }
+  const category = text(input.category);
+  if (category.length > 50) throw new ModelError('分類は 50 文字までです');
+  const memo = text(input.memo);
+  if (memo.length > 1000) throw new ModelError('メモは 1000 文字までです');
+  return { name, kind, amount, date, category, memo };
+}
+
+export const findItem = (items, id) => items.find((it) => it.id === id);
+export const childrenOf = (items, id) => items.filter((it) => it.parentId === id);
+export const rootsOf = (items) => items.filter((it) => !it.parentId);
+
+function mustFind(items, id) {
+  const it = findItem(items, id);
+  if (!it) throw new ModelError('項目が見つかりません', 404);
+  return it;
+}
+
+// id の子孫（子、孫…）の id を集める
+export function descendantIds(items, id) {
+  const out = new Set();
+  const stack = [id];
+  while (stack.length) {
+    const cur = stack.pop();
+    for (const c of childrenOf(items, cur)) {
+      if (!out.has(c.id)) {
+        out.add(c.id);
+        stack.push(c.id);
+      }
+    }
+  }
+  return out;
+}
+
+// 未割り当て ＝ 全体の額 − 直下の子の全体の額の合計（マイナスもある）
+export function unallocated(items, id) {
+  const it = mustFind(items, id);
+  return it.amount - childrenOf(items, id).reduce((sum, c) => sum + c.amount, 0);
+}
+
+// 親をたどった先（いちばん上）が収入でない支出は、財源が未設定
+export function missingFunding(items, id) {
+  let cur = mustFind(items, id);
+  if (cur.kind === 'income') return false;
+  const seen = new Set();
+  while (cur.parentId && !seen.has(cur.id)) {
+    seen.add(cur.id);
+    const parent = findItem(items, cur.parentId);
+    if (!parent) break;
+    cur = parent;
+  }
+  return cur.kind !== 'income';
+}
+
+// 紐づけてよいかを確かめる。だめなら理由つきで ModelError
+export function checkLink(items, id, parentId) {
+  const child = mustFind(items, id);
+  const parent = findItem(items, parentId);
+  if (!parent) throw new ModelError('親にする項目が見つかりません', 404);
+  if (child.kind === 'income') throw new ModelError('収入は親を持てません');
+  if (child.parentId) {
+    throw new ModelError('すでに親があります。先に紐づけ解除をしてください', 409);
+  }
+  if (parent.id === child.id) throw new ModelError('自分自身は親にできません');
+  if (descendantIds(items, child.id).has(parent.id)) {
+    throw new ModelError('自分の子孫は親にできません');
+  }
+}
+
+// 紐づけの相手に選べる項目（画面の選択肢用）
+export function linkCandidates(items, id) {
+  return items.filter((p) => {
+    try {
+      checkLink(items, id, p.id);
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+// 以下は、新しい配列を返す（元は変えない）
+
+// parentId を渡すと、その下への「内訳を追加」。内訳は支出だけ
+export function createItem(items, input, parentId = null) {
+  if (items.length >= MAX_ITEMS) throw new ModelError('項目が多すぎます');
+  const fields = parseFields(parentId ? { ...input, kind: 'expense' } : input);
+  if (parentId) {
+    mustFind(items, parentId);
+  }
+  const item = { id: randomUUID(), ...fields, parentId: parentId || null };
+  return { items: [...items, item], item };
+}
+
+export function updateItem(items, id, input) {
+  const cur = mustFind(items, id);
+  const fields = parseFields(input);
+  if (fields.kind === 'income' && cur.parentId) {
+    throw new ModelError('収入は親を持てません。先に紐づけ解除をしてください', 409);
+  }
+  return items.map((it) => (it.id === id ? { ...it, ...fields } : it));
+}
+
+export function link(items, id, parentId) {
+  checkLink(items, id, parentId);
+  return items.map((it) => (it.id === id ? { ...it, parentId } : it));
+}
+
+export function unlink(items, id) {
+  const it = mustFind(items, id);
+  if (!it.parentId) throw new ModelError('紐づけられていません', 409);
+  return items.map((x) => (x.id === id ? { ...x, parentId: null } : x));
+}
+
+// 子ごと消す
+export function removeItem(items, id) {
+  mustFind(items, id);
+  const gone = descendantIds(items, id);
+  gone.add(id);
+  return items.filter((it) => !gone.has(it.id));
+}
+
+// 同じ親の中で 1 つ上（dir=-1）か下（dir=1）へ。端なら何も変えない
+export function moveItem(items, id, dir) {
+  const it = mustFind(items, id);
+  const sibs = items.filter((x) => (x.parentId || null) === (it.parentId || null));
+  const i = sibs.findIndex((x) => x.id === id);
+  const other = sibs[i + dir];
+  if (!other) return items;
+  const a = items.indexOf(it);
+  const b = items.indexOf(other);
+  const next = [...items];
+  next[a] = other;
+  next[b] = it;
+  return next;
+}
+
+// 保存ファイルから読んだ中身を整える（壊れた親の指定や、ぐるっと回る形を外す）
+export function sanitize(raw) {
+  if (!Array.isArray(raw)) return [];
+  const items = [];
+  for (const r of raw) {
+    if (!r || typeof r.id !== 'string' || items.some((x) => x.id === r.id)) continue;
+    try {
+      const f = parseFields({ ...r, amount: String(r.amount) });
+      items.push({ id: r.id, ...f, parentId: typeof r.parentId === 'string' ? r.parentId : null });
+    } catch {
+      // 読めない項目は飛ばす
+    }
+  }
+  const ids = new Set(items.map((x) => x.id));
+  for (const it of items) {
+    const parent = items.find((x) => x.id === it.parentId);
+    if (!ids.has(it.parentId) || it.kind === 'income' || !parent) it.parentId = null;
+  }
+  for (const it of items) {
+    const seen = new Set([it.id]);
+    let cur = it;
+    while (cur.parentId) {
+      if (seen.has(cur.parentId)) {
+        it.parentId = null;
+        break;
+      }
+      seen.add(cur.parentId);
+      cur = findItem(items, cur.parentId);
+    }
+  }
+  return items;
+}

@@ -2,6 +2,7 @@
   "title": "家計簿",
   "createdAt": "2026-12-19T16:50:17.225Z",
   "app": {
-    "kind": "web"
+    "kind": "web",
+    "port": 8810
   }
 }

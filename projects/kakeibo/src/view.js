@@ -1,0 +1,248 @@
+// 画面（HTML）を作る。値が無いときは何も出さない（null や undefined を文字にしない）
+import {
+  childrenOf,
+  findItem,
+  linkCandidates,
+  missingFunding,
+  rootsOf,
+  unallocated,
+} from './model.js';
+
+// 値が無い（null・undefined）ときは空の文字にして、危ない文字を無害にする
+export const esc = (s) =>
+  (s === null || s === undefined ? '' : String(s)).replace(
+    /[&<>"']/g,
+    (c) => `&#${c.charCodeAt(0)};`,
+  );
+
+export const yen = (n) =>
+  `${n < 0 ? '-' : ''}${String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+
+const KIND_LABEL = { income: '収入', expense: '支出' };
+const WARN = '財源が未設定です';
+
+const STYLE = `
+* { box-sizing: border-box; }
+body { margin: 0; font-family: -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif; line-height: 1.7; color: #1f2933; background: #f5f7fa; font-size: 16px; }
+main { max-width: 720px; margin: 0 auto; padding: 16px 14px 48px; }
+h1 { font-size: 1.4rem; margin: 8px 0; }
+h2 { font-size: 1.1rem; margin: 20px 0 8px; }
+.sub { color: #52606d; font-size: 0.9rem; margin: 0 0 8px; }
+.card { background: #fff; border: 1px solid #cbd2d9; border-radius: 10px; padding: 12px 14px; margin: 10px 0; }
+.big { background: #fef3e2; border: 2px solid #b45309; border-radius: 12px; padding: 14px; margin: 12px 0; text-align: center; }
+.big .label { font-size: 0.95rem; color: #52606d; }
+.big .value { font-size: 2.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.big .note { font-size: 1rem; color: #b45309; font-weight: 700; }
+.num { font-variant-numeric: tabular-nums; font-weight: 700; }
+.warn { display: inline-block; background: #fef3e2; color: #b45309; border: 1px solid #b45309; border-radius: 99px; padding: 0 10px; font-size: 0.85rem; }
+.tag { display: inline-block; font-size: 0.8rem; padding: 0 8px; border-radius: 99px; color: #fff; background: #2f6fb3; margin-right: 6px; }
+.tag.income { background: #1f7a5c; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+a.btn, button { display: inline-block; min-height: 44px; padding: 8px 16px; font-size: 1rem; border: 1px solid #1f7a5c; border-radius: 8px; background: #fff; color: #1f7a5c; text-decoration: none; cursor: pointer; font-family: inherit; }
+button.main, a.btn.main { background: #1f7a5c; color: #fff; }
+button.danger { border-color: #9b2c2c; color: #9b2c2c; }
+form { margin: 0; }
+label { display: block; margin: 12px 0 4px; font-weight: 700; }
+input, select, textarea { width: 100%; min-height: 44px; padding: 8px; font-size: 1rem; border: 1px solid #9aa5b1; border-radius: 8px; font-family: inherit; background: #fff; }
+.err { background: #fde8e8; border: 1px solid #9b2c2c; border-radius: 8px; padding: 8px 12px; margin: 10px 0; }
+ul.tree { list-style: none; margin: 0; padding-left: 0; }
+ul.tree ul { list-style: none; padding-left: 14px; margin: 0; border-left: 3px solid #cbd2d9; }
+li.node { margin: 8px 0; }
+.node-box { background: #fff; border: 1px solid #cbd2d9; border-radius: 10px; padding: 8px 12px; }
+.node-box .row { margin: 4px 0 0; }
+.node-box a.btn, .node-box button { min-height: 40px; padding: 4px 12px; font-size: 0.9rem; }
+`;
+
+function layout(title, body) {
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<style>${STYLE}</style>
+</head>
+<body>
+<main>
+${body}
+</main>
+</body>
+</html>
+`;
+}
+
+const header = (title) => (title ? `<p class="sub"><a href="/">${esc(title)}</a></p>` : '');
+const errBox = (msg) => (msg ? `<div class="err" role="alert">${esc(msg)}</div>` : '');
+const post = (action, label, cls = '', extra = '') =>
+  `<form method="post" action="${esc(action)}">${extra}<button class="${cls}">${esc(label)}</button></form>`;
+const tag = (it) => `<span class="tag ${esc(it.kind)}">${esc(KIND_LABEL[it.kind])}</span>`;
+
+function leftover(n) {
+  return n < 0 ? `<div class="note">${esc(yen(-n))}円多く出ています</div>` : '';
+}
+
+// 一覧：親が無い項目
+export function listPage({ title, items, error }) {
+  const roots = rootsOf(items);
+  const rows = roots
+    .map((it) => {
+      const left = unallocated(items, it.id);
+      return `<div class="card">
+<div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a>${it.category ? ` <span class="sub">${esc(it.category)}</span>` : ''}${it.date ? ` <span class="sub">${esc(it.date)}</span>` : ''}</div>
+<div>全体の額 <span class="num">${esc(yen(it.amount))}円</span></div>
+<div>未割り当て <span class="num">${esc(yen(left))}円</span>${left < 0 ? ` <span class="sub">（${esc(yen(-left))}円多く出ています）</span>` : ''}</div>
+${missingFunding(items, it.id) ? `<div><span class="warn">${WARN}</span></div>` : ''}
+<div class="row">${post(`/items/${it.id}/up`, '上に移動')}${post(`/items/${it.id}/down`, '下に移動')}</div>
+</div>`;
+    })
+    .join('\n');
+  return layout(
+    title,
+    `<h1>${esc(title)}</h1>
+${errBox(error)}
+<div class="row"><a class="btn main" href="/new">新規作成</a></div>
+${rows || '<div class="card sub">まだ項目がありません。「新規作成」から始められます。</div>'}`,
+  );
+}
+
+function fieldsForm(action, v, { kindFixed, submit, cancel }) {
+  const kindField = kindFixed
+    ? `<input type="hidden" name="kind" value="expense">`
+    : `<label for="kind">種類</label>
+<select id="kind" name="kind">
+<option value="income"${v.kind === 'income' ? ' selected' : ''}>収入</option>
+<option value="expense"${v.kind === 'expense' ? ' selected' : ''}>支出</option>
+</select>`;
+  return `<form method="post" action="${esc(action)}" class="card">
+<label for="name">名前</label>
+<input id="name" name="name" required maxlength="100" value="${esc(v.name)}">
+${kindField}
+<label for="amount">全体の額（円）</label>
+<input id="amount" name="amount" type="number" inputmode="numeric" step="1" required value="${esc(v.amount)}">
+<label for="date">日付（任意）</label>
+<input id="date" name="date" type="date" value="${esc(v.date)}">
+<label for="category">分類（任意）</label>
+<input id="category" name="category" maxlength="50" value="${esc(v.category)}">
+<label for="memo">メモ（任意）</label>
+<textarea id="memo" name="memo" rows="3" maxlength="1000">${esc(v.memo)}</textarea>
+<div class="row"><button class="main">${esc(submit)}</button><a class="btn" href="${esc(cancel)}">戻る</a></div>
+</form>`;
+}
+
+// 新規作成・編集・内訳を追加の入力画面
+export function formPage({
+  title,
+  heading,
+  action,
+  values = {},
+  kindFixed,
+  submit,
+  cancel,
+  error,
+}) {
+  return layout(
+    `${heading} - ${title}`,
+    `${header(title)}<h1>${esc(heading)}</h1>
+${errBox(error)}
+${fieldsForm(action, { kind: 'expense', ...values }, { kindFixed, submit, cancel })}`,
+  );
+}
+
+function node(items, it) {
+  const kids = childrenOf(items, it.id);
+  const left = unallocated(items, it.id);
+  return `<li class="node"><div class="node-box">
+<div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a> <span class="num">${esc(yen(it.amount))}円</span></div>
+<div class="sub">未割り当て ${esc(yen(left))}円${it.category ? `　分類：${esc(it.category)}` : ''}${it.date ? `　日付：${esc(it.date)}` : ''}</div>
+${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ''}
+<div class="row">
+<a class="btn" href="/items/${esc(it.id)}/edit">編集</a>
+<a class="btn" href="/items/${esc(it.id)}/child">内訳を追加</a>
+${post(`/items/${it.id}/up`, '上に移動')}${post(`/items/${it.id}/down`, '下に移動')}
+${post(`/items/${it.id}/unlink`, '紐づけ解除')}
+<a class="btn danger" href="/items/${esc(it.id)}/delete">削除</a>
+</div>
+</div>${kids.length ? `<ul class="tree">${kids.map((k) => node(items, k)).join('')}</ul>` : ''}</li>`;
+}
+
+// 開いた画面：見出し、未割り当て、子の木
+export function itemPage({ title, items, id, error }) {
+  const it = findItem(items, id);
+  const left = unallocated(items, id);
+  const kids = childrenOf(items, id);
+  const back = it.parentId ? `/items/${it.parentId}` : '/';
+  const parent = it.parentId ? findItem(items, it.parentId) : null;
+  const tree = kids.length
+    ? `<ul class="tree">${kids.map((k) => node(items, k)).join('')}</ul>`
+    : '<div class="card sub">内訳はまだありません。</div>';
+  return layout(
+    `${it.name} - ${title}`,
+    `${header(title)}<div class="row"><a class="btn" href="${esc(back)}">戻る</a></div>
+<h1>${tag(it)}${esc(it.name)}</h1>
+<div class="sub">全体の額 <span class="num">${esc(yen(it.amount))}円</span>${it.category ? `　分類：${esc(it.category)}` : ''}${it.date ? `　日付：${esc(it.date)}` : ''}${parent ? `　親：<a href="/items/${esc(parent.id)}">${esc(parent.name)}</a>` : ''}</div>
+${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ''}
+${missingFunding(items, id) ? `<div><span class="warn">${WARN}</span></div>` : ''}
+${errBox(error)}
+<div class="big"><div class="label">未割り当て</div><div class="value">${esc(yen(left))}円</div>${leftover(left)}</div>
+<div class="row">
+<a class="btn" href="/items/${esc(id)}/edit">編集</a>
+<a class="btn main" href="/items/${esc(id)}/child">内訳を追加</a>
+${it.kind === 'expense' && !it.parentId ? `<a class="btn" href="/items/${esc(id)}/link">紐づけ</a>` : ''}
+${it.parentId ? post(`/items/${id}/unlink`, '紐づけ解除') : ''}
+${post(`/items/${id}/up`, '上に移動')}${post(`/items/${id}/down`, '下に移動')}
+<a class="btn danger" href="/items/${esc(id)}/delete">削除</a>
+</div>
+<h2>内訳</h2>
+${tree}`,
+  );
+}
+
+// 紐づけ：親にする項目を選ぶ
+export function linkPage({ title, items, id, error }) {
+  const it = findItem(items, id);
+  const options = linkCandidates(items, id)
+    .map((p) => `<option value="${esc(p.id)}">${esc(KIND_LABEL[p.kind])}：${esc(p.name)}</option>`)
+    .join('');
+  const body = options
+    ? `<form method="post" action="/items/${esc(id)}/link" class="card">
+<label for="parentId">親にする項目</label>
+<select id="parentId" name="parentId">${options}</select>
+<div class="row"><button class="main">紐づけ</button><a class="btn" href="/items/${esc(id)}">戻る</a></div>
+</form>`
+    : `<div class="card sub">紐づけられる項目がありません。</div><div class="row"><a class="btn" href="/items/${esc(id)}">戻る</a></div>`;
+  return layout(
+    `紐づけ - ${title}`,
+    `${header(title)}<h1>${esc(it.name)}の紐づけ</h1>${errBox(error)}${body}`,
+  );
+}
+
+// 削除の確認（画面の中で出す。ブラウザの確認の窓は使わない）
+export function deletePage({ title, items, id }) {
+  const it = findItem(items, id);
+  const count = items.length - removedCount(items, id);
+  return layout(
+    `削除 - ${title}`,
+    `${header(title)}<h1>${esc(it.name)}を削除します</h1>
+<div class="card">
+<p>この項目と、その下の内訳（${esc(count - 1)} 件）をまとめて削除します。元には戻せません。</p>
+<div class="row">${post(`/items/${id}/delete`, '削除', 'danger')}<a class="btn" href="/items/${esc(id)}">戻る</a></div>
+</div>`,
+  );
+}
+
+function removedCount(items, id) {
+  const stack = [id];
+  let n = 0;
+  while (stack.length) {
+    const cur = stack.pop();
+    n++;
+    for (const c of childrenOf(items, cur)) stack.push(c.id);
+  }
+  return items.length - n;
+}
+
+export const messagePage = (title, msg) =>
+  layout(
+    title,
+    `${header(title)}<h1>${esc(msg)}</h1><div class="row"><a class="btn" href="/">戻る</a></div>`,
+  );

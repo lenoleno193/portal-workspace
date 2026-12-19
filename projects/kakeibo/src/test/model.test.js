@@ -1,0 +1,201 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ModelError,
+  checkLink,
+  createItem,
+  link,
+  missingFunding,
+  moveItem,
+  removeItem,
+  sanitize,
+  unallocated,
+  unlink,
+  updateItem,
+} from '../model.js';
+
+// テスト用の架空の項目。名前は「収入A」のような記号だけ
+const f = (name, kind, amount, extra = {}) => ({ name, kind, amount: String(amount), ...extra });
+function add(items, input, parentId = null) {
+  const r = createItem(items, input, parentId);
+  return { items: r.items, id: r.item.id };
+}
+const names = (items, parentId = null) =>
+  items.filter((i) => (i.parentId || null) === parentId).map((i) => i.name);
+const throwsModel = (fn, re) =>
+  assert.throws(fn, (e) => e instanceof ModelError && (!re || re.test(e.message)));
+
+test('未割り当て：子が無ければ全体の額そのまま', () => {
+  const { items, id } = add([], f('収入A', 'income', 1000));
+  assert.equal(unallocated(items, id), 1000);
+});
+
+test('未割り当て：直下の子の全体の額の合計を引く。孫は数えない（何階層でも）', () => {
+  let s = add([], f('収入A', 'income', 1000));
+  const root = s.id;
+  s = add(s.items, f('支出B', 'expense', 300), root);
+  const b = s.id;
+  s = add(s.items, f('支出C', 'expense', 200), root);
+  s = add(s.items, f('支出D', 'expense', 100), b);
+  const d = s.id;
+  s = add(s.items, f('支出E', 'expense', 50), d);
+  s = add(s.items, f('支出F', 'expense', 7), s.id);
+  assert.equal(unallocated(s.items, root), 1000 - 300 - 200);
+  assert.equal(unallocated(s.items, b), 300 - 100);
+  assert.equal(unallocated(s.items, d), 100 - 50);
+});
+
+test('未割り当て：マイナスになることがある。全体の額は内訳を足しても変わらない', () => {
+  let s = add([], f('収入A', 'income', 100));
+  const root = s.id;
+  s = add(s.items, f('支出B', 'expense', 130), root);
+  assert.equal(unallocated(s.items, root), -30);
+  assert.equal(s.items.find((i) => i.id === root).amount, 100);
+  // 額がマイナスの項目も入れられる
+  s = add(s.items, f('支出C', 'expense', -50), root);
+  assert.equal(unallocated(s.items, root), 100 - 130 + 50);
+});
+
+test('入力の確認：名前なし・整数でない額・おかしな日付・種類は断る', () => {
+  throwsModel(() => createItem([], f('', 'income', 1)), /名前/);
+  throwsModel(() => createItem([], f('A', 'income', '1.5')), /整数/);
+  throwsModel(() => createItem([], f('A', 'income', '')), /整数/);
+  throwsModel(() => createItem([], f('A', 'income', 1, { date: '2026-02-30' })), /日付/);
+  throwsModel(() => createItem([], f('A', 'other', 1)), /種類/);
+  const ok = createItem([], f('A', 'income', 1, { date: '2026-02-28' }));
+  assert.equal(ok.item.date, '2026-02-28');
+});
+
+test('内訳を追加すると支出になる。収入は親を持てない', () => {
+  let s = add([], f('収入A', 'income', 100));
+  const a = s.id;
+  s = add(s.items, f('名前', 'income', 10), a);
+  assert.equal(s.items.at(-1).kind, 'expense');
+  const e = add(s.items, f('支出E', 'expense', 10));
+  throwsModel(() => checkLink(e.items, a, e.id), /収入は親を持てません/);
+});
+
+test('親は 1 つだけ：すでに親があれば紐づけられない。解除のあとなら付け替えられる', () => {
+  let s = add([], f('収入A', 'income', 100));
+  const a = s.id;
+  s = add(s.items, f('収入B', 'income', 100));
+  const b = s.id;
+  s = add(s.items, f('支出C', 'expense', 10));
+  const c = s.id;
+  let items = link(s.items, c, a);
+  assert.equal(items.find((i) => i.id === c).parentId, a);
+  throwsModel(() => link(items, c, b), /すでに親/);
+  items = link(unlink(items, c), c, b);
+  assert.equal(items.find((i) => i.id === c).parentId, b);
+  throwsModel(() => unlink(unlink(items, c), c), /紐づけられていません/);
+});
+
+test('自分や自分の子孫は親にできない', () => {
+  let s = add([], f('支出A', 'expense', 100));
+  const a = s.id;
+  s = add(s.items, f('支出B', 'expense', 10), a);
+  const b = s.id;
+  s = add(s.items, f('支出C', 'expense', 5), b);
+  const c = s.id;
+  // A は親が無いので、B・C を親にしようとすると断られる
+  throwsModel(() => link(s.items, a, a), /自分自身/);
+  throwsModel(() => link(s.items, a, b), /子孫/);
+  throwsModel(() => link(s.items, a, c), /子孫/);
+  // 別の枝の項目なら選べる
+  const other = add(s.items, f('支出D', 'expense', 1));
+  assert.doesNotThrow(() => link(other.items, a, other.id));
+  throwsModel(() => link(s.items, a, 'ない'), /見つかりません/);
+});
+
+test('財源の警告：親をたどった先が収入でない支出だけ', () => {
+  let s = add([], f('収入A', 'income', 100));
+  const income = s.id;
+  s = add(s.items, f('支出B', 'expense', 50), income);
+  const b = s.id;
+  s = add(s.items, f('支出C', 'expense', 10), b);
+  const c = s.id;
+  s = add(s.items, f('支出D', 'expense', 10));
+  const d = s.id;
+  s = add(s.items, f('支出E', 'expense', 1), d);
+  const e = s.id;
+  assert.equal(missingFunding(s.items, income), false);
+  assert.equal(missingFunding(s.items, b), false);
+  assert.equal(missingFunding(s.items, c), false);
+  assert.equal(missingFunding(s.items, d), true);
+  assert.equal(missingFunding(s.items, e), true);
+  // 収入に紐づけると警告が消える
+  assert.equal(missingFunding(link(s.items, d, income), e), false);
+});
+
+test('削除：子ごと消える。ほかは残る', () => {
+  let s = add([], f('収入A', 'income', 100));
+  const a = s.id;
+  s = add(s.items, f('支出B', 'expense', 10), a);
+  const b = s.id;
+  s = add(s.items, f('支出C', 'expense', 5), b);
+  s = add(s.items, f('支出D', 'expense', 1), s.id);
+  s = add(s.items, f('支出E', 'expense', 3), a);
+  const items = removeItem(s.items, b);
+  assert.deepEqual(
+    items.map((i) => i.name),
+    ['収入A', '支出E'],
+  );
+  throwsModel(() => removeItem(items, b), /見つかりません/);
+});
+
+test('上に移動・下に移動：同じ親の中だけ。端では動かない', () => {
+  let s = add([], f('収入A', 'income', 100));
+  const a = s.id;
+  s = add(s.items, f('支出B', 'expense', 1), a);
+  const b = s.id;
+  s = add(s.items, f('収入X', 'income', 1)); // 別の親の項目が間に入っていても影響しない
+  s = add(s.items, f('支出C', 'expense', 1), a);
+  const c = s.id;
+  s = add(s.items, f('支出D', 'expense', 1), a);
+  const d = s.id;
+  assert.deepEqual(names(s.items, a), ['支出B', '支出C', '支出D']);
+  let items = moveItem(s.items, c, -1);
+  assert.deepEqual(names(items, a), ['支出C', '支出B', '支出D']);
+  items = moveItem(items, c, -1); // 端
+  assert.deepEqual(names(items, a), ['支出C', '支出B', '支出D']);
+  items = moveItem(items, c, 1);
+  items = moveItem(items, c, 1);
+  assert.deepEqual(names(items, a), ['支出B', '支出D', '支出C']);
+  items = moveItem(items, c, 1); // 端
+  assert.deepEqual(names(items, a), ['支出B', '支出D', '支出C']);
+  assert.deepEqual(names(items), ['収入A', '収入X']);
+  assert.ok(b && d);
+  // 親が無いもの同士（一覧）も動かせる
+  assert.deepEqual(names(moveItem(items, items.find((i) => i.name === '収入X').id, -1)), [
+    '収入X',
+    '収入A',
+  ]);
+});
+
+test('編集：親のある項目を収入にはできない', () => {
+  let s = add([], f('収入A', 'income', 100));
+  const a = s.id;
+  s = add(s.items, f('支出B', 'expense', 1), a);
+  throwsModel(() => updateItem(s.items, s.id, f('支出B', 'income', 1)), /親/);
+  const items = updateItem(s.items, s.id, f('支出B2', 'expense', 2));
+  assert.equal(items.at(-1).name, '支出B2');
+  assert.equal(items.at(-1).parentId, a);
+});
+
+test('読み込みの整え：壊れた親・ぐるっと回る形・読めない項目を外す', () => {
+  const base = { kind: 'expense', amount: 1, date: '', category: '', memo: '' };
+  const items = sanitize([
+    { id: 'a', name: 'A', ...base, parentId: 'b' },
+    { id: 'b', name: 'B', ...base, parentId: 'a' },
+    { id: 'c', name: 'C', ...base, parentId: 'zzz' },
+    { id: 'd', name: '', ...base },
+    null,
+  ]);
+  assert.deepEqual(
+    items.map((i) => i.id),
+    ['a', 'b', 'c'],
+  );
+  assert.ok(items.some((i) => i.parentId === null && ['a', 'b'].includes(i.id)));
+  assert.equal(items.find((i) => i.id === 'c').parentId, null);
+  assert.deepEqual(sanitize('x'), []);
+});
