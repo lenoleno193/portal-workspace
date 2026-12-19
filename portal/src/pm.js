@@ -71,6 +71,7 @@ export function buildArgs({ text, name, from, sessionId, repoDir, dataDir, kind 
     '最初に README.md と common/rules.md と、そのプロジェクトの docs/ を読んでください。' +
     `書き換えてよいのはそのプロジェクトの ${docs}/ の資料だけです。` +
     'あなたはコードを直せません。「直せます」「直しておきます」と言わないでください。' +
+    '直す担当への指示や試作の相談で画面の文言を決めるときは、common/rules.md の『画面の文言』に従ってください。' +
     `${fixRule} ` +
     `持ち主はいま「${where}」を見ています。返事は日本語で短くしてください。`;
   const args = ['-p', text.startsWith('-') ? ` ${text}` : text, '--output-format', 'json'];

@@ -5,6 +5,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PmRunner, buildArgs, parseOutput, docsRelPath, LOGIN_MESSAGE } from '../pm.js';
+import { agentSystem, fixTarget } from '../target.js';
 import { loadChat } from '../chats.js';
 import { makeEnv } from './helper.js';
 
@@ -85,6 +86,19 @@ test('引数：--resume は会話の番号があるときだけ。allowedTools �
   assert.match(prompt, /common\/rules\.md/);
   assert.match(prompt, /「\/projects\/alpha」を見ています/);
   assert.equal(buildArgs({ text: '-x', name: 'a', from: '' })[1], ' -x');
+});
+
+test('画面の文言：PM と直す担当（ポータル用・Web アプリ用）の説明に、読む先が入っている', () => {
+  const pm = buildArgs({ text: 'x', name: 'alpha', from: '' });
+  assert.ok(
+    pm[pm.indexOf('--append-system-prompt') + 1].includes(
+      '直す担当への指示や試作の相談で画面の文言を決めるときは、common/rules.md の『画面の文言』に従ってください',
+    ),
+  );
+  const line =
+    '画面のボタン・見出しの文言は、common/rules.md の『画面の文言』に従ってください（一般的なアプリと同じ短い言葉。例：追加・削除・保存）';
+  assert.ok(agentSystem(fixTarget('portal')).includes(line));
+  assert.ok(agentSystem(fixTarget('alpha')).includes(line));
 });
 
 test('出力の読み取り：成功・ログイン切れ・ほかの失敗を見分ける', () => {
