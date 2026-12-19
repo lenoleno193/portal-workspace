@@ -42,9 +42,9 @@
 
 <!-- ============ 概要 ============ -->
 <div class="card summary">
-  <p><strong>ひとことで：</strong>お金の行き先を全部書き出して、金額の内訳を管理する。「決まってない額」がひと目で分かる。</p>
-  <p><strong>しくみの柱：</strong>収入も支出も同じ「もの」（呼び名は「まとまり」）として作り、親子にくっつけて内訳を作る。</p>
-  <p><strong>使う人：</strong>本人（入力・直し）、妻（見るだけ）。</p>
+  <p><strong>ひとことで：</strong>お金の行き先を全部書き出して、金額の内訳を管理する。「未割り当て」がひと目で分かる。</p>
+  <p><strong>しくみの柱：</strong>収入も支出も同じ「もの」（呼び名は「項目」）として新規作成し、親子に紐づけて内訳にする。</p>
+  <p><strong>使う人：</strong>本人（入力・編集）、妻（見るだけ）。</p>
   <p><strong>作る種類：</strong>Web アプリ（持ち主が画面のボタンで決めた）。</p>
 </div>
 
@@ -65,7 +65,7 @@
 <div class="tablewrap">
 <table>
   <tr><th>人</th><th>できること</th><th>アカウント</th></tr>
-  <tr><td>本人</td><td>入力・直し</td><td>管理用</td></tr>
+  <tr><td>本人</td><td>入力・編集</td><td>管理用</td></tr>
   <tr><td>妻</td><td>見るだけ</td><td>読み取り専用</td></tr>
 </table>
 </div>
@@ -93,11 +93,11 @@
   <rect x="270" y="10" width="420" height="320" rx="12" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
   <text x="480" y="38" text-anchor="middle" font-size="16" font-weight="700">家計簿の画面</text>
   <rect x="290" y="56" width="180" height="62" rx="8" fill="#fff" stroke="#1f7a5c"/>
-  <text x="380" y="82" text-anchor="middle" font-size="14" font-weight="700">まとまり一覧</text>
-  <text x="380" y="102" text-anchor="middle" font-size="12">選ぶ・作る・財源が見える</text>
+  <text x="380" y="82" text-anchor="middle" font-size="14" font-weight="700">項目一覧</text>
+  <text x="380" y="102" text-anchor="middle" font-size="12">選ぶ・新規作成・財源が見える</text>
   <rect x="490" y="56" width="180" height="62" rx="8" fill="#fff" stroke="#1f7a5c"/>
-  <text x="580" y="82" text-anchor="middle" font-size="14" font-weight="700">まとまりの中身</text>
-  <text x="580" y="102" text-anchor="middle" font-size="12">内訳・決まってない額</text>
+  <text x="580" y="82" text-anchor="middle" font-size="14" font-weight="700">項目の中身</text>
+  <text x="580" y="102" text-anchor="middle" font-size="12">内訳・未割り当て</text>
   <rect x="290" y="140" width="180" height="62" rx="8" fill="#fff" stroke="#1f7a5c"/>
   <text x="380" y="166" text-anchor="middle" font-size="14" font-weight="700">しぼった画面</text>
   <text x="380" y="186" text-anchor="middle" font-size="12">1 つの内訳だけ</text>
@@ -108,22 +108,22 @@
   <text x="480" y="266" text-anchor="middle" font-size="13">責める言い方はしない</text>
   <!-- 矢印 -->
   <line x1="95" y1="90" x2="268" y2="120" stroke="#b45309" stroke-width="2" marker-end="url(#ah)"/>
-  <text x="150" y="88" font-size="13">入力・直す</text>
+  <text x="150" y="88" font-size="13">入力・編集</text>
   <line x1="95" y1="245" x2="268" y2="215" stroke="#2f6fb3" stroke-width="2" marker-end="url(#ah)"/>
   <text x="150" y="250" font-size="13">見るだけ</text>
 </svg>
-<p class="cap">本人は入力と直し、妻は見るだけ。画面は 4 つ。</p>
+<p class="cap">本人は入力と編集、妻は見るだけ。画面は 4 つ。</p>
 </div>
 
-<h2>4. 「もの」の考え方と「決まってない額」</h2>
+<h2>4. 「もの」の考え方と「未割り当て」</h2>
 <div class="fig">
-<svg viewBox="0 0 700 330" role="img" aria-label="収入に支出がくっつき、その下にさらに支出がくっつく図。決まってない額は全体の額から直下の内訳の合計を引いて出す。親をたどった先が収入でない支出には、財源がまだ決まっていませんと出す">
+<svg viewBox="0 0 700 330" role="img" aria-label="収入に支出が紐づき、その下にさらに支出が紐づく図。未割り当ては全体の額から直下の内訳の合計を引いて出す。親をたどった先が収入でない支出には、財源が未設定ですと出す">
   <defs>
     <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#52606d"/>
     </marker>
   </defs>
-  <!-- くっつき方 -->
+  <!-- 紐づけ方 -->
   <rect x="20" y="10" width="250" height="56" rx="8" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
   <text x="145" y="34" text-anchor="middle" font-size="14" font-weight="700">収入：ボーナス</text>
   <text x="145" y="54" text-anchor="middle" font-size="12">全体の額 500,000</text>
@@ -140,9 +140,9 @@
   <line x1="175" y1="151" x2="175" y2="176" stroke="#52606d" stroke-width="2" marker-end="url(#ah2)"/>
   <line x1="175" y1="151" x2="175" y2="242" stroke="#52606d" stroke-width="0"/>
   <text x="20" y="316" font-size="12" fill="#52606d">矢印の先が子（親は 1 つだけ）</text>
-  <!-- 決まってない額 -->
+  <!-- 未割り当て -->
   <rect x="360" y="10" width="330" height="140" rx="10" fill="#fef3e2" stroke="#b45309" stroke-width="2"/>
-  <text x="525" y="36" text-anchor="middle" font-size="15" font-weight="700">決まってない額</text>
+  <text x="525" y="36" text-anchor="middle" font-size="15" font-weight="700">未割り当て</text>
   <text x="525" y="60" text-anchor="middle" font-size="13">＝ 全体の額 − 直下の内訳の全体の額の合計</text>
   <text x="525" y="86" text-anchor="middle" font-size="13">親への返済：30,000 − (20,000 + 8,000)</text>
   <text x="525" y="106" text-anchor="middle" font-size="13" font-weight="700">＝ 2,000</text>
@@ -151,29 +151,28 @@
   <!-- 警告 -->
   <rect x="360" y="180" width="150" height="50" rx="8" fill="#fff" stroke="#b45309" stroke-dasharray="5 3"/>
   <text x="435" y="202" text-anchor="middle" font-size="13" font-weight="700">支出：旅行</text>
-  <text x="435" y="220" text-anchor="middle" font-size="11">どこにもくっつけない</text>
+  <text x="435" y="220" text-anchor="middle" font-size="11">どこにも紐づけない</text>
   <rect x="530" y="180" width="160" height="50" rx="8" fill="#fef3e2" stroke="#b45309" stroke-width="2"/>
-  <text x="610" y="202" text-anchor="middle" font-size="12" font-weight="700">財源がまだ</text>
-  <text x="610" y="220" text-anchor="middle" font-size="12" font-weight="700">決まっていません</text>
+  <text x="610" y="210" text-anchor="middle" font-size="12" font-weight="700">財源が未設定です</text>
   <line x1="512" y1="205" x2="528" y2="205" stroke="#b45309" stroke-width="2" marker-end="url(#ah2)"/>
   <text x="525" y="256" text-anchor="middle" font-size="12">親をたどった先が収入でない支出に、警告を出す</text>
-  <text x="525" y="276" text-anchor="middle" font-size="12" fill="#52606d">くっつけないのも自由（落ち着いた言い方で出す）</text>
+  <text x="525" y="276" text-anchor="middle" font-size="12" fill="#52606d">紐づけないのも自由（落ち着いた言い方で出す）</text>
 </svg>
-<p class="cap">全体の額は手で決める。下に内訳を足しても、上の額は変わらない。金額は説明用の例。</p>
+<p class="cap">全体の額は手で決める。内訳を追加しても、上の額は変わらない。金額は説明用の例。</p>
 </div>
 <div class="tablewrap">
 <table>
   <tr><th>決まり</th><th>中身</th></tr>
-  <tr><td>1 つの考え方</td><td>まとまりと内訳の項目を分けず、全部同じ「もの」として扱う</td></tr>
+  <tr><td>1 つの考え方</td><td>項目と内訳を分けず、全部同じ「もの」として扱う</td></tr>
   <tr><td>どれも持つもの</td><td>名前、種類（収入か支出）、全体の額（円の整数）、日付（任意）、分類（任意。例：ボーナス、旅行）、メモ（任意）</td></tr>
-  <tr><td>全体の額</td><td>手で決める。下に内訳を足しても、上の額は変わらない</td></tr>
-  <tr><td>決まってない額</td><td>全体の額 − 直下の内訳の全体の額の合計。マイナスなら「〇〇円多く出ています」と落ち着いた言い方で出す。例：旅行（支出）全体 20,000 に 宿 6,000 を足すと、決まってない額は 14,000</td></tr>
-  <tr><td>くっつき方</td><td>収入 → 支出 → 支出（子）→ 支出（孫）…。支出はほかの支出の親にも子にもなれる。収入はいちばん上（親を持たない）</td></tr>
-  <tr><td>親は 1 つだけ</td><td>すでに親があるものは、ほかの親を選べない。付け替えるときは、今の親から外してからくっつける。ぐるっと回ってつながる形は作れない</td></tr>
-  <tr><td>財源</td><td>親をたどった先が収入でない支出には「財源がまだ決まっていません」と出す（警告）。くっつけないのも自由。一覧で、それぞれがどこにくっついているか（財源）が見える</td></tr>
+  <tr><td>全体の額</td><td>手で決める。内訳を追加しても、上の額は変わらない</td></tr>
+  <tr><td>未割り当て</td><td>全体の額 − 直下の内訳の全体の額の合計。マイナスなら「〇〇円多く出ています」と落ち着いた言い方で出す。例：旅行（支出）全体 20,000 に 宿 6,000 の内訳を追加すると、未割り当ては 14,000</td></tr>
+  <tr><td>紐づけ方</td><td>収入 → 支出 → 支出（子）→ 支出（孫）…。支出はほかの支出の親にも子にもなれる。収入はいちばん上（親を持たない）</td></tr>
+  <tr><td>親は 1 つだけ</td><td>すでに親があるものは、ほかの親を選べない。付け替えるときは、今の親から紐づけ解除してから紐づける。ぐるっと回ってつながる形は作れない</td></tr>
+  <tr><td>財源</td><td>親をたどった先が収入でない支出には「財源が未設定です」と出す（警告）。紐づけないのも自由。一覧で、それぞれがどこに紐づいているか（財源）が見える</td></tr>
   <tr><td>収入の入れ方</td><td>手取りで入れるか、額面で入れて税金を支出の内訳にするかは、使う人に任せる</td></tr>
-  <tr><td>過去のボーナス</td><td>収入だけを入れる。内訳がないので、全部が「決まってない額」になる</td></tr>
-  <tr><td>操作</td><td>直す、下に足す、消す（子ごと。確認は画面の中で）、上へ・下へ。スマホで入力しやすく</td></tr>
+  <tr><td>過去のボーナス</td><td>収入だけを入れる。内訳がないので、全部が「未割り当て」になる</td></tr>
+  <tr><td>操作</td><td>編集、内訳を追加、削除（子ごと。確認は画面の中で）、上に移動・下に移動。スマホで入力しやすく</td></tr>
 </table>
 </div>
 
@@ -182,8 +181,25 @@
   <ul>
     <li>予定の額と実際の額の 2 つの欄は作らない。額は 1 つ（考え方をシンプルにするため）。</li>
     <li>子がある項目の額を、子の合計で決めることはしない（全体の額は手で決めて変わらない）。</li>
-    <li>「収入合計 − 支出合計」は使わず、「決まってない額」で見る。</li>
+    <li>「収入合計 − 支出合計」は使わず、「未割り当て」で見る。</li>
   </ul>
+</div>
+<h3>画面の言葉</h3>
+<div class="tablewrap">
+<table>
+  <tr><th>言葉</th><th>使う場面</th></tr>
+  <tr><td>新規作成</td><td>項目を新しく作る</td></tr>
+  <tr><td>編集</td><td>項目の中身を変える</td></tr>
+  <tr><td>内訳を追加</td><td>項目の下に内訳を入れる</td></tr>
+  <tr><td>紐づけ</td><td>項目を親につなぐ</td></tr>
+  <tr><td>紐づけ解除</td><td>親とのつながりを外す</td></tr>
+  <tr><td>削除</td><td>項目を消す（子ごと）</td></tr>
+  <tr><td>上に移動</td><td>並びを 1 つ上へ</td></tr>
+  <tr><td>下に移動</td><td>並びを 1 つ下へ</td></tr>
+  <tr><td>戻る</td><td>しぼった画面から全体の画面へ</td></tr>
+  <tr><td>未割り当て</td><td>全体の額のうち、内訳で使い道が決まっていない額</td></tr>
+  <tr><td>財源が未設定です</td><td>親をたどった先が収入でない支出に出す言葉</td></tr>
+</table>
 </div>
 
 <h2>6. 画面の切り替え</h2>
@@ -196,9 +212,9 @@
   </defs>
   <rect x="10" y="50" width="250" height="130" rx="12" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
   <text x="135" y="82" text-anchor="middle" font-size="15" font-weight="700">全体の画面</text>
-  <text x="135" y="110" text-anchor="middle" font-size="13">すべてのまとまり</text>
-  <text x="135" y="130" text-anchor="middle" font-size="13">決まってない額</text>
-  <text x="135" y="150" text-anchor="middle" font-size="13">財源（くっつき先）</text>
+  <text x="135" y="110" text-anchor="middle" font-size="13">すべての項目</text>
+  <text x="135" y="130" text-anchor="middle" font-size="13">未割り当て</text>
+  <text x="135" y="150" text-anchor="middle" font-size="13">財源（紐づけ先）</text>
   <rect x="440" y="50" width="250" height="130" rx="12" fill="#e6eef7" stroke="#2f6fb3" stroke-width="2"/>
   <text x="565" y="82" text-anchor="middle" font-size="15" font-weight="700">しぼった画面</text>
   <text x="565" y="110" text-anchor="middle" font-size="13">開いた 1 つを見出しにして</text>
@@ -216,7 +232,7 @@
 <div class="card">
   <ul>
     <li>収入だけを、分類ごとに日付順で表にする。支出は出さない。</li>
-    <li>列は「まとまり・収入の額・使い道が分かる額（直下の内訳の合計）・決まってない額」。</li>
+    <li>列は「項目・収入の額・使い道が分かる額（直下の内訳の合計）・未割り当て」。</li>
     <li>前回からの ↑↓ と差の額は、収入の額だけに付ける。</li>
     <li>「自分の取り分」の列は作らない。</li>
     <li>目的：収入が前回より増えたとき、「前回これとこれに使った。同じなら増えた分は余る。では何に使う？」を先に考える材料にする。</li>
@@ -224,7 +240,7 @@
 </div>
 <div class="tablewrap">
 <table>
-  <tr><th>まとまり</th><th class="num">収入の額</th><th class="num">使い道が分かる額</th><th class="num">決まってない額</th></tr>
+  <tr><th>項目</th><th class="num">収入の額</th><th class="num">使い道が分かる額</th><th class="num">未割り当て</th></tr>
   <tr><td>2025年冬</td><td class="num">480,000</td><td class="num">0</td><td class="num">480,000</td></tr>
   <tr><td>2026年冬</td><td class="num">500,000 ↑20,000</td><td class="num">30,000</td><td class="num">470,000</td></tr>
 </table>
@@ -233,7 +249,7 @@
 
 <h2>8. 入力例</h2>
 <div class="fig">
-<svg viewBox="0 0 700 250" role="img" aria-label="ボーナス 500,000 の下に親への返済 30,000、その下に点検代 20,000 とバッテリー代 8,000 がくっつく入力例の図">
+<svg viewBox="0 0 700 250" role="img" aria-label="ボーナス 500,000 の下に親への返済 30,000、その下に点検代 20,000 とバッテリー代 8,000 が紐づく入力例の図">
   <defs>
     <marker id="ah4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
       <path d="M0,0 L10,5 L0,10 z" fill="#52606d"/>
@@ -249,8 +265,8 @@
   <text x="250" y="224" text-anchor="middle" font-size="14">バッテリー代（支出）8,000</text>
   <line x1="60" y1="57" x2="60" y2="74" stroke="#52606d" stroke-width="2" marker-end="url(#ah4)"/>
   <line x1="100" y1="123" x2="100" y2="140" stroke="#52606d" stroke-width="2" marker-end="url(#ah4)"/>
-  <text x="340" y="38" font-size="12" fill="#52606d">決まってない額 470,000</text>
-  <text x="380" y="104" font-size="12" fill="#52606d">決まってない額 2,000</text>
+  <text x="340" y="38" font-size="12" fill="#52606d">未割り当て 470,000</text>
+  <text x="380" y="104" font-size="12" fill="#52606d">未割り当て 2,000</text>
 </svg>
 <p class="cap">金額は説明用の例。</p>
 </div>
@@ -259,8 +275,8 @@
 <div class="card">
   <ul>
     <li>今のボーナスと親への返済の「本当にかかったお金」を全部入れられる</li>
-    <li>決まってない額（マイナスなら出すぎた額）がひと目で分かり、妻にそのまま見せられる</li>
-    <li>旅行のような支出だけのまとまりも作れて、収入にくっつけられる</li>
+    <li>未割り当て（マイナスなら出すぎた額）がひと目で分かり、妻にそのまま見せられる</li>
+    <li>旅行のような支出だけの項目も新規作成できて、収入に紐づけられる</li>
     <li>全体の画面と、1 つを開いてしぼった画面（例：「親への返済」を見出しにして、その内訳だけを出す）を切り替えて見せられる</li>
   </ul>
 </div>
