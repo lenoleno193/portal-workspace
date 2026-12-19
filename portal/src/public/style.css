@@ -93,6 +93,9 @@ details.full>summary{cursor:pointer;font-size:.85rem;color:#1f3a6e}
 .chatform{background:#f6f7f9;padding:.5em 0;display:flex;gap:.5em}
 .chatform textarea{min-height:6em;height:6em}
 .chatform .btn{flex-shrink:0;white-space:nowrap}
+.chatform .btncol{display:flex;flex-direction:column;gap:.4em;flex-shrink:0}
+.chatform .btncol .btn{flex:1 1 0;align-self:stretch;min-height:0;padding-top:0;padding-bottom:0}
+.btn.rec{background:#d93025;color:#fff;border-color:#d93025}
 .btn[hidden]{display:none}
 .thumbs{display:flex;flex-wrap:wrap;gap:.4em;margin-top:.4em}
 .thumbs:empty{display:none}
