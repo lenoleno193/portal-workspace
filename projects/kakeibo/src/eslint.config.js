@@ -27,4 +27,18 @@ export default [
       'no-var': 'error',
     },
   },
+  {
+    // ブラウザで動く部分
+    files: ['client.js'],
+    languageOptions: {
+      sourceType: 'script',
+      globals: {
+        document: 'readonly',
+        location: 'readonly',
+        fetch: 'readonly',
+        URLSearchParams: 'readonly',
+        encodeURIComponent: 'readonly',
+      },
+    },
+  },
 ];

@@ -1,6 +1,7 @@
 // アプリ本体。createAppServer で作り、テストからも使う
 // /health 以外は、すべてポータルのログインが必要
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import { mkdir, chmod } from 'node:fs/promises';
 import { createLoginChecker } from './portal-login.js';
 import { createStore } from './store.js';
@@ -9,8 +10,8 @@ import {
   createItem,
   findItem,
   link,
-  moveItem,
   removeItem,
+  reorder,
   unlink,
   updateItem,
 } from './model.js';
@@ -30,8 +31,9 @@ const CSP =
   "default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const ID = '([0-9a-f-]{36})';
 const ITEM_GET = new RegExp(`^/items/${ID}(?:/(edit|child|link|delete))?$`);
-const ITEM_POST = new RegExp(`^/items/${ID}/(edit|child|link|unlink|delete|up|down)$`);
+const ITEM_POST = new RegExp(`^/items/${ID}/(edit|child|link|unlink|delete)$`);
 const MAX_BODY = 64 * 1024;
+const CLIENT_JS = readFileSync(new URL('./client.js', import.meta.url), 'utf8');
 
 // データを置く場所を、自分だけが読み書きできる形（700）で作る。データはここの下だけに置く決まり
 export async function ensureDataDir(dir) {
@@ -91,7 +93,10 @@ export function createAppServer(options = {}) {
       return [200, messagePage(title, '準備中です', '/menu')];
     }
     const items = await store.read();
-    if (path === '/list') return [200, listPage({ title, items, query: ctx.query })];
+    if (path === '/list') {
+      const page = listPage({ title, items, query: ctx.query, partial: ctx.partial });
+      return [200, page];
+    }
     if (path === '/new') {
       const page = formPage({
         title,
@@ -144,7 +149,7 @@ export function createAppServer(options = {}) {
     });
 
   // POST の操作。戻り値は、移動先
-  async function change(path, form, referer) {
+  async function change(path, form) {
     if (path === '/items') {
       const { item } = await store.update((items) => createItem(items, form));
       return `/items/${item.id}`;
@@ -166,12 +171,9 @@ export function createAppServer(options = {}) {
           return link(items, id, form.parentId);
         case 'unlink':
           return unlink(items, id);
-        case 'delete':
+        default:
           back = parent ? `/items/${parent}` : '/list';
           return removeItem(items, id);
-        default:
-          if (referer) back = referer;
-          return moveItem(items, id, action === 'up' ? -1 : 1);
       }
     });
     return back;
@@ -234,8 +236,16 @@ export function createAppServer(options = {}) {
     const htmlHeader = { 'Content-Type': 'text/html; charset=utf-8' };
     const path = url.pathname;
 
+    if (head && path === '/client.js') {
+      const js = { 'Content-Type': 'text/javascript; charset=utf-8' };
+      return send(res, 200, method === 'HEAD' ? '' : CLIENT_JS, js);
+    }
+
     if (head) {
-      const page = await showPage(path, { query: url.searchParams.get('q') ?? '' });
+      const page = await showPage(path, {
+        query: url.searchParams.get('q') ?? '',
+        partial: url.searchParams.has('part'),
+      });
       if (!page) return send(res, 404, 'Not Found');
       return send(res, page[0], method === 'HEAD' ? '' : page[1], htmlHeader);
     }
@@ -247,18 +257,13 @@ export function createAppServer(options = {}) {
       let form;
       try {
         form = await readForm(req);
-        // 移動の後は、同じ画面（Origin と同じ場所のページ）に戻す
-        let referer = null;
-        try {
-          const r = new URL(req.headers.referer);
-          const same = r.host === req.headers.host;
-          if (same && (r.pathname === '/list' || /^\/items\/[0-9a-f-]{36}$/.test(r.pathname))) {
-            referer = r.pathname;
-          }
-        } catch {
-          referer = null;
+        if (path === '/reorder') {
+          // 並び替え：parentId（空なら一覧の木）の直下の子の並び。ids はコンマ区切り
+          const ids = (form.ids ?? '').split(',').filter(Boolean);
+          await store.update((items) => reorder(items, form.parentId, ids));
+          return send(res, 204);
         }
-        const to = await change(path, form, referer);
+        const to = await change(path, form);
         if (!to) return send(res, 404, 'Not Found');
         return send(res, 303, '', { Location: to });
       } catch (err) {

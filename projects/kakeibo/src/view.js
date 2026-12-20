@@ -58,6 +58,11 @@ ul.tree ul { list-style: none; padding-left: 14px; margin: 0; border-left: 3px s
 li.node { margin: 8px 0; }
 summary.node-box { cursor: pointer; }
 .search { margin: 8px 0 12px; }
+.grip { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; font-size: 1.4rem; color: #5f7f6a; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+.line { display: flex; align-items: center; gap: 8px; }
+.line > .body { flex: 1; min-width: 0; }
+li.node.dragging { opacity: 0.6; }
+li.node.dragging .grip { cursor: grabbing; }
 .node-box { background: #fff; border: 1px solid #d9d3bf; border-radius: 10px; padding: 8px 12px; }
 .node-box .row { margin: 4px 0 0; }
 .node-box a.btn, .node-box button { min-height: 40px; padding: 4px 12px; font-size: 0.9rem; }
@@ -71,6 +76,7 @@ function layout(title, body) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <style>${STYLE}</style>
+<script src="/client.js" defer></script>
 </head>
 <body>
 <main>
@@ -91,50 +97,51 @@ function leftover(n) {
   return n < 0 ? `<div class="note">${esc(yen(-n))}円多く出ています</div>` : '';
 }
 
-// 一覧の 1 項目：三角の印でたたむ・開く。項目の名前を押すと、その項目の画面へ
+const grip = '<span class="grip" role="button" aria-label="並び替え" title="並び替え">≡</span>';
+
+// 一覧の 1 項目：三角の印でたたむ・開く。項目の名前を押すと、その項目の画面へ。右の ≡ で並び替え
 function listNode(items, n, depth, open) {
   const it = n.item;
   const left = unallocated(items, it.id);
   const over = left < 0 ? ` <span class="sub">（${esc(yen(-left))}円多く出ています）</span>` : '';
-  const head = `<div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a>${it.category ? ` <span class="sub">${esc(it.category)}</span>` : ''}</div>
+  const head = `<div class="line"><div class="body"><div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a>${it.category ? ` <span class="sub">${esc(it.category)}</span>` : ''}</div>
 <div>全体の額 <span class="num">${esc(yen(it.amount))}円</span> / 未割り当て <span class="num">${esc(yen(left))}円</span>${over}</div>
-${missingFunding(items, it.id) ? `<div><span class="warn">${WARN}</span></div>` : ''}`;
-  // いちばん上の段だけ、並び替えのボタンを付ける
-  const move =
-    depth === 0
-      ? `<div class="row">${post(`/items/${it.id}/up`, '上に移動')}${post(`/items/${it.id}/down`, '下に移動')}</div>`
-      : '';
-  if (!n.children.length) {
-    return `<li class="node"><div class="node-box leaf">${head}</div>${move}</li>`;
-  }
+${missingFunding(items, it.id) ? `<div><span class="warn">${WARN}</span></div>` : ''}</div>${grip}</div>`;
+  const li = `<li class="node" data-id="${esc(it.id)}">`;
+  if (!n.children.length) return `${li}<div class="node-box leaf">${head}</div></li>`;
   const kids = n.children.map((k) => listNode(items, k, depth + 1, open)).join('');
   const attr = open || depth === 0 ? ' open' : '';
-  return `<li class="node"><details${attr}><summary class="node-box">${head}</summary><ul class="tree">${kids}</ul></details>${move}</li>`;
+  return `${li}<details${attr}><summary class="node-box">${head}</summary><ul class="tree" data-parent="${esc(it.id)}">${kids}</ul></details></li>`;
+}
+
+// 一覧の木の部分（検索のたびに、この部分だけを差し替える）
+export function listTree(items, query = '') {
+  const q = typeof query === 'string' ? query.trim() : '';
+  const nodes = filterTree(buildTree(items), q);
+  if (nodes.length) {
+    // 検索中は一部しか見えないので、並び替えはしない（data-parent を付けない）
+    const attr = q ? '' : ' data-parent=""';
+    return `<ul class="tree"${attr}>${nodes.map((n) => listNode(items, n, 0, Boolean(q))).join('')}</ul>`;
+  }
+  if (q) return '<div class="card sub">見つかりませんでした</div>';
+  return '<div class="card sub">まだ項目がありません。「新規作成」から始められます。</div>';
 }
 
 // 一覧：上に検索の欄。全部の項目を親子の木で出す。検索中は、当てはまる項目と親までを開いて出す
-export function listPage({ title, items, query = '', error }) {
+// partial のときは木の部分だけ返す（検索の入力のたびに、画面を読み直さずに差し替える）
+export function listPage({ title, items, query = '', error, partial = false }) {
+  if (partial) return listTree(items, query);
   const q = typeof query === 'string' ? query.trim() : '';
-  const nodes = filterTree(buildTree(items), q);
-  let rows;
-  if (nodes.length) {
-    rows = `<ul class="tree">${nodes.map((n) => listNode(items, n, 0, Boolean(q))).join('')}</ul>`;
-  } else if (q) {
-    rows = '<div class="card sub">見つかりませんでした</div>';
-  } else {
-    rows = '<div class="card sub">まだ項目がありません。「新規作成」から始められます。</div>';
-  }
   return layout(
     `一覧 - ${title}`,
     `${header(title)}<h1>一覧</h1>
 ${errBox(error)}
 <form method="get" action="/list" class="search" role="search">
 <label for="q">検索</label>
-<input id="q" name="q" type="search" maxlength="100" value="${esc(q)}" placeholder="名前か分類">
-<div class="row"><button class="main">検索</button>${q ? '<a class="btn" href="/list">クリア</a>' : ''}</div>
+<input id="q" name="q" type="search" maxlength="100" value="${esc(q)}" placeholder="名前か分類" autocomplete="off">
 </form>
 <div class="row"><a class="btn main" href="/new">新規作成</a></div>
-${rows}`,
+<div id="tree">${listTree(items, q)}</div>`,
   );
 }
 
@@ -184,18 +191,17 @@ ${fieldsForm(action, { kind: 'expense', ...values }, { kindFixed, submit, cancel
 function node(items, it) {
   const kids = childrenOf(items, it.id);
   const left = unallocated(items, it.id);
-  return `<li class="node"><div class="node-box">
-<div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a> <span class="num">${esc(yen(it.amount))}円</span></div>
+  return `<li class="node" data-id="${esc(it.id)}"><div class="node-box">
+<div class="line"><div class="body"><div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a> <span class="num">${esc(yen(it.amount))}円</span></div>
 <div class="sub">未割り当て ${esc(yen(left))}円${it.category ? `　分類：${esc(it.category)}` : ''}${it.date ? `　日付：${esc(it.date)}` : ''}</div>
-${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ''}
+${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ''}</div>${grip}</div>
 <div class="row">
 <a class="btn" href="/items/${esc(it.id)}/edit">編集</a>
 <a class="btn" href="/items/${esc(it.id)}/child">内訳を追加</a>
-${post(`/items/${it.id}/up`, '上に移動')}${post(`/items/${it.id}/down`, '下に移動')}
 ${post(`/items/${it.id}/unlink`, '紐づけ解除')}
 <a class="btn danger" href="/items/${esc(it.id)}/delete">削除</a>
 </div>
-</div>${kids.length ? `<ul class="tree">${kids.map((k) => node(items, k)).join('')}</ul>` : ''}</li>`;
+</div>${kids.length ? `<ul class="tree" data-parent="${esc(it.id)}">${kids.map((k) => node(items, k)).join('')}</ul>` : ''}</li>`;
 }
 
 // 開いた画面：見出し、未割り当て、子の木
@@ -206,7 +212,7 @@ export function itemPage({ title, items, id, error }) {
   const back = it.parentId ? `/items/${it.parentId}` : '/list';
   const parent = it.parentId ? findItem(items, it.parentId) : null;
   const tree = kids.length
-    ? `<ul class="tree">${kids.map((k) => node(items, k)).join('')}</ul>`
+    ? `<ul class="tree" data-parent="${esc(id)}">${kids.map((k) => node(items, k)).join('')}</ul>`
     : '<div class="card sub">内訳はまだありません。</div>';
   return layout(
     `${it.name} - ${title}`,
@@ -222,7 +228,6 @@ ${errBox(error)}
 <a class="btn main" href="/items/${esc(id)}/child">内訳を追加</a>
 ${it.kind === 'expense' && !it.parentId ? `<a class="btn" href="/items/${esc(id)}/link">紐づけ</a>` : ''}
 ${it.parentId ? post(`/items/${id}/unlink`, '紐づけ解除') : ''}
-${post(`/items/${id}/up`, '上に移動')}${post(`/items/${id}/down`, '下に移動')}
 <a class="btn danger" href="/items/${esc(id)}/delete">削除</a>
 </div>
 <h2>内訳</h2>

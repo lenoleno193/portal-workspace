@@ -8,8 +8,8 @@ import {
   filterTree,
   link,
   missingFunding,
-  moveItem,
   removeItem,
+  reorder,
   sanitize,
   unallocated,
   unlink,
@@ -145,33 +145,33 @@ test('削除：子ごと消える。ほかは残る', () => {
   throwsModel(() => removeItem(items, b), /見つかりません/);
 });
 
-test('上に移動・下に移動：同じ親の中だけ。端では動かない', () => {
+test('並び替え：同じ親の中だけ。違う親・足りない・重なるのは断る', () => {
   let s = add([], f('収入A', 'income', 100));
   const a = s.id;
   s = add(s.items, f('支出B', 'expense', 1), a);
   const b = s.id;
   s = add(s.items, f('収入X', 'income', 1)); // 別の親の項目が間に入っていても影響しない
+  const x = s.id;
   s = add(s.items, f('支出C', 'expense', 1), a);
   const c = s.id;
   s = add(s.items, f('支出D', 'expense', 1), a);
   const d = s.id;
-  assert.deepEqual(names(s.items, a), ['支出B', '支出C', '支出D']);
-  let items = moveItem(s.items, c, -1);
-  assert.deepEqual(names(items, a), ['支出C', '支出B', '支出D']);
-  items = moveItem(items, c, -1); // 端
-  assert.deepEqual(names(items, a), ['支出C', '支出B', '支出D']);
-  items = moveItem(items, c, 1);
-  items = moveItem(items, c, 1);
-  assert.deepEqual(names(items, a), ['支出B', '支出D', '支出C']);
-  items = moveItem(items, c, 1); // 端
-  assert.deepEqual(names(items, a), ['支出B', '支出D', '支出C']);
+  let items = reorder(s.items, a, [d, b, c]);
+  assert.deepEqual(names(items, a), ['支出D', '支出B', '支出C']);
   assert.deepEqual(names(items), ['収入A', '収入X']);
-  assert.ok(b && d);
-  // 親が無いもの同士（一覧）も動かせる
-  assert.deepEqual(names(moveItem(items, items.find((i) => i.name === '収入X').id, -1)), [
-    '収入X',
-    '収入A',
-  ]);
+  // 親が無いもの同士（一覧の木のいちばん上）も並べ替えられる
+  items = reorder(items, null, [x, a]);
+  assert.deepEqual(names(items), ['収入X', '収入A']);
+  assert.deepEqual(names(items, a), ['支出D', '支出B', '支出C']);
+  // 元は変えない
+  assert.deepEqual(names(s.items, a), ['支出B', '支出C', '支出D']);
+  // 違う親の項目が混ざる・足りない・重なる・知らない項目は断る
+  throwsModel(() => reorder(items, a, [b, c, x]), /同じ親/);
+  throwsModel(() => reorder(items, null, [x, b]), /同じ親/);
+  throwsModel(() => reorder(items, a, [b, c]), /同じ親/);
+  throwsModel(() => reorder(items, a, [b, b, c]), /同じ親/);
+  throwsModel(() => reorder(items, a, [b, c, 'nothing']), /同じ親/);
+  throwsModel(() => reorder(items, 'nothing', []), /見つかりません/);
 });
 
 test('編集：親のある項目を収入にはできない', () => {

@@ -184,19 +184,21 @@ export function removeItem(items, id) {
   return items.filter((it) => !gone.has(it.id));
 }
 
-// 同じ親の中で 1 つ上（dir=-1）か下（dir=1）へ。端なら何も変えない
-export function moveItem(items, id, dir) {
-  const it = mustFind(items, id);
-  const sibs = items.filter((x) => (x.parentId || null) === (it.parentId || null));
-  const i = sibs.findIndex((x) => x.id === id);
-  const other = sibs[i + dir];
-  if (!other) return items;
-  const a = items.indexOf(it);
-  const b = items.indexOf(other);
-  const next = [...items];
-  next[a] = other;
-  next[b] = it;
-  return next;
+// 並び替え：parentId（無ければ null）の直下の子を、ids の順に並べ直す。
+// ids は、その親の子ぜんぶを 1 回ずつ含むこと（違う親の項目や、足りない・重なる項目は断る）
+export function reorder(items, parentId, ids) {
+  const pid = parentId || null;
+  if (pid) mustFind(items, pid);
+  const sibs = items.filter((x) => (x.parentId || null) === pid);
+  const list = Array.isArray(ids) ? ids : [];
+  const same =
+    list.length === sibs.length &&
+    new Set(list).size === list.length &&
+    list.every((id) => sibs.some((x) => x.id === id));
+  if (!same) throw new ModelError('同じ親の中の並びではありません');
+  const order = list.map((id) => sibs.find((x) => x.id === id));
+  let i = 0;
+  return items.map((x) => ((x.parentId || null) === pid ? order[i++] : x));
 }
 
 // 保存ファイルから読んだ中身を整える（壊れた親の指定や、ぐるっと回る形を外す）

@@ -248,7 +248,7 @@ test('削除：確認は画面の中。子ごと消える。ブラウザの確�
     await make({ name: '支出C', kind: 'expense', amount: '100' }, `/items/${b}/child`);
     const confirm = await get(`/items/${b}/delete`);
     assert.match(confirm.text, /2 件|1 件/);
-    assert.doesNotMatch(confirm.text, /confirm\(|<script|onclick/);
+    assert.doesNotMatch(confirm.text, /confirm\(|<script(?![^>]*src=)|onclick/);
     const r = await post(`/items/${b}/delete`);
     assert.equal(r.location, `/items/${a}`);
     const after = await get(`/items/${a}`);
@@ -256,20 +256,51 @@ test('削除：確認は画面の中。子ごと消える。ブラウザの確�
     assert.match(after.text, /1,000円/);
   }));
 
-test('上に移動・下に移動が画面の順に出る', () =>
+test('並び替え：≡ があり、移動ボタンは無い。保存した順で出る。違う親は断る', () =>
   withApp(async ({ get, post, make }) => {
     const a = await make({ name: '収入A', kind: 'income', amount: '1000' });
-    await make({ name: '支出B', kind: 'expense', amount: '1' }, `/items/${a}/child`);
+    const b = await make({ name: '支出B', kind: 'expense', amount: '1' }, `/items/${a}/child`);
     const c = await make({ name: '支出C', kind: 'expense', amount: '1' }, `/items/${a}/child`);
+    const x = await make({ name: '収入X', kind: 'income', amount: '1' });
+    const page = (await get(`/items/${a}`)).text;
+    assert.doesNotMatch(page, /上に移動|下に移動/);
+    assert.equal(page.match(/class="grip"/g).length, 2); // 見出しの項目には出さない
+    assert.match(page, new RegExp(`data-parent="${a}"`));
+    assert.match((await get('/list')).text, /class="grip"/);
     const order = async () => {
       const t = (await get(`/items/${a}`)).text;
       return t.indexOf('支出B') < t.indexOf('支出C');
     };
     assert.equal(await order(), true);
-    await post(`/items/${c}/up`);
+    const ok = await post('/reorder', { parentId: a, ids: `${c},${b}` });
+    assert.equal(ok.status, 204);
     assert.equal(await order(), false);
-    await post(`/items/${c}/down`);
-    assert.equal(await order(), true);
+    const bad = await post('/reorder', { parentId: a, ids: `${c},${x}` });
+    assert.equal(bad.status, 400);
+    assert.equal(await order(), false);
+    const top = await post('/reorder', { parentId: '', ids: `${x},${a}` });
+    assert.equal(top.status, 204);
+    const list = (await get('/list')).text;
+    assert.ok(list.indexOf('収入X') < list.indexOf('収入A'));
+    assert.equal((await post('/reorder', { parentId: '', ids: `${x}` })).status, 400);
+    assert.equal((await post(`/items/${c}/up`)).status, 404);
+  }));
+
+test('検索の欄だけ（検索ボタン無し）。入力で差し替える部分だけを返せる', () =>
+  withApp(async ({ get, make }) => {
+    await make({ name: '収入A', kind: 'income', amount: '1000' });
+    await make({ name: '支出D', kind: 'expense', amount: '50' });
+    const t = (await get('/list')).text;
+    assert.match(t, /type="search"/);
+    assert.doesNotMatch(t, /<button class="main">検索/);
+    assert.match(t, /<script src="\/client.js"/);
+    const part = (await get('/list?part=1&q=D')).text;
+    assert.doesNotMatch(part, /<html|収入A/);
+    assert.match(part, /支出D/);
+    assert.match((await get('/list?part=1&q=zzz')).text, /見つかりませんでした/);
+    const js = await get('/client.js');
+    assert.equal(js.status, 200);
+    assert.match(js.text, /pointerdown/);
   }));
 
 test('編集：値が変わる。名前の中の記号は無害にして出す', () =>
