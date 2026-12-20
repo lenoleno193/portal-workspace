@@ -104,7 +104,7 @@ test('自分や自分の子孫は親にできない', () => {
   throwsModel(() => link(s.items, a, b), /子孫/);
   throwsModel(() => link(s.items, a, c), /子孫/);
   // 別の枝の項目なら選べる
-  const other = add(s.items, f('支出D', 'expense', 1));
+  const other = add(s.items, f('支出D', 'expense', 1000));
   assert.doesNotThrow(() => link(other.items, a, other.id));
   throwsModel(() => link(s.items, a, 'ない'), /見つかりません/);
 });

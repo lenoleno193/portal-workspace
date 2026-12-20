@@ -52,7 +52,7 @@ form { margin: 0; }
 .menu a.btn { text-align: center; padding: 16px; font-size: 1.1rem; }
 label { display: block; margin: 12px 0 4px; font-weight: 700; }
 input, select, textarea { width: 100%; min-height: 44px; padding: 8px; font-size: 1rem; border: 1px solid #9aa5b1; border-radius: 8px; font-family: inherit; background: #fff; }
-.err { background: #fde8e8; border: 1px solid #9b2c2c; border-radius: 8px; padding: 8px 12px; margin: 10px 0; }
+.err { background: #fbf0c8; border: 1px solid #8a6a12; border-radius: 8px; padding: 8px 12px; margin: 10px 0; }
 ul.tree { list-style: none; margin: 0; padding-left: 0; }
 ul.tree ul { list-style: none; padding-left: 14px; margin: 0; border-left: 3px solid #d9d3bf; }
 li.node { margin: 8px 0; }
@@ -93,8 +93,11 @@ const post = (action, label, cls = '', extra = '') =>
   `<form method="post" action="${esc(action)}">${extra}<button class="${cls}">${esc(label)}</button></form>`;
 const tag = (it) => `<span class="tag ${esc(it.kind)}">${esc(KIND_LABEL[it.kind])}</span>`;
 
-function leftover(n) {
-  return n < 0 ? `<div class="note">${esc(yen(-n))}円多く出ています</div>` : '';
+// 超えているときの言葉。親が収入なら「収入より」を付ける
+const overText = (it, n) => `${it.kind === 'income' ? '収入より ' : ''}${yen(-n)}円多く出ています`;
+
+function leftover(it, n) {
+  return n < 0 ? `<div class="note">${esc(overText(it, n))}</div>` : '';
 }
 
 const grip = '<span class="grip" role="button" aria-label="並び替え" title="並び替え">≡</span>';
@@ -103,7 +106,7 @@ const grip = '<span class="grip" role="button" aria-label="並び替え" title="
 function listNode(items, n, depth, open) {
   const it = n.item;
   const left = unallocated(items, it.id);
-  const over = left < 0 ? ` <span class="sub">（${esc(yen(-left))}円多く出ています）</span>` : '';
+  const over = left < 0 ? ` <span class="sub">（${esc(overText(it, left))}）</span>` : '';
   const head = `<div class="line"><div class="body"><div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a>${it.category ? ` <span class="sub">${esc(it.category)}</span>` : ''}</div>
 <div>全体の額 <span class="num">${esc(yen(it.amount))}円</span> / 未割り当て <span class="num">${esc(yen(left))}円</span>${over}</div>
 ${missingFunding(items, it.id) ? `<div><span class="warn">${WARN}</span></div>` : ''}</div>${grip}</div>`;
@@ -222,7 +225,7 @@ export function itemPage({ title, items, id, error }) {
 ${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ''}
 ${missingFunding(items, id) ? `<div><span class="warn">${WARN}</span></div>` : ''}
 ${errBox(error)}
-<div class="big"><div class="label">未割り当て</div><div class="value">${esc(yen(left))}円</div>${leftover(left)}</div>
+<div class="big"><div class="label">未割り当て</div><div class="value">${esc(yen(left))}円</div>${leftover(it, left)}</div>
 <div class="row">
 <a class="btn" href="/items/${esc(id)}/edit">編集</a>
 <a class="btn main" href="/items/${esc(id)}/child">内訳を追加</a>

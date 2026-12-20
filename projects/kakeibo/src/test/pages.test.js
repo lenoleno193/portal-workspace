@@ -216,7 +216,7 @@ test('サーバー側でも断る：親は 1 つだけ・自分の子孫は親�
     const income = await make({ name: '収入A', kind: 'income', amount: '1000' });
     const a = await make({ name: '支出B', kind: 'expense', amount: '300' });
     const b = await make({ name: '支出C', kind: 'expense', amount: '100' }, `/items/${a}/child`);
-    const other = await make({ name: '支出D', kind: 'expense', amount: '1' });
+    const other = await make({ name: '支出D', kind: 'expense', amount: '1000' });
     const cycle = await post(`/items/${a}/link`, { parentId: b });
     assert.equal(cycle.status, 400);
     assert.match(cycle.text, /自分の子孫は親にできません/);

@@ -131,6 +131,22 @@ export function checkLink(items, id, parentId) {
   }
 }
 
+// 親の額を超える操作の決まり。親が支出のときだけ断る（収入は超えても入れられる）
+const fmt = (n) => String(Math.abs(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+const sumAmount = (list) => list.reduce((sum, c) => sum + c.amount, 0);
+
+// 子の全体の額 amount を親 parent の下に入れてよいか。others は、すでに親の下にいる子（入れる子を除く）
+function checkRoom(parent, others, amount, raising = true) {
+  if (parent.kind !== 'expense' || !raising) return;
+  const room = parent.amount - sumAmount(others);
+  if (amount > room) {
+    const rest = fmt(Math.max(room, 0));
+    throw new ModelError(
+      `${parent.name}の額 ${fmt(parent.amount)} 円を超えます（あと ${rest} 円まで）`,
+    );
+  }
+}
+
 // 紐づけの相手に選べる項目（画面の選択肢用）
 export function linkCandidates(items, id) {
   return items.filter((p) => {
@@ -152,6 +168,9 @@ export function createItem(items, input, parentId = null) {
   if (parentId) {
     mustFind(items, parentId);
   }
+  if (parentId) {
+    checkRoom(findItem(items, parentId), childrenOf(items, parentId), fields.amount);
+  }
   const item = { id: randomUUID(), ...fields, parentId: parentId || null };
   return { items: [...items, item], item };
 }
@@ -162,11 +181,27 @@ export function updateItem(items, id, input) {
   if (fields.kind === 'income' && cur.parentId) {
     throw new ModelError('収入は親を持てません。先に紐づけ解除をしてください', 409);
   }
+  // 子の額を上げる：親が支出なら、ほかの子との合計が親の額に収まること（上げないなら通す）
+  const parent = cur.parentId ? findItem(items, cur.parentId) : null;
+  if (parent) {
+    const others = childrenOf(items, parent.id).filter((c) => c.id !== id);
+    checkRoom(parent, others, fields.amount, fields.amount > cur.amount);
+  }
+  // 親の額を下げる：支出なら、子の合計より小さくできない（下げないなら通す）
+  if (fields.kind === 'expense' && fields.amount < cur.amount) {
+    const total = sumAmount(childrenOf(items, id));
+    if (fields.amount < total) {
+      throw new ModelError(
+        `${fields.name}の額 ${fmt(fields.amount)} 円は、内訳の合計 ${fmt(total)} 円より小さくできません（${fmt(total)} 円以上にしてください）`,
+      );
+    }
+  }
   return items.map((it) => (it.id === id ? { ...it, ...fields } : it));
 }
 
 export function link(items, id, parentId) {
   checkLink(items, id, parentId);
+  checkRoom(findItem(items, parentId), childrenOf(items, parentId), findItem(items, id).amount);
   return items.map((it) => (it.id === id ? { ...it, parentId } : it));
 }
 

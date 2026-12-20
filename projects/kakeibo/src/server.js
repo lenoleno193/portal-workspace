@@ -1,6 +1,7 @@
 // アプリを起動する。番号は PORT、データの置き場は APP_DATA_DIR（この下だけに置く）
 import { readFileSync } from 'node:fs';
 import { createAppServer, ensureDataDir } from './app.js';
+import { seed } from './seed.js';
 
 const port = Number(process.env.PORT) || 3000;
 const dataDir = process.env.APP_DATA_DIR;
@@ -18,6 +19,7 @@ try {
 }
 
 await ensureDataDir(dataDir);
+await seed(dataDir);
 const server = createAppServer({
   title,
   dataDir,
