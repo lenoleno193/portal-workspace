@@ -1,10 +1,11 @@
 // 画面（HTML）を作る。値が無いときは何も出さない（null や undefined を文字にしない）
 import {
+  buildTree,
   childrenOf,
+  filterTree,
   findItem,
   linkCandidates,
   missingFunding,
-  rootsOf,
   unallocated,
 } from './model.js';
 
@@ -55,6 +56,8 @@ input, select, textarea { width: 100%; min-height: 44px; padding: 8px; font-size
 ul.tree { list-style: none; margin: 0; padding-left: 0; }
 ul.tree ul { list-style: none; padding-left: 14px; margin: 0; border-left: 3px solid #d9d3bf; }
 li.node { margin: 8px 0; }
+summary.node-box { cursor: pointer; }
+.search { margin: 8px 0 12px; }
 .node-box { background: #fff; border: 1px solid #d9d3bf; border-radius: 10px; padding: 8px 12px; }
 .node-box .row { margin: 4px 0 0; }
 .node-box a.btn, .node-box button { min-height: 40px; padding: 4px 12px; font-size: 0.9rem; }
@@ -88,27 +91,50 @@ function leftover(n) {
   return n < 0 ? `<div class="note">${esc(yen(-n))}円多く出ています</div>` : '';
 }
 
-// 一覧：親が無い項目
-export function listPage({ title, items, error }) {
-  const roots = rootsOf(items);
-  const rows = roots
-    .map((it) => {
-      const left = unallocated(items, it.id);
-      return `<div class="card">
-<div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a>${it.category ? ` <span class="sub">${esc(it.category)}</span>` : ''}${it.date ? ` <span class="sub">${esc(it.date)}</span>` : ''}</div>
-<div>全体の額 <span class="num">${esc(yen(it.amount))}円</span></div>
-<div>未割り当て <span class="num">${esc(yen(left))}円</span>${left < 0 ? ` <span class="sub">（${esc(yen(-left))}円多く出ています）</span>` : ''}</div>
-${missingFunding(items, it.id) ? `<div><span class="warn">${WARN}</span></div>` : ''}
-<div class="row">${post(`/items/${it.id}/up`, '上に移動')}${post(`/items/${it.id}/down`, '下に移動')}</div>
-</div>`;
-    })
-    .join('\n');
+// 一覧の 1 項目：三角の印でたたむ・開く。項目の名前を押すと、その項目の画面へ
+function listNode(items, n, depth, open) {
+  const it = n.item;
+  const left = unallocated(items, it.id);
+  const over = left < 0 ? ` <span class="sub">（${esc(yen(-left))}円多く出ています）</span>` : '';
+  const head = `<div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a>${it.category ? ` <span class="sub">${esc(it.category)}</span>` : ''}</div>
+<div>全体の額 <span class="num">${esc(yen(it.amount))}円</span> / 未割り当て <span class="num">${esc(yen(left))}円</span>${over}</div>
+${missingFunding(items, it.id) ? `<div><span class="warn">${WARN}</span></div>` : ''}`;
+  // いちばん上の段だけ、並び替えのボタンを付ける
+  const move =
+    depth === 0
+      ? `<div class="row">${post(`/items/${it.id}/up`, '上に移動')}${post(`/items/${it.id}/down`, '下に移動')}</div>`
+      : '';
+  if (!n.children.length) {
+    return `<li class="node"><div class="node-box leaf">${head}</div>${move}</li>`;
+  }
+  const kids = n.children.map((k) => listNode(items, k, depth + 1, open)).join('');
+  const attr = open || depth === 0 ? ' open' : '';
+  return `<li class="node"><details${attr}><summary class="node-box">${head}</summary><ul class="tree">${kids}</ul></details>${move}</li>`;
+}
+
+// 一覧：上に検索の欄。全部の項目を親子の木で出す。検索中は、当てはまる項目と親までを開いて出す
+export function listPage({ title, items, query = '', error }) {
+  const q = typeof query === 'string' ? query.trim() : '';
+  const nodes = filterTree(buildTree(items), q);
+  let rows;
+  if (nodes.length) {
+    rows = `<ul class="tree">${nodes.map((n) => listNode(items, n, 0, Boolean(q))).join('')}</ul>`;
+  } else if (q) {
+    rows = '<div class="card sub">見つかりませんでした</div>';
+  } else {
+    rows = '<div class="card sub">まだ項目がありません。「新規作成」から始められます。</div>';
+  }
   return layout(
-    title,
-    `<h1>${esc(title)}</h1>
+    `一覧 - ${title}`,
+    `${header(title)}<h1>一覧</h1>
 ${errBox(error)}
+<form method="get" action="/list" class="search" role="search">
+<label for="q">検索</label>
+<input id="q" name="q" type="search" maxlength="100" value="${esc(q)}" placeholder="名前か分類">
+<div class="row"><button class="main">検索</button>${q ? '<a class="btn" href="/list">クリア</a>' : ''}</div>
+</form>
 <div class="row"><a class="btn main" href="/new">新規作成</a></div>
-${rows || '<div class="card sub">まだ項目がありません。「新規作成」から始められます。</div>'}`,
+${rows}`,
   );
 }
 
@@ -285,7 +311,6 @@ export function menuPage({ title }) {
 <a class="btn main" href="/new">新規作成</a>
 <a class="btn" href="/list">一覧</a>
 <a class="btn" href="/history">履歴</a>
-<a class="btn" href="/search">検索</a>
 </nav>`,
   );
 }

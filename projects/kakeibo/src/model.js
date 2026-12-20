@@ -70,6 +70,32 @@ export function descendantIds(items, id) {
   return out;
 }
 
+// 木の組み立て：親が無い項目がいちばん上の段。何階層でも [{ item, children: [...] }] の形にする
+export function buildTree(items) {
+  const seen = new Set();
+  const make = (item) => {
+    seen.add(item.id);
+    const children = childrenOf(items, item.id)
+      .filter((c) => !seen.has(c.id))
+      .map(make);
+    return { item, children };
+  };
+  return rootsOf(items).map(make);
+}
+
+// 検索でしぼる：名前か分類に言葉を含む項目と、その親までを残す。言葉が空なら元のまま
+export function filterTree(nodes, query) {
+  const q = typeof query === 'string' ? query.trim() : '';
+  if (!q) return nodes;
+  const hit = (it) => it.name.includes(q) || (it.category || '').includes(q);
+  const walk = (list) =>
+    list.flatMap((n) => {
+      const children = walk(n.children);
+      return hit(n.item) || children.length ? [{ item: n.item, children }] : [];
+    });
+  return walk(nodes);
+}
+
 // 未割り当て ＝ 全体の額 − 直下の子の全体の額の合計（マイナスもある）
 export function unallocated(items, id) {
   const it = mustFind(items, id);

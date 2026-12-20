@@ -87,11 +87,11 @@ export function createAppServer(options = {}) {
   async function showPage(path, ctx) {
     if (path === '/') return [200, coverPage({ title, savedAt: await store.lastSaved() })];
     if (path === '/menu') return [200, menuPage({ title })];
-    if (path === '/history' || path === '/search') {
+    if (path === '/history') {
       return [200, messagePage(title, '準備中です', '/menu')];
     }
     const items = await store.read();
-    if (path === '/list') return [200, listPage({ title, items })];
+    if (path === '/list') return [200, listPage({ title, items, query: ctx.query })];
     if (path === '/new') {
       const page = formPage({
         title,
@@ -235,7 +235,7 @@ export function createAppServer(options = {}) {
     const path = url.pathname;
 
     if (head) {
-      const page = await showPage(path, {});
+      const page = await showPage(path, { query: url.searchParams.get('q') ?? '' });
       if (!page) return send(res, 404, 'Not Found');
       return send(res, page[0], method === 'HEAD' ? '' : page[1], htmlHeader);
     }

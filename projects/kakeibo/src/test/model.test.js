@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ModelError,
+  buildTree,
   checkLink,
   createItem,
+  filterTree,
   link,
   missingFunding,
   moveItem,
@@ -198,4 +200,47 @@ test('読み込みの整え：壊れた親・ぐるっと回る形・読めな�
   assert.ok(items.some((i) => i.parentId === null && ['a', 'b'].includes(i.id)));
   assert.equal(items.find((i) => i.id === 'c').parentId, null);
   assert.deepEqual(sanitize('x'), []);
+});
+
+const mk = (id, name, parentId = null, category = '') => ({
+  id,
+  name,
+  kind: 'expense',
+  amount: 1,
+  date: '',
+  category,
+  memo: '',
+  parentId,
+});
+
+test('木の組み立て：何階層でも。親の無い支出も一番上の段', () => {
+  const items = [
+    mk('a', 'A'),
+    mk('b', 'B', 'a'),
+    mk('c', 'C', 'b'),
+    mk('d', 'D', 'c'),
+    mk('e', 'E'),
+  ];
+  const tree = buildTree(items);
+  assert.deepEqual(
+    tree.map((n) => n.item.id),
+    ['a', 'e'],
+  );
+  assert.equal(tree[0].children[0].children[0].children[0].item.id, 'd');
+  assert.deepEqual(buildTree([]), []);
+});
+
+test('検索でしぼる：名前か分類。親まで残る。空なら元のまま。無ければ空', () => {
+  const items = [mk('a', 'A'), mk('b', 'B', 'a', '食費'), mk('c', 'C', 'b'), mk('e', 'E')];
+  const tree = buildTree(items);
+  const byName = filterTree(tree, 'C');
+  assert.equal(byName.length, 1);
+  assert.equal(byName[0].children[0].children[0].item.id, 'c');
+  const byCat = filterTree(tree, '食費');
+  assert.equal(byCat[0].item.id, 'a');
+  assert.equal(byCat[0].children[0].item.id, 'b');
+  assert.equal(byCat[0].children[0].children.length, 0);
+  assert.equal(filterTree(tree, '  '), tree);
+  assert.equal(filterTree(tree, undefined), tree);
+  assert.deepEqual(filterTree(tree, 'zzz'), []);
 });

@@ -86,22 +86,56 @@ test('表紙：保存すると最終更新日が出る。お知らせは出な�
     noNull(r.text);
   }));
 
-test('メニュー：新規作成・一覧・履歴・検索。履歴と検索は「準備中です」', () =>
+test('メニュー：新規作成・一覧・履歴の 3 つ。履歴は「準備中です」', () =>
   withApp(async ({ get }) => {
     const m = await get('/menu');
     for (const [href, label] of [
       ['/new', '新規作成'],
       ['/list', '一覧'],
       ['/history', '履歴'],
-      ['/search', '検索'],
     ]) {
       assert.match(m.text, new RegExp(`href="${href}">${label}<`));
     }
-    for (const p of ['/history', '/search']) {
-      const r = await get(p);
-      assert.equal(r.status, 200);
-      assert.match(r.text, /準備中です/);
-    }
+    assert.equal((m.text.match(/class="btn/g) ?? []).length, 3);
+    const r = await get('/history');
+    assert.equal(r.status, 200);
+    assert.match(r.text, /準備中です/);
+  }));
+
+test('一覧：木の形で出る。最初は 1 段目だけ開き、名前は項目の画面へのリンク', () =>
+  withApp(async ({ get, make }) => {
+    const a = await make({ name: '収入A', kind: 'income', amount: '1000' });
+    const b = await make({ name: '支出B', kind: 'expense', amount: '300' }, `/items/${a}/child`);
+    await make({ name: '支出C', kind: 'expense', amount: '100' }, `/items/${b}/child`);
+    await make({ name: '支出D', kind: 'expense', amount: '50' });
+    const t = (await get('/list')).text;
+    noNull(t);
+    assert.match(t, new RegExp(`href="/items/${a}"`));
+    assert.match(t, /<details open><summary/);
+    assert.match(t, /<details><summary/);
+    assert.match(t, /財源が未設定です/);
+    assert.match(t, /type="search"/);
+  }));
+
+test('一覧の検索：親まで残して開く。空で元に戻る。無ければ「見つかりませんでした」', () =>
+  withApp(async ({ get, make }) => {
+    const a = await make({ name: '収入A', kind: 'income', amount: '1000' });
+    const b = await make({ name: '支出B', kind: 'expense', amount: '300' }, `/items/${a}/child`);
+    await make(
+      { name: '支出C', kind: 'expense', amount: '100', category: '食費' },
+      `/items/${b}/child`,
+    );
+    await make({ name: '支出D', kind: 'expense', amount: '50' });
+    const hit = (await get(`/list?q=${encodeURIComponent('食費')}`)).text;
+    assert.match(hit, /収入A/);
+    assert.match(hit, /支出B/);
+    assert.match(hit, /支出C/);
+    assert.doesNotMatch(hit, /支出D/);
+    assert.doesNotMatch(hit, /<details><summary/);
+    assert.match((await get('/list?q=')).text, /支出D/);
+    const none = await get(`/list?q=${encodeURIComponent('ありえない')}`);
+    assert.match(none.text, /見つかりませんでした/);
+    noNull(none.text);
   }));
 
 test('画面に null や undefined が出ない（空の一覧・任意の欄が空・表示名なし）', () =>
@@ -115,7 +149,7 @@ test('画面に null や undefined が出ない（空の一覧・任意の欄が
       '/menu',
       '/list',
       '/history',
-      '/search',
+      '/list?q=%E3%81%82',
       '/new',
       `/items/${a}`,
       `/items/${a}/edit`,
@@ -136,7 +170,7 @@ test('表示名が無くても null と出ない', () =>
     async ({ get }) => {
       const r = await get('/list');
       noNull(r.text);
-      assert.match(r.text, /<h1>アプリ<\/h1>/);
+      assert.match(r.text, /<h1>一覧<\/h1>/);
     },
     { title: null },
   ));
