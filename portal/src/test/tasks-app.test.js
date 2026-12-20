@@ -6,7 +6,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { rm } from 'node:fs/promises';
 import { TaskManager, hostNameOf } from '../tasks.js';
-import { fixTarget, stripSecrets, releasesDirFor } from '../target.js';
+import { fixTarget, stripSecrets, releasesDirFor, agentSystem, agentRules } from '../target.js';
+import { buildArgs } from '../pm.js';
 import { allocateAppPort } from '../projects.js';
 import { makeAppEnv, makeEnv, git, freePort, waitFor } from './helper.js';
 
@@ -392,3 +393,90 @@ test('PORTAL_RELEASE_CMD に {project} があれば、その位置に入れる�
     const [rel] = lines(c.p('release.log'));
     assert.deepEqual(rel.extra, ['--x=alpha']);
   }));
+
+// src を持つアプリを用意して、seed.js の中身（あれば）を置く
+function prepareSrc(env, seed) {
+  const src = path.join(env.repoDir, 'projects', 'alpha', 'src');
+  mkdirSync(src, { recursive: true });
+  writeFileSync(
+    path.join(src, 'server.js'),
+    readFileSync(path.join(env.repoDir, 'portal', 'src', 'server.js')),
+  );
+  writeFileSync(path.join(src, 'value.txt'), 'good');
+  writeFileSync(path.join(src, 'package.json'), '{"scripts":{"test":"true","lint":"true"}}');
+  if (seed !== undefined) writeFileSync(path.join(src, 'seed.js'), seed);
+  git(env.repoDir, 'add', '-A');
+  git(env.repoDir, 'commit', '-q', '-m', 'alpha src');
+}
+
+const SEED_OK =
+  "require('node:fs').writeFileSync(process.env.APP_DATA_DIR + '/sample.json', '[1]');";
+const appProjects = { alpha: { title: 'アルファ', app: { kind: 'web', port: 8813 } } };
+
+test('seed.js があれば、試作の前に試作用の置き場へサンプルデータを入れる', () =>
+  withApp({ projects: appProjects }, async (c) => {
+    prepareSrc(c.env, SEED_OK);
+    const task = await c.start();
+    assert.equal(task.state, 'trial', task.result);
+    const e = await c.trialJson();
+    assert.deepEqual(readdirSync(e.APP_DATA_DIR), ['sample.json']);
+    assert.ok(task.log.some((l) => l.includes('サンプルデータを入れました')));
+    await c.tm.cancel(task.id);
+    await c.tm.wait(task.id);
+  }));
+
+test('seed.js が無ければ、何も動かさず記録も残さない', () =>
+  withApp({ projects: appProjects }, async (c) => {
+    prepareSrc(c.env);
+    const task = await c.start();
+    assert.equal(task.state, 'trial', task.result);
+    const e = await c.trialJson();
+    assert.deepEqual(readdirSync(e.APP_DATA_DIR), []);
+    assert.ok(!task.log.some((l) => l.includes('サンプルデータ')));
+    await c.tm.cancel(task.id);
+    await c.tm.wait(task.id);
+  }));
+
+test('seed.js が失敗しても、試作は空のまま起動し、記録に末尾の出力が残る', () =>
+  withApp({ projects: appProjects }, async (c) => {
+    prepareSrc(c.env, "console.error('こわれた'); process.exit(1);");
+    const task = await c.start();
+    assert.equal(task.state, 'trial', task.result);
+    assert.ok(
+      task.log.some(
+        (l) => l.includes('サンプルデータを入れられませんでした') && l.includes('こわれた'),
+      ),
+    );
+    assert.deepEqual(readdirSync((await c.trialJson()).APP_DATA_DIR), []);
+    await c.tm.cancel(task.id);
+    await c.tm.wait(task.id);
+  }));
+
+test('反映では seed.js を動かさない', () =>
+  withApp({ projects: appProjects }, async (c) => {
+    const mark = c.p('seed-count.txt');
+    prepareSrc(c.env, `require('node:fs').appendFileSync(${JSON.stringify(mark)}, 'x');`);
+    const task = await c.start();
+    assert.equal(task.state, 'trial', task.result);
+    assert.equal(readFileSync(mark, 'utf8'), 'x');
+    await c.tm.reflect(task.id);
+    for (let i = 0; i < 100 && c.tm.get(task.id).state === 'releasing'; i++) {
+      await new Promise((res) => setTimeout(res, 100));
+      await c.tm.refresh();
+    }
+    assert.equal(c.tm.get(task.id).state, 'done');
+    assert.equal(readFileSync(mark, 'utf8'), 'x');
+  }));
+
+test('直す担当・PM への説明に seed.js の決まりが入っている。ポータルには入らない', () => {
+  const app = fixTarget('alpha');
+  for (const s of [agentSystem(app), agentRules(app)]) {
+    assert.match(s, /src\/seed\.js/);
+    assert.match(s, /二重に入れない/);
+    assert.match(s, /1〜2 か月/);
+  }
+  assert.ok(!agentSystem(fixTarget('portal')).includes('seed.js'));
+  assert.ok(!agentRules(fixTarget('portal')).includes('seed.js'));
+  const args = buildArgs({ text: 'a', name: 'alpha', repoDir: '/r', dataDir: '/d' });
+  assert.ok(args.join('\n').includes('seed.js のサンプルデータ入りで起動する'));
+});

@@ -34,6 +34,14 @@ export function stripSecrets(env) {
   );
 }
 
+// 試作に入れるサンプルデータ（seed.js）の決まり
+const SEED_RULE =
+  'src/seed.js を置き、APP_DATA_DIR にサンプルデータを入れる作りにしてください。' +
+  'データを扱う機能を作ったり変えたりしたら、seed.js も合わせて直してください。' +
+  'サンプルデータは作り物で、本物の個人情報は書かないでください。量はふだんの使い方で 1〜2 か月ぶん程度です。' +
+  'seed.js は、置き場にデータがすでにあるときは何もしない（二重に入れない）ようにしてください。' +
+  'seed.js が動くことを単体テストで確かめてください。';
+
 // 直す担当の決まり（system prompt）。ポータルの文は今のまま
 export function agentSystem(target) {
   if (!target.isApp) {
@@ -51,6 +59,7 @@ export function agentSystem(target) {
     'データは環境変数 APP_DATA_DIR の下だけに置いてください。' +
     'ログイン確認（portal-login.js と、app.js での使い方）は消さないでください。' +
     '本物の個人情報をテストやコードに書かないでください。' +
+    SEED_RULE +
     'ロジックを変えたら単体テストも直してください。' +
     `最後に ${target.srcRel} で npm test と npm run lint を通してください。` +
     '画面のボタン・見出しの文言は、common/rules.md の『画面の文言』に従ってください（一般的なアプリと同じ短い言葉。例：追加・削除・保存）。' +
@@ -75,6 +84,7 @@ export function agentRules(target) {
     '- データは環境変数 APP_DATA_DIR の下だけに置いてください。\n' +
     '- ログイン確認（portal-login.js）は消さないでください。\n' +
     '- 本物の個人情報を、テストやコードに書かないでください。\n' +
+    `- ${SEED_RULE}\n` +
     '- ロジックを変えたら、単体テストも直してください。\n' +
     `- 最後に ${target.srcRel} で npm test と npm run lint を通してください。`
   );

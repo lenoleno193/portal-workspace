@@ -56,6 +56,7 @@ export function buildArgs({ text, name, from, sessionId, repoDir, dataDir, kind 
     ? `コードは ${target.srcRel} の中だけが対象です（Web アプリ。まだ無ければ、直す担当がひな形から作ります）。` +
       'アプリの決まり：Node の標準機能だけで作る。データは環境変数 APP_DATA_DIR の下だけに置く。' +
       'ログイン確認（portal-login.js）は消さない。本物の個人情報を、テストやコードに書かない。' +
+      '試作は seed.js のサンプルデータ入りで起動する。データの形を変える依頼では seed.js の直しも指示に含める。' +
       '直す担当の 1 回の作業は 20 分までなので、依頼は小さく分けて、1 回に 1 つずつ指示を出す。\n'
     : 'コードは portal/src の中だけが対象です。\n';
   const needKind = target.isApp && kind !== 'web';

@@ -34,6 +34,7 @@ export const STEP_TIMEOUT_MS = 5 * 60 * 1000;
 export const RELEASE_WAIT_MS = 5 * 60 * 1000;
 export const RELEASE_POLL_MS = 5 * 1000; // 反映中の間、結果を見に行く間隔
 const HEALTH_WAIT_MS = 20 * 1000;
+const SEED_TIMEOUT_MS = 60 * 1000;
 const SHOW_FINISHED_MS = 24 * 60 * 60 * 1000;
 const MAX_LOG = 200;
 const TEMPLATE_REL = path.join('portal', 'template', 'web');
@@ -643,6 +644,26 @@ export class TaskManager {
     });
   }
 
+  // アプリの試作の前に、src/seed.js があればサンプルデータを入れる（失敗しても試作は続ける）
+  async #seedTrial(task, control, target, trialEnv) {
+    const srcDir = path.join(task.workDir, target.srcRel);
+    if (!existsSync(path.join(srcDir, 'seed.js'))) return;
+    this.#stopIfCancelled(control);
+    const out = await runCommand(process.execPath, ['seed.js'], {
+      cwd: srcDir,
+      env: trialEnv,
+      timeoutMs: SEED_TIMEOUT_MS,
+      control,
+    });
+    this.#stopIfCancelled(control);
+    if (out.code === 0) {
+      await this.#log(task, 'サンプルデータを入れました');
+    } else {
+      const text = `${out.stdout}\n${out.stderr}`.trim();
+      await this.#log(task, `サンプルデータを入れられませんでした：${tailOf(text, 300)}`);
+    }
+  }
+
   async #startTrial(task, control) {
     await this.#stopTrial(); // 試作は 1 つだけ
     const port = this.trialPort;
@@ -663,6 +684,7 @@ export class TaskManager {
         PORTAL_PORT: String(this.portal.port),
         PORTAL_COOKIE: this.portal.cookie,
       };
+      await this.#seedTrial(task, control, target, trialEnv);
     } else {
       try {
         await copyFile(path.join(this.dataDir, 'auth.json'), path.join(dataDir, 'auth.json'));
