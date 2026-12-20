@@ -175,12 +175,15 @@ test('表示名が無くても null と出ない', () =>
     { title: null },
   ));
 
-test('作る・開く・内訳を追加：未割り当てが大きく出て、保存ファイルができる', () =>
+test('作る・開く・内訳を追加：収入・支出合計・残りが出て、保存ファイルができる', () =>
   withApp(async ({ get, make, dir }) => {
     const a = await make({ name: '収入A', kind: 'income', amount: '1000000', category: '分類X' });
     await make({ name: '支出B', kind: 'expense', amount: '300000' }, `/items/${a}/child`);
     const page = await get(`/items/${a}`);
-    assert.match(page.text, /class="big"[\s\S]*700,000円/);
+    assert.match(page.text, /class="big"[\s\S]*1,000,000円[\s\S]*300,000円[\s\S]*700,000円/);
+    assert.doesNotMatch(page.text, /未割り当て/);
+    const kid = await get(`/items/${a}`);
+    assert.match(kid.text, /内訳 0 \/ 300,000（未入力 300,000）/);
     assert.match(page.text, /支出B/);
     assert.match(page.text, /内訳を追加/);
     const list = await get('/list');
@@ -196,7 +199,8 @@ test('マイナスなら「〇〇円多く出ています」と出る', () =>
     await make({ name: '支出B', kind: 'expense', amount: '1500' }, `/items/${a}/child`);
     const page = await get(`/items/${a}`);
     assert.match(page.text, /-500円/);
-    assert.match(page.text, /500円多く出ています/);
+    assert.match(page.text, /収入より 500円多く出ています/);
+    noNull(page.text);
     assert.match((await get('/list')).text, /500円多く出ています/);
   }));
 

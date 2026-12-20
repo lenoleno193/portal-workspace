@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ModelError,
+  amountSummary,
   buildTree,
   checkLink,
   createItem,
@@ -56,6 +57,43 @@ test('未割り当て：マイナスになることがある。全体の額は�
   // 額がマイナスの項目も入れられる
   s = add(s.items, f('支出C', 'expense', -50), root);
   assert.equal(unallocated(s.items, root), 100 - 130 + 50);
+});
+
+test('額の見せ方（支出）：内訳の合計 / 全体の額と未入力。内訳が無ければ 0 と全体の額', () => {
+  let s = add([], f('支出A', 'expense', 20000));
+  const a = s.id;
+  assert.deepEqual(amountSummary(s.items, a), {
+    kind: 'expense',
+    total: 20000,
+    breakdown: 0,
+    missing: 20000,
+  });
+  s = add(s.items, f('支出B', 'expense', 4000), a);
+  s = add(s.items, f('支出C', 'expense', 2000), a);
+  s = add(s.items, f('支出D', 'expense', 900), s.id); // 孫は数えない
+  assert.deepEqual(amountSummary(s.items, a), {
+    kind: 'expense',
+    total: 20000,
+    breakdown: 6000,
+    missing: 14000,
+  });
+});
+
+test('額の見せ方（収入）：支出合計は直下の子の合計、残り ＝ 収入 − 支出合計（マイナスもある）', () => {
+  let s = add([], f('収入A', 'income', 500000));
+  const a = s.id;
+  assert.deepEqual(amountSummary(s.items, a), {
+    kind: 'income',
+    income: 500000,
+    spent: 0,
+    remaining: 500000,
+  });
+  s = add(s.items, f('支出B', 'expense', 420000), a);
+  s = add(s.items, f('支出C', 'expense', 10), s.id); // 孫は数えない
+  assert.equal(amountSummary(s.items, a).spent, 420000);
+  assert.equal(amountSummary(s.items, a).remaining, 80000);
+  s = add(s.items, f('支出D', 'expense', 100000), a);
+  assert.equal(amountSummary(s.items, a).remaining, -20000);
 });
 
 test('入力の確認：名前なし・整数でない額・おかしな日付・種類は断る', () => {

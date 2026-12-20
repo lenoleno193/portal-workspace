@@ -102,6 +102,16 @@ export function unallocated(items, id) {
   return it.amount - childrenOf(items, id).reduce((sum, c) => sum + c.amount, 0);
 }
 
+// 額の見せ方に使う数字。支出：全体の額・内訳の合計・未入力の額。収入：収入・支出合計・残り（マイナスもある）
+export function amountSummary(items, id) {
+  const it = mustFind(items, id);
+  const sub = childrenOf(items, id).reduce((sum, c) => sum + c.amount, 0);
+  if (it.kind === 'income') {
+    return { kind: 'income', income: it.amount, spent: sub, remaining: it.amount - sub };
+  }
+  return { kind: 'expense', total: it.amount, breakdown: sub, missing: it.amount - sub };
+}
+
 // 親をたどった先（いちばん上）が収入でない支出は、財源が未設定
 export function missingFunding(items, id) {
   let cur = mustFind(items, id);

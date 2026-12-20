@@ -1,12 +1,12 @@
 // 画面（HTML）を作る。値が無いときは何も出さない（null や undefined を文字にしない）
 import {
+  amountSummary,
   buildTree,
   childrenOf,
   filterTree,
   findItem,
   linkCandidates,
   missingFunding,
-  unallocated,
 } from './model.js';
 
 // 値が無い（null・undefined）ときは空の文字にして、危ない文字を無害にする
@@ -34,6 +34,13 @@ h2 { font-size: 1.1rem; margin: 20px 0 8px; }
 .big .label { font-size: 0.95rem; color: #52606d; }
 .big .value { font-size: 2.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .big .note { font-size: 1rem; color: #8a6a12; font-weight: 700; }
+.amounts { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.amounts > div { flex: 1 1 140px; min-width: 0; }
+.amounts .label { font-size: 0.85rem; color: #52606d; }
+.amounts .value { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.amounts.large .value { font-size: 2rem; }
+.amounts .over { flex-basis: 100%; color: #8a6a12; font-weight: 700; }
+.amounts .detail { font-size: 0.85rem; color: #52606d; font-variant-numeric: tabular-nums; }
 .num { font-variant-numeric: tabular-nums; font-weight: 700; }
 .warn { display: inline-block; background: #fbf0c8; color: #8a6a12; border: 1px solid #8a6a12; border-radius: 99px; padding: 0 10px; font-size: 0.85rem; }
 .tag { display: inline-block; font-size: 0.8rem; padding: 0 8px; border-radius: 99px; color: #fff; background: #7a8f7f; margin-right: 6px; }
@@ -93,11 +100,20 @@ const post = (action, label, cls = '', extra = '') =>
   `<form method="post" action="${esc(action)}">${extra}<button class="${cls}">${esc(label)}</button></form>`;
 const tag = (it) => `<span class="tag ${esc(it.kind)}">${esc(KIND_LABEL[it.kind])}</span>`;
 
-// 超えているときの言葉。親が収入なら「収入より」を付ける
-const overText = (it, n) => `${it.kind === 'income' ? '収入より ' : ''}${yen(-n)}円多く出ています`;
+// 額の見せ方。支出：全体の額を大きく、下に内訳を小さく。収入：収入・支出合計・残りを横に並べて大きく
+const overText = (n) => `収入より ${yen(-n)}円多く出ています`;
 
-function leftover(it, n) {
-  return n < 0 ? `<div class="note">${esc(overText(it, n))}</div>` : '';
+export function amountBlock(items, id, large = false) {
+  const m = amountSummary(items, id);
+  const size = large ? ' large' : '';
+  if (m.kind === 'expense') {
+    return `<div class="amounts${size}"><div><div class="value">${esc(yen(m.total))}円</div>
+<div class="detail">内訳 ${esc(yen(m.breakdown))} / ${esc(yen(m.total))}（未入力 ${esc(yen(m.missing))}）</div></div></div>`;
+  }
+  const cell = (label, n) =>
+    `<div><div class="label">${label}</div><div class="value">${esc(yen(n))}円</div></div>`;
+  const over = m.remaining < 0 ? `<div class="over">${esc(overText(m.remaining))}</div>` : '';
+  return `<div class="amounts${size}">${cell('収入', m.income)}${cell('支出合計', m.spent)}${cell('残り', m.remaining)}${over}</div>`;
 }
 
 const grip = '<span class="grip" role="button" aria-label="並び替え" title="並び替え">≡</span>';
@@ -105,10 +121,8 @@ const grip = '<span class="grip" role="button" aria-label="並び替え" title="
 // 一覧の 1 項目：三角の印でたたむ・開く。項目の名前を押すと、その項目の画面へ。右の ≡ で並び替え
 function listNode(items, n, depth, open) {
   const it = n.item;
-  const left = unallocated(items, it.id);
-  const over = left < 0 ? ` <span class="sub">（${esc(overText(it, left))}）</span>` : '';
   const head = `<div class="line"><div class="body"><div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a>${it.category ? ` <span class="sub">${esc(it.category)}</span>` : ''}</div>
-<div>全体の額 <span class="num">${esc(yen(it.amount))}円</span> / 未割り当て <span class="num">${esc(yen(left))}円</span>${over}</div>
+${amountBlock(items, it.id)}
 ${missingFunding(items, it.id) ? `<div><span class="warn">${WARN}</span></div>` : ''}</div>${grip}</div>`;
   const li = `<li class="node" data-id="${esc(it.id)}">`;
   if (!n.children.length) return `${li}<div class="node-box leaf">${head}</div></li>`;
@@ -193,10 +207,10 @@ ${fieldsForm(action, { kind: 'expense', ...values }, { kindFixed, submit, cancel
 
 function node(items, it) {
   const kids = childrenOf(items, it.id);
-  const left = unallocated(items, it.id);
   return `<li class="node" data-id="${esc(it.id)}"><div class="node-box">
-<div class="line"><div class="body"><div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a> <span class="num">${esc(yen(it.amount))}円</span></div>
-<div class="sub">未割り当て ${esc(yen(left))}円${it.category ? `　分類：${esc(it.category)}` : ''}${it.date ? `　日付：${esc(it.date)}` : ''}</div>
+<div class="line"><div class="body"><div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a></div>
+${amountBlock(items, it.id)}
+<div class="sub">${it.category ? `分類：${esc(it.category)}` : ''}${it.date ? `　日付：${esc(it.date)}` : ''}</div>
 ${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ''}</div>${grip}</div>
 <div class="row">
 <a class="btn" href="/items/${esc(it.id)}/edit">編集</a>
@@ -210,7 +224,6 @@ ${post(`/items/${it.id}/unlink`, '紐づけ解除')}
 // 開いた画面：見出し、未割り当て、子の木
 export function itemPage({ title, items, id, error }) {
   const it = findItem(items, id);
-  const left = unallocated(items, id);
   const kids = childrenOf(items, id);
   const back = it.parentId ? `/items/${it.parentId}` : '/list';
   const parent = it.parentId ? findItem(items, it.parentId) : null;
@@ -221,11 +234,11 @@ export function itemPage({ title, items, id, error }) {
     `${it.name} - ${title}`,
     `${header(title)}<div class="row"><a class="btn" href="${esc(back)}">戻る</a></div>
 <h1>${tag(it)}${esc(it.name)}</h1>
-<div class="sub">全体の額 <span class="num">${esc(yen(it.amount))}円</span>${it.category ? `　分類：${esc(it.category)}` : ''}${it.date ? `　日付：${esc(it.date)}` : ''}${parent ? `　親：<a href="/items/${esc(parent.id)}">${esc(parent.name)}</a>` : ''}</div>
+<div class="sub">${it.category ? `　分類：${esc(it.category)}` : ''}${it.date ? `　日付：${esc(it.date)}` : ''}${parent ? `　親：<a href="/items/${esc(parent.id)}">${esc(parent.name)}</a>` : ''}</div>
 ${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ''}
 ${missingFunding(items, id) ? `<div><span class="warn">${WARN}</span></div>` : ''}
 ${errBox(error)}
-<div class="big"><div class="label">未割り当て</div><div class="value">${esc(yen(left))}円</div>${leftover(it, left)}</div>
+<div class="big">${amountBlock(items, id, true)}</div>
 <div class="row">
 <a class="btn" href="/items/${esc(id)}/edit">編集</a>
 <a class="btn main" href="/items/${esc(id)}/child">内訳を追加</a>
