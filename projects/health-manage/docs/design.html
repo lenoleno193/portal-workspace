@@ -36,7 +36,7 @@
 
 <div class="card summary">
   <p><strong>今の状況：</strong>設計を 1 つずつ決めている途中。</p>
-  <p><strong>今決まっているもの：</strong>画面の作り（ホーム）。</p>
+  <p><strong>今決まっているもの：</strong>画面の作り（ホーム・予約）。</p>
   <p><strong>概要：</strong><a href="overview.html">overview.html</a> を見る。</p>
 </div>
 
@@ -142,10 +142,40 @@
 </table>
 </div>
 
-<h2>3. まだ決めていないこと</h2>
+<h2>3. 予約（決まった）</h2>
+<div class="fig">
+<svg viewBox="0 0 360 330" role="img" aria-label="予約の画面。上にこれからの予約、下に過去の予約が並ぶ一覧">
+  <rect x="10" y="5" width="340" height="320" rx="18" fill="#fff" stroke="#52606d" stroke-width="2"/>
+  <text x="30" y="38" font-size="15" font-weight="700" fill="#1f7a5c">これからの予約（近い順）</text>
+  <rect x="25" y="48" width="310" height="44" rx="8" fill="#e3f4ee" stroke="#1f7a5c"/>
+  <text x="38" y="68" font-size="13" font-weight="700">2026/09/15 9:00　採血</text>
+  <text x="38" y="85" font-size="11" fill="#52606d">検査部・2 階採血室</text>
+  <rect x="25" y="98" width="310" height="44" rx="8" fill="#e3f4ee" stroke="#1f7a5c"/>
+  <text x="38" y="118" font-size="13" font-weight="700">2027/09/17 9:00　消化器内科</text>
+  <text x="38" y="135" font-size="11" fill="#52606d">1 年先の予約も並ぶ</text>
+  <text x="30" y="180" font-size="15" font-weight="700" fill="#52606d">過去の予約（行った履歴・新しい順）</text>
+  <rect x="25" y="190" width="310" height="44" rx="8" fill="#f0f4f8" stroke="#9aa5b1"/>
+  <text x="38" y="210" font-size="13">2026/06/16　循環器内科</text>
+  <text x="38" y="227" font-size="11" fill="#52606d">…</text>
+  <rect x="25" y="240" width="310" height="44" rx="8" fill="#f0f4f8" stroke="#9aa5b1"/>
+  <text x="38" y="260" font-size="13">…</text>
+  <text x="180" y="310" text-anchor="middle" font-size="12" fill="#52606d">1 件を押すと元の写真が見られる</text>
+</svg>
+<p class="cap">カレンダーではなく一覧にする（予約は 4 か月おきで数が少ないため）。日付は例。</p>
+</div>
+<div class="tablewrap">
+<table>
+  <tr><th>項目</th><th>内容</th></tr>
+  <tr><td>並べ方</td><td>上に「これからの予約」を近い順。下に「過去の予約（行った履歴）」を新しい順</td></tr>
+  <tr><td>1 件に出すもの</td><td>日時・診療科・内容</td></tr>
+  <tr><td>押したとき</td><td>読み取り元の写真が見られる</td></tr>
+</table>
+</div>
+
+<h2>4. まだ決めていないこと</h2>
 <div class="card todo">
   <ul>
-    <li>紙を上げる・予約・採血・医療費・紙の型の各画面のくわしさ</li>
+    <li>紙を上げる・採血・医療費・紙の型の各画面のくわしさ</li>
     <li>データの持ち方</li>
     <li>すり合わせの画面の手順</li>
     <li>処方箋の QR コードが読めるか（未確認）</li>
