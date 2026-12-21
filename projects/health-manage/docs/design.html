@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>健康管理（health-manage）設計書</title>
+<style>
+  :root { --ink:#1f2933; --sub:#52606d; --line:#cbd2d9; --bg:#f5f7fa; --card:#fff; --accent:#1f7a5c; --accent-bg:#e3f4ee; --warn:#b45309; --warn-bg:#fef3e2; --ai:#5b4bb7; --ai-bg:#ece9fb; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif; line-height:1.7; font-size:16px; }
+  main { max-width:860px; margin:0 auto; padding:16px 14px 40px; }
+  h1 { font-size:1.5rem; margin:8px 0 4px; }
+  h2 { font-size:1.2rem; margin:32px 0 10px; padding-left:10px; border-left:5px solid var(--accent); }
+  h3 { font-size:1.05rem; margin:18px 0 6px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:10px 0; }
+  .summary { background:var(--accent-bg); border-color:var(--accent); }
+  .summary p { margin:4px 0; }
+  ul { margin:6px 0; padding-left:1.3em; }
+  li { margin:3px 0; }
+  .fig { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px; margin:10px 0; }
+  .fig svg { width:100%; height:auto; display:block; }
+  .cap { font-size:.85rem; color:var(--sub); margin:4px 4px 0; }
+  .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table { border-collapse:collapse; width:100%; min-width:320px; background:var(--card); }
+  th, td { border:1px solid var(--line); padding:6px 9px; text-align:left; vertical-align:top; font-size:.95rem; }
+  th { background:#eef2f6; white-space:nowrap; }
+  .todo { background:var(--warn-bg); border-color:var(--warn); }
+  footer { margin-top:32px; color:var(--sub); font-size:.9rem; text-align:right; }
+  svg text { font-family:inherit; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>健康管理（health-manage）設計書</h1>
+
+<div class="card summary">
+  <p><strong>今の状況：</strong>設計を 1 つずつ決めている途中。</p>
+  <p><strong>今決まっているもの：</strong>画面の作り（ホーム）。</p>
+  <p><strong>概要：</strong><a href="overview.html">overview.html</a> を見る。</p>
+</div>
+
+<h2>1. 画面の一覧（メニュー）</h2>
+<div class="fig">
+<svg viewBox="0 0 700 440" role="img" aria-label="スマホの画面の下に、いつも出ているメニューの帯があり、6 つの画面につながる図">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52606d"/>
+    </marker>
+  </defs>
+  <!-- スマホ枠 -->
+  <rect x="30" y="20" width="230" height="400" rx="26" fill="#f0f4f8" stroke="#52606d" stroke-width="3"/>
+  <rect x="48" y="44" width="194" height="290" rx="10" fill="#fff" stroke="#cbd2d9"/>
+  <text x="145" y="180" text-anchor="middle" font-size="14" fill="#52606d">選んだ画面</text>
+  <text x="145" y="202" text-anchor="middle" font-size="14" fill="#52606d">が出る</text>
+  <!-- メニュー帯 -->
+  <rect x="48" y="346" width="194" height="52" rx="10" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="145" y="368" text-anchor="middle" font-size="13" font-weight="700">メニューの帯</text>
+  <text x="145" y="388" text-anchor="middle" font-size="12">（いつも出ている）</text>
+  <!-- 一覧 -->
+  <line x1="244" y1="372" x2="300" y2="372" stroke="#52606d" stroke-width="2" marker-end="url(#ah)"/>
+  <rect x="305" y="20" width="385" height="400" rx="12" fill="#fff" stroke="#cbd2d9"/>
+  <text x="320" y="48" font-size="15" font-weight="700">メニューの一覧</text>
+  <g font-size="13">
+    <rect x="320" y="60" width="355" height="50" rx="8" fill="#e3f4ee" stroke="#1f7a5c"/>
+    <text x="332" y="82" font-weight="700">1. ホーム</text>
+    <text x="332" y="100" fill="#52606d">まとめを出す</text>
+    <rect x="320" y="118" width="355" height="62" rx="8" fill="#fde7c8" stroke="#b45309"/>
+    <text x="332" y="140" font-weight="700">2. 紙を上げる</text>
+    <text x="332" y="160" fill="#52606d">写真を選ぶ → 読み取り結果と元の写真を見比べる → 保存</text>
+    <rect x="320" y="188" width="355" height="62" rx="8" fill="#e6eef7" stroke="#2f6fb3"/>
+    <text x="332" y="210" font-weight="700">3. 予約</text>
+    <text x="332" y="230" fill="#52606d">これからの予約と、過去の予約（行った履歴）</text>
+    <rect x="320" y="258" width="355" height="50" rx="8" fill="#e6eef7" stroke="#2f6fb3"/>
+    <text x="332" y="280" font-weight="700">4. 採血</text>
+    <text x="332" y="298" fill="#52606d">項目ごとの移り変わり</text>
+    <rect x="320" y="316" width="355" height="50" rx="8" fill="#e6eef7" stroke="#2f6fb3"/>
+    <text x="332" y="338" font-weight="700">5. 医療費</text>
+    <text x="332" y="356" fill="#52606d">1 年の合計と、通院ごとの内訳（病院＋薬局）</text>
+    <rect x="320" y="374" width="355" height="38" rx="8" fill="#ece9fb" stroke="#5b4bb7"/>
+    <text x="332" y="398"><tspan font-weight="700">6. 紙の型</tspan><tspan fill="#52606d">　新しい紙のすり合わせと登録</tspan></text>
+  </g>
+</svg>
+<p class="cap">どの画面にいても、下のメニューから行き来できる。</p>
+</div>
+<div class="card todo">
+  <p style="margin:0">2〜6 の中身のくわしさは、これから決める。</p>
+</div>
+
+<h2>2. ホーム（決まった）</h2>
+<div class="fig">
+<svg viewBox="0 0 700 560" role="img" aria-label="ホーム画面の絵。上から次の予約、紙を上げるボタン、今年の医療費、基準値から外れた採血の項目、下にメニュー">
+  <!-- スマホ枠 -->
+  <rect x="150" y="10" width="400" height="540" rx="30" fill="#f0f4f8" stroke="#52606d" stroke-width="3"/>
+  <rect x="168" y="34" width="364" height="440" rx="10" fill="#f5f7fa" stroke="#cbd2d9"/>
+  <!-- 次の予約 -->
+  <rect x="180" y="46" width="340" height="62" rx="8" fill="#fff" stroke="#2f6fb3" stroke-width="2"/>
+  <text x="192" y="68" font-size="12" fill="#52606d">次の予約</text>
+  <text x="192" y="94" font-size="16" font-weight="700">9/15 9:00 採血</text>
+  <text x="508" y="94" text-anchor="end" font-size="11" fill="#52606d">日時・診療科・内容</text>
+  <!-- ボタン -->
+  <rect x="180" y="118" width="340" height="62" rx="12" fill="#1f7a5c"/>
+  <text x="350" y="157" text-anchor="middle" font-size="20" font-weight="700" fill="#fff">紙を上げる</text>
+  <!-- 医療費 -->
+  <rect x="180" y="190" width="340" height="62" rx="8" fill="#fff" stroke="#b45309" stroke-width="2"/>
+  <text x="192" y="212" font-size="12" fill="#52606d">今年の医療費（病院＋薬局）</text>
+  <text x="192" y="240" font-size="16" font-weight="700">今年の医療費 ○○円</text>
+  <!-- 採血 -->
+  <rect x="180" y="262" width="340" height="202" rx="8" fill="#fff" stroke="#5b4bb7" stroke-width="2"/>
+  <text x="192" y="284" font-size="13" font-weight="700">採血で基準値から外れた項目</text>
+  <rect x="192" y="294" width="316" height="82" rx="6" fill="#fef3e2" stroke="#b45309"/>
+  <text x="202" y="316" font-size="14" font-weight="700">PT-INR　高い</text>
+  <text x="202" y="338" font-size="12">血の固まりにくさの目安…</text>
+  <text x="202" y="358" font-size="11" fill="#52606d">一般的な意味。くわしくは主治医に</text>
+  <rect x="192" y="384" width="316" height="72" rx="6" fill="#e6eef7" stroke="#2f6fb3"/>
+  <text x="202" y="406" font-size="14" font-weight="700">○○　低い</text>
+  <text x="202" y="426" font-size="12">短い説明（低いものも同じように出す）</text>
+  <text x="202" y="446" font-size="11" fill="#52606d">くわしくは主治医に</text>
+  <!-- メニュー -->
+  <rect x="168" y="484" width="364" height="52" rx="10" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
+  <g font-size="12" text-anchor="middle">
+    <text x="196" y="515">ホーム</text>
+    <text x="256" y="515">紙</text>
+    <text x="316" y="515">予約</text>
+    <text x="376" y="515">採血</text>
+    <text x="436" y="515">医療費</text>
+    <text x="500" y="515">紙の型</text>
+  </g>
+</svg>
+<p class="cap">上から、次の予約・「紙を上げる」・今年の医療費・基準値から外れた採血の項目。下にいつものメニュー。</p>
+</div>
+
+<h3>決まりごと</h3>
+<div class="tablewrap">
+<table>
+  <tr><th>項目</th><th>内容</th></tr>
+  <tr><td>高い・低いの判定</td><td>採血結果の紙に印刷された基準値と判定（H/L）をそのまま読み取って使う</td></tr>
+  <tr><td>ホームに出す項目</td><td>基準値から外れたものはすべて（高い・低い両方）。項目を選んで隠すことはしない</td></tr>
+  <tr><td>数値の意味</td><td>紙の型をすり合わせるときに、AI が項目ごとの短い説明を作る（例：「PT-INR：血の固まりにくさの目安。高いほど固まりにくい」）。持ち主が確かめてから登録。作るのは 1 回だけ（意味は変わらないため）</td></tr>
+  <tr><td>説明に書くこと</td><td>一般的な意味だけ。自分の体の良し悪しの判断は書かない。「くわしくは主治医に」と添える</td></tr>
+  <tr><td>採血の数値の読み取り元</td><td>採血結果の紙からだけ（処方箋に載っている数値は読まない。重なりを避けるため）</td></tr>
+</table>
+</div>
+
+<h2>3. まだ決めていないこと</h2>
+<div class="card todo">
+  <ul>
+    <li>紙を上げる・予約・採血・医療費・紙の型の各画面のくわしさ</li>
+    <li>データの持ち方</li>
+    <li>すり合わせの画面の手順</li>
+    <li>処方箋の QR コードが読めるか（未確認）</li>
+  </ul>
+</div>
+
+<footer>更新日 2026-12-21</footer>
+
+</main>
+</body>
+</html>
