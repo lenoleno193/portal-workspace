@@ -193,7 +193,7 @@ export function linkCandidates(items, id) {
 // 以下は、新しい配列を返す（元は変えない）
 
 // parentId を渡すと、その下への「内訳を追加」。内訳は支出だけ
-export function createItem(items, input, parentId = null) {
+export function createItem(items, input, parentId = null, personId = null) {
   if (items.length >= MAX_ITEMS) throw new ModelError('項目が多すぎます');
   const fields = parseFields(parentId ? { ...input, kind: 'expense' } : input);
   if (parentId) {
@@ -202,7 +202,7 @@ export function createItem(items, input, parentId = null) {
   if (parentId) {
     checkRoom(findItem(items, parentId), childrenOf(items, parentId), fields.amount);
   }
-  const item = { id: randomUUID(), ...fields, parentId: parentId || null };
+  const item = { id: randomUUID(), ...fields, parentId: parentId || null, personId };
   return { items: [...items, item], item };
 }
 
@@ -275,7 +275,12 @@ export function sanitize(raw) {
     if (!r || typeof r.id !== 'string' || items.some((x) => x.id === r.id)) continue;
     try {
       const f = parseFields({ ...r, amount: String(r.amount) }, false);
-      items.push({ id: r.id, ...f, parentId: typeof r.parentId === 'string' ? r.parentId : null });
+      items.push({
+        id: r.id,
+        ...f,
+        parentId: typeof r.parentId === 'string' ? r.parentId : null,
+        personId: typeof r.personId === 'string' ? r.personId : null,
+      });
     } catch {
       // 読めない項目は飛ばす
     }
@@ -283,7 +288,9 @@ export function sanitize(raw) {
   const ids = new Set(items.map((x) => x.id));
   for (const it of items) {
     const parent = items.find((x) => x.id === it.parentId);
-    if (!ids.has(it.parentId) || it.kind === 'income' || !parent) it.parentId = null;
+    // 人をまたぐ親は外す
+    if (!ids.has(it.parentId) || it.kind === 'income' || !parent || parent.personId !== it.personId)
+      it.parentId = null;
   }
   for (const it of items) {
     const seen = new Set([it.id]);
@@ -298,4 +305,59 @@ export function sanitize(raw) {
     }
   }
   return items;
+}
+
+// ---- 人（名前だけ。並びは作った順）----
+export const MAX_PEOPLE = 50;
+export const LEGACY_PERSON_NAME = 'わが家';
+
+export function parsePersonName(input) {
+  const name = text(input?.name);
+  if (!name) throw new ModelError('名前を入れてください');
+  if (name.length > 30) throw new ModelError('名前は 30 文字までです');
+  return name;
+}
+
+export const findPerson = (people, id) => people.find((p) => p.id === id);
+export const itemsOfPerson = (items, personId) => items.filter((it) => it.personId === personId);
+
+export function createPerson(people, input) {
+  if (people.length >= MAX_PEOPLE) throw new ModelError('人が多すぎます');
+  const person = { id: randomUUID(), name: parsePersonName(input) };
+  return { people: [...people, person], person };
+}
+
+export function renamePerson(people, id, input) {
+  if (!findPerson(people, id)) throw new ModelError('見つかりません', 404);
+  const name = parsePersonName(input);
+  return people.map((p) => (p.id === id ? { ...p, name } : p));
+}
+
+// 人を消す：その人の項目もすべて消す。項目がある人は、名前を入れ直して合っているときだけ
+export function removePerson(state, id, confirmName = '') {
+  const person = findPerson(state.people, id);
+  if (!person) throw new ModelError('見つかりません', 404);
+  const count = itemsOfPerson(state.items, id).length;
+  if (count > 0 && text(confirmName) !== person.name) {
+    throw new ModelError('名前が合いません。消す人の名前をそのまま入れてください');
+  }
+  return {
+    people: state.people.filter((p) => p.id !== id),
+    items: state.items.filter((it) => it.personId !== id),
+  };
+}
+
+// 保存ファイルの人の一覧を整える（重なりと読めないものを外す）
+export function sanitizePeople(raw) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const r of raw) {
+    if (!r || typeof r.id !== 'string' || out.some((p) => p.id === r.id)) continue;
+    try {
+      out.push({ id: r.id, name: parsePersonName(r) });
+    } catch {
+      // 読めない人は飛ばす
+    }
+  }
+  return out;
 }

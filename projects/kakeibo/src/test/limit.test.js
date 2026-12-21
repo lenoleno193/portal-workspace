@@ -1,7 +1,7 @@
 // 親の額を超える操作の決まり（モデルと、サーバー側の確認）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { ModelError, createItem, link, unallocated, updateItem } from '../model.js';
@@ -77,6 +77,9 @@ test('親が収入：超えても入れられる（4 つの操作とも）', () 
 
 test('サーバー側でも断る。入れた値は残る。収入が親なら警告を出したまま', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'kakeibo-limit-'));
+  const pid = '00000000-0000-4000-8000-0000000000a1';
+  const saved = { people: [{ id: pid, name: 'わが家' }], items: [] };
+  await writeFile(path.join(dir, 'kakeibo.json'), JSON.stringify(saved));
   const app = createAppServer({
     title: 'テスト',
     dataDir: dir,
@@ -85,7 +88,7 @@ test('サーバー側でも断る。入れた値は残る。収入が親なら�
   });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.address().port}`;
-  const headers = { Cookie: 'c=ok', Origin: base };
+  const headers = { Cookie: `c=ok; kakeibo_person=${pid}`, Origin: base };
   const post = async (p, form) => {
     const r = await fetch(base + p, {
       method: 'POST',

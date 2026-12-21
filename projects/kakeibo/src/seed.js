@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // 1〜2 か月ぶん。[名前, 種類, 全体の額, 日付, 分類, 子...]。子の合計は親の額に収まる
-const SAMPLE = [
+// 作り物の 2 人。人ごとに項目が分かれる（並びは作った順）
+const HOME = [
   [
     '11月の給料',
     'income',
@@ -58,11 +59,37 @@ const SAMPLE = [
   ['スマホ代', 'expense', 3000, '2026-12-03', '通信'],
 ];
 
-function flatten(rows, parentId, out) {
+const PARENTS = [
+  [
+    '11月のお小遣い',
+    'income',
+    60000,
+    '2026-11-20',
+    '仕送り',
+    ['本', 'expense', 6000, '2026-11-23', '楽しみ'],
+    ['交通費', 'expense', 12000, '2026-11-30', '移動'],
+  ],
+  [
+    '12月のお小遣い',
+    'income',
+    60000,
+    '2026-12-20',
+    '仕送り',
+    ['交通費', 'expense', 12000, '2026-12-28', '移動'],
+  ],
+  ['冬の服', 'expense', 8000, '2026-12-12', '服'],
+];
+
+const SAMPLE = [
+  ['わが家', HOME],
+  ['実家', PARENTS],
+];
+
+function flatten(rows, parentId, personId, out) {
   for (const [name, kind, amount, date, category, ...kids] of rows) {
     const id = randomUUID();
-    out.push({ id, name, kind, amount, date, category, memo: '', parentId });
-    flatten(kids, id, out);
+    out.push({ id, name, kind, amount, date, category, memo: '', parentId, personId });
+    flatten(kids, id, personId, out);
   }
   return out;
 }
@@ -72,9 +99,15 @@ export async function seed(dataDir, now = new Date()) {
   if (!dataDir) return false;
   if ((await readdir(dataDir)).length > 0) return false;
   const file = path.join(dataDir, 'kakeibo.json');
-  const items = flatten(SAMPLE, null, []);
+  const people = [];
+  const items = [];
+  for (const [name, rows] of SAMPLE) {
+    const person = { id: randomUUID(), name };
+    people.push(person);
+    flatten(rows, null, person.id, items);
+  }
   const tmp = `${file}.tmp`;
-  await writeFile(tmp, JSON.stringify({ updatedAt: now.toISOString(), items }, null, 2), {
+  await writeFile(tmp, JSON.stringify({ updatedAt: now.toISOString(), people, items }, null, 2), {
     mode: 0o600,
   });
   await rename(tmp, file);

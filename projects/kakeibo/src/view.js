@@ -110,7 +110,12 @@ ${body}
 `;
 }
 
-const header = (title) => (title ? `<p class="sub"><a href="/menu">${esc(title)}</a></p>` : '');
+// 上の行：アプリ名（メニューへ）と、いま見ている人（人を選ぶ画面へ）
+const header = (title, person) => {
+  if (!title) return '';
+  const who = person ? `　／　<a class="who" href="/people">いま：${esc(person.name)}</a>` : '';
+  return `<p class="sub"><a href="/menu">${esc(title)}</a>${who}</p>`;
+};
 const errBox = (msg) => (msg ? `<div class="err" role="alert">${esc(msg)}</div>` : '');
 const post = (action, label, cls = '', extra = '') =>
   `<form method="post" action="${esc(action)}">${extra}<button class="${cls}">${esc(label)}</button></form>`;
@@ -183,13 +188,21 @@ export function categoryButtons(items, query = '', category = '') {
   return `<div class="cats" id="cats">${all}${usedCategories(items).map(chip).join('')}</div>`;
 }
 
-export function listPage({ title, items, query = '', category = '', error, partial = false }) {
+export function listPage({
+  title,
+  person,
+  items,
+  query = '',
+  category = '',
+  error,
+  partial = false,
+}) {
   if (partial) return listTree(items, query, category);
   const q = typeof query === 'string' ? query.trim() : '';
   const c = typeof category === 'string' ? category.trim() : '';
   return layout(
     `一覧 - ${title}`,
-    `${header(title)}<h1>一覧</h1>
+    `${header(title, person)}<h1>一覧</h1>
 ${errBox(error)}
 <form method="get" action="/list" class="search" role="search">
 <label for="q">検索</label>
@@ -230,6 +243,7 @@ ${kindField}
 // 新規作成・編集・内訳を追加の入力画面
 export function formPage({
   title,
+  person,
   heading,
   action,
   values = {},
@@ -241,7 +255,7 @@ export function formPage({
 }) {
   return layout(
     `${heading} - ${title}`,
-    `${header(title)}<h1>${esc(heading)}</h1>
+    `${header(title, person)}<h1>${esc(heading)}</h1>
 ${errBox(error)}
 ${fieldsForm(action, { kind: 'expense', ...values }, { kindFixed, submit, cancel, categories })}`,
   );
@@ -264,7 +278,7 @@ ${post(`/items/${it.id}/unlink`, '紐づけ解除')}
 }
 
 // 開いた画面：見出し、未割り当て、子の木
-export function itemPage({ title, items, id, error }) {
+export function itemPage({ title, person, items, id, error }) {
   const it = findItem(items, id);
   const kids = childrenOf(items, id);
   const back = it.parentId ? `/items/${it.parentId}` : '/list';
@@ -274,7 +288,7 @@ export function itemPage({ title, items, id, error }) {
     : '<div class="card sub">内訳はまだありません。</div>';
   return layout(
     `${it.name} - ${title}`,
-    `${header(title)}<div class="row"><a class="btn" href="${esc(back)}">戻る</a></div>
+    `${header(title, person)}<div class="row"><a class="btn" href="${esc(back)}">戻る</a></div>
 <h1>${tag(it)}${esc(it.name)}</h1>
 <div class="sub">${it.category ? `　分類：${esc(it.category)}` : ''}${it.date ? `　日付：${esc(it.date)}` : ''}${parent ? `　親：<a href="/items/${esc(parent.id)}">${esc(parent.name)}</a>` : ''}</div>
 ${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ''}
@@ -295,7 +309,7 @@ ${tree}`,
 }
 
 // 紐づけ：親にする項目を選ぶ
-export function linkPage({ title, items, id, error }) {
+export function linkPage({ title, person, items, id, error }) {
   const it = findItem(items, id);
   const options = linkCandidates(items, id)
     .map((p) => `<option value="${esc(p.id)}">${esc(KIND_LABEL[p.kind])}：${esc(p.name)}</option>`)
@@ -309,17 +323,17 @@ export function linkPage({ title, items, id, error }) {
     : `<div class="card sub">紐づけられる項目がありません。</div><div class="row"><a class="btn" href="/items/${esc(id)}">戻る</a></div>`;
   return layout(
     `紐づけ - ${title}`,
-    `${header(title)}<h1>${esc(it.name)}の紐づけ</h1>${errBox(error)}${body}`,
+    `${header(title, person)}<h1>${esc(it.name)}の紐づけ</h1>${errBox(error)}${body}`,
   );
 }
 
 // 削除の確認（画面の中で出す。ブラウザの確認の窓は使わない）
-export function deletePage({ title, items, id }) {
+export function deletePage({ title, person, items, id }) {
   const it = findItem(items, id);
   const count = items.length - removedCount(items, id);
   return layout(
     `削除 - ${title}`,
-    `${header(title)}<h1>${esc(it.name)}を削除します</h1>
+    `${header(title, person)}<h1>${esc(it.name)}を削除します</h1>
 <div class="card">
 <p>この項目と、その下の内訳（${esc(count - 1)} 件）をまとめて削除します。元には戻せません。</p>
 <div class="row">${post(`/items/${id}/delete`, '削除', 'danger')}<a class="btn" href="/items/${esc(id)}">戻る</a></div>
@@ -338,10 +352,10 @@ function removedCount(items, id) {
   return items.length - n;
 }
 
-export const messagePage = (title, msg, back = '/list') =>
+export const messagePage = (title, msg, back = '/list', person = null) =>
   layout(
     title,
-    `${header(title)}<h1>${esc(msg)}</h1><div class="row"><a class="btn" href="${esc(back)}">戻る</a></div>`,
+    `${header(title, person)}<h1>${esc(msg)}</h1><div class="row"><a class="btn" href="${esc(back)}">戻る</a></div>`,
   );
 
 // 最終更新日（データを最後に保存した日）。日時が無い・読めないときは空の文字
@@ -361,20 +375,71 @@ export function coverPage({ title, savedAt }) {
 <div class="illust" role="img" aria-label="イラストの場所"></div>
 <h1>${esc(name)}</h1>
 <p class="sub">最終更新日：${date ? esc(date) : 'まだありません'}</p>
-<div class="row"><a class="btn main" href="/menu">はじめる</a></div>
+<div class="row"><a class="btn main" href="/people">はじめる</a></div>
 </div>`,
   );
 }
 
 // メニュー：新規作成・一覧・履歴・検索
-export function menuPage({ title }) {
+export function menuPage({ title, person }) {
   return layout(
     `メニュー - ${title}`,
-    `<h1>${esc(title)}</h1>
+    `${header(title, person)}<h1>${esc(title)}</h1>
 <nav class="menu">
 <a class="btn main" href="/new">新規作成</a>
 <a class="btn" href="/list">一覧</a>
 <a class="btn" href="/history">履歴</a>
 </nav>`,
+  );
+}
+
+// 人を選ぶ画面：人の名前（押すとその人のメニューへ）・編集・削除、人を追加
+export function peoplePage({ title, people, counts = {}, error }) {
+  const rows = people
+    .map(
+      (p) => `<li class="card person">
+<form method="post" action="/people/${esc(p.id)}/select"><button class="main">${esc(p.name)}</button></form>
+<div class="sub">項目 ${esc(counts[p.id] ?? 0)} 件</div>
+<div class="row"><a class="btn" href="/people/${esc(p.id)}/edit">編集</a><a class="btn danger" href="/people/${esc(p.id)}/delete">削除</a></div>
+</li>`,
+    )
+    .join('');
+  const list = people.length
+    ? `<ul class="tree">${rows}</ul>`
+    : '<div class="card sub">まだ誰もいません。「人を追加」から始められます。</div>';
+  return layout(
+    `人を選ぶ - ${title}`,
+    `${header(title)}<h1>人を選ぶ</h1>${errBox(error)}${list}
+<div class="row"><a class="btn main" href="/people/new">人を追加</a><a class="btn" href="/">戻る</a></div>`,
+  );
+}
+
+// 人の追加・名前の変更
+export function personFormPage({ title, heading, action, name = '', submit, error }) {
+  return layout(
+    `${heading} - ${title}`,
+    `${header(title)}<h1>${esc(heading)}</h1>${errBox(error)}
+<form method="post" action="${esc(action)}" class="card">
+<label for="name">名前</label>
+<input id="name" name="name" required maxlength="30" value="${esc(name)}">
+<div class="row"><button class="main">${esc(submit)}</button><a class="btn" href="/people">戻る</a></div>
+</form>`,
+  );
+}
+
+// 人の削除の確認：消える項目の数を出す。項目がある人は、名前を入れ直してもらう
+export function personDeletePage({ title, person, count, error }) {
+  const confirm = count
+    ? `<label for="confirm">確認のため、名前「${esc(person.name)}」を入れてください</label>
+<input id="confirm" name="confirm" autocomplete="off" required>`
+    : '';
+  return layout(
+    `削除 - ${title}`,
+    `${header(title)}<h1>${esc(person.name)}を削除します</h1>${errBox(error)}
+<form method="post" action="/people/${esc(person.id)}/delete" class="card">
+<p>この人と、その人の項目（${esc(count)} 件）をまとめて削除します。元には戻せません。</p>
+${confirm}
+<div class="row"><button class="danger">削除</button><a class="btn" href="/people">戻る</a></div>
+</form>`,
   );
 }

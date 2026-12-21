@@ -9,8 +9,17 @@ import { formatSavedDate, yen } from '../view.js';
 
 const COOKIE = 'c';
 
-async function withApp(fn, { title = 'テスト家計簿' } = {}) {
+const PID = '00000000-0000-4000-8000-0000000000a1';
+const PID2 = '00000000-0000-4000-8000-0000000000a2';
+const PEOPLE = [
+  { id: PID, name: 'わが家' },
+  { id: PID2, name: '実家' },
+];
+
+// 人を 2 人（わが家・実家）置いて、わが家を選んだ状態で始める
+async function withApp(fn, { title = 'テスト家計簿', people = PEOPLE, selected = PID } = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'kakeibo-'));
+  await writeFile(path.join(dir, 'kakeibo.json'), JSON.stringify({ people, items: [] }));
   const app = createAppServer({
     title,
     dataDir: dir,
@@ -19,10 +28,18 @@ async function withApp(fn, { title = 'テスト家計簿' } = {}) {
   });
   await new Promise((r) => app.listen(0, '127.0.0.1', r));
   const base = `http://127.0.0.1:${app.address().port}`;
-  const headers = { Cookie: `${COOKIE}=ok`, Origin: base };
+  // 選んでいる人は cookie で渡す（as で別の人に切りかえて使える）
+  const withPerson = (pid) => ({
+    Cookie: `${COOKIE}=ok${pid ? `; kakeibo_person=${pid}` : ''}`,
+    Origin: base,
+  });
+  let headers = withPerson(selected);
+  const as = (pid) => {
+    headers = withPerson(pid);
+  };
   const get = async (p) => {
-    const r = await fetch(base + p, { headers });
-    return { status: r.status, text: await r.text() };
+    const r = await fetch(base + p, { headers, redirect: 'manual' });
+    return { status: r.status, location: r.headers.get('location'), text: await r.text() };
   };
   const post = async (p, form = {}, extra = {}) => {
     const r = await fetch(base + p, {
@@ -31,7 +48,12 @@ async function withApp(fn, { title = 'テスト家計簿' } = {}) {
       headers: { ...headers, ...extra, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams(form).toString(),
     });
-    return { status: r.status, location: r.headers.get('location'), text: await r.text() };
+    return {
+      status: r.status,
+      location: r.headers.get('location'),
+      cookie: r.headers.get('set-cookie'),
+      text: await r.text(),
+    };
   };
   // 作って、移動先の id を返す
   const make = async (form, p = '/items') => {
@@ -40,7 +62,7 @@ async function withApp(fn, { title = 'テスト家計簿' } = {}) {
     return r.location.split('/').pop();
   };
   try {
-    await fn({ get, post, make, dir });
+    await fn({ get, post, make, dir, as });
   } finally {
     await new Promise((r) => app.close(r));
     await rm(dir, { recursive: true, force: true });
@@ -73,7 +95,7 @@ test('表紙：データが無いときは「まだありません」。null や
     assert.match(r.text, /class="illust"/);
     assert.match(r.text, /<h1>テスト家計簿<\/h1>/);
     assert.match(r.text, /最終更新日：まだありません/);
-    assert.match(r.text, /href="\/menu">はじめる</);
+    assert.match(r.text, /href="\/people">はじめる</);
     assert.doesNotMatch(r.text, /未割り当て|財源/);
   }));
 
@@ -348,7 +370,8 @@ test('分類：前からある（分類が空の）収入は、消えずに残�
   withApp(async ({ get, dir }) => {
     const id = '00000000-0000-4000-8000-000000000001';
     const old = { id, name: '収入Z', kind: 'income', amount: 10, category: '', parentId: null };
-    await writeFile(path.join(dir, 'kakeibo.json'), JSON.stringify({ items: [old] }));
+    const saved = { people: PEOPLE, items: [{ ...old, personId: PID }] };
+    await writeFile(path.join(dir, 'kakeibo.json'), JSON.stringify(saved));
     assert.match((await get('/list')).text, /分類が未設定です/);
     assert.match((await get(`/items/${id}`)).text, /分類が未設定です/);
   }));

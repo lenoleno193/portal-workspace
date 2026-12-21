@@ -3,14 +3,19 @@
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
 import { mkdir, chmod } from 'node:fs/promises';
-import { createLoginChecker } from './portal-login.js';
+import { createLoginChecker, pickCookie } from './portal-login.js';
 import { createStore } from './store.js';
 import {
   ModelError,
   createItem,
+  createPerson,
   findItem,
+  findPerson,
+  itemsOfPerson,
   link,
   removeItem,
+  removePerson,
+  renamePerson,
   reorder,
   unlink,
   updateItem,
@@ -25,7 +30,16 @@ import {
   listPage,
   menuPage,
   messagePage,
+  peoplePage,
+  personDeletePage,
+  personFormPage,
 } from './view.js';
+
+// いま選んでいる人を覚える印（画面の見た目のためだけ。見える範囲はサーバーが毎回この人に絞る）
+const PERSON_COOKIE = 'kakeibo_person';
+const NOT_FOUND = '見つかりません';
+const PERSON_GET = new RegExp('^/people/([0-9a-f-]{36})/(edit|delete)$');
+const PERSON_POST = new RegExp('^/people/([0-9a-f-]{36})/(select|edit|delete)$');
 
 const HOST_RE = /^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:\d{1,5})?$/;
 const CSP =
@@ -86,17 +100,75 @@ export function createAppServer(options = {}) {
     res.end(body);
   };
 
-  // GET の画面
-  async function showPage(path, ctx) {
-    if (path === '/') return [200, coverPage({ title, savedAt: await store.lastSaved() })];
-    if (path === '/menu') return [200, menuPage({ title })];
-    if (path === '/history') {
-      return [200, messagePage(title, '準備中です', '/menu')];
+  // 選んだ人の項目だけに絞って更新する。fn は絞った項目の配列を受け取り、新しい配列か { items, ... } を返す
+  const updateScoped = (personId, fn) =>
+    store.update((state) => {
+      const out = fn(itemsOfPerson(state.items, personId));
+      const next = Array.isArray(out) ? { items: out } : out;
+      const rest = state.items.filter((it) => it.personId !== personId);
+      return { ...next, people: state.people, items: [...rest, ...next.items] };
+    });
+
+  const goPeople = [302, '', { Location: '/people' }];
+
+  // 人を選ぶ・追加・編集・削除の画面
+  async function showPeople(path, state) {
+    if (path === '/people') {
+      const counts = {};
+      for (const it of state.items) counts[it.personId] = (counts[it.personId] ?? 0) + 1;
+      return [200, peoplePage({ title, people: state.people, counts })];
     }
-    const items = await store.read();
+    if (path === '/people/new') return [200, newPersonForm()];
+    const m = PERSON_GET.exec(path);
+    const who = m && findPerson(state.people, m[1]);
+    if (!who) return null;
+    if (m[2] === 'edit') return [200, editPersonForm(who, who.name)];
+    return [200, deletePersonPage(who, state.items)];
+  }
+
+  const newPersonForm = (name = '', error) =>
+    personFormPage({
+      title,
+      heading: '人を追加',
+      action: '/people',
+      name,
+      submit: '追加',
+      error,
+    });
+  const editPersonForm = (who, name, error) =>
+    personFormPage({
+      title,
+      heading: `${who.name}の編集`,
+      action: `/people/${who.id}/edit`,
+      name,
+      submit: '保存',
+      error,
+    });
+  const deletePersonPage = (who, items, error) =>
+    personDeletePage({
+      title,
+      person: who,
+      count: itemsOfPerson(items, who.id).length,
+      error,
+    });
+
+  // GET の画面。scope は { person, items }（人を選んでいなければ null）
+  async function showPage(path, ctx, state, scope) {
+    if (path === '/') return [200, coverPage({ title, savedAt: await store.lastSaved() })];
+    if (path === '/people' || path.startsWith('/people/')) return showPeople(path, state);
+    if (!scope) {
+      const known = ['/menu', '/history', '/list', '/new'].includes(path) || ITEM_GET.test(path);
+      return known ? goPeople : null;
+    }
+    const { person, items } = scope;
+    if (path === '/menu') return [200, menuPage({ title, person })];
+    if (path === '/history') {
+      return [200, messagePage(title, '準備中です', '/menu', person)];
+    }
     if (path === '/list') {
       const page = listPage({
         title,
+        person,
         items,
         query: ctx.query,
         category: ctx.category,
@@ -104,29 +176,18 @@ export function createAppServer(options = {}) {
       });
       return [200, page];
     }
-    if (path === '/new') {
-      const page = formPage({
-        title,
-        heading: '新規作成',
-        action: '/items',
-        submit: '保存',
-        cancel: '/menu',
-        categories: usedCategories(items),
-      });
-      return [200, page];
-    }
+    if (path === '/new') return [200, newForm(scope)];
     const m = ITEM_GET.exec(path);
     const it = m && findItem(items, m[1]);
     if (!it) return null;
-    ctx.id = it.id;
-    const base = { title, items, id: it.id };
+    const base = { title, person, items, id: it.id };
     switch (m[2]) {
       case undefined:
         return [200, itemPage(base)];
       case 'edit':
-        return [200, editForm(it, it, undefined, items)];
+        return [200, editForm(it, it, undefined, scope)];
       case 'child':
-        return [200, childForm(it, {}, undefined, items)];
+        return [200, childForm(it, {}, undefined, scope)];
       case 'link':
         return [200, linkPage(base)];
       default:
@@ -134,10 +195,23 @@ export function createAppServer(options = {}) {
     }
   }
 
-  const editForm = (it, values, error, items) =>
+  const newForm = ({ person, items }, values, error) =>
+    formPage({
+      title,
+      person,
+      heading: '新規作成',
+      action: '/items',
+      values,
+      submit: '保存',
+      cancel: '/menu',
+      error,
+      categories: usedCategories(items),
+    });
+  const editForm = (it, values, error, { person, items }) =>
     formPage({
       categories: usedCategories(items),
       title,
+      person,
       heading: `${it.name}の編集`,
       action: `/items/${it.id}/edit`,
       values,
@@ -145,10 +219,11 @@ export function createAppServer(options = {}) {
       cancel: `/items/${it.id}`,
       error,
     });
-  const childForm = (it, values, error, items) =>
+  const childForm = (it, values, error, { person, items }) =>
     formPage({
       categories: usedCategories(items),
       title,
+      person,
       heading: `${it.name}に内訳を追加`,
       action: `/items/${it.id}/child`,
       values,
@@ -159,20 +234,47 @@ export function createAppServer(options = {}) {
     });
 
   // POST の操作。戻り値は、移動先
-  async function change(path, form) {
+  // 人の操作の戻り値は [移動先, 追加で付ける見出し]
+  async function changePeople(path, form) {
+    if (path === '/people') {
+      await store.update((s) => ({ ...s, people: createPerson(s.people, form).people }));
+      return ['/people'];
+    }
+    const m = PERSON_POST.exec(path);
+    if (!m) return null;
+    const [, id, action] = m;
+    const exists = findPerson((await store.read()).people, id);
+    if (!exists) throw new ModelError(NOT_FOUND, 404);
+    if (action === 'select') {
+      const cookie = `${PERSON_COOKIE}=${id}; Path=/; HttpOnly; SameSite=Lax`;
+      return ['/menu', { 'Set-Cookie': cookie }];
+    }
+    if (action === 'edit') {
+      await store.update((s) => ({ ...s, people: renamePerson(s.people, id, form) }));
+    } else {
+      await store.update((s) => removePerson(s, id, form.confirm));
+    }
+    return ['/people'];
+  }
+
+  async function change(path, form, person) {
     if (path === '/items') {
-      const { item } = await store.update((items) => createItem(items, form));
+      const { item } = await updateScoped(person.id, (items) =>
+        createItem(items, form, null, person.id),
+      );
       return `/items/${item.id}`;
     }
     const m = ITEM_POST.exec(path);
     if (!m) return null;
     const [, id, action] = m;
     if (action === 'child') {
-      const { item } = await store.update((items) => createItem(items, form, id));
+      const { item } = await updateScoped(person.id, (items) =>
+        createItem(items, form, id, person.id),
+      );
       return `/items/${item.id}`;
     }
     let back = `/items/${id}`;
-    await store.update((items) => {
+    await updateScoped(person.id, (items) => {
       const parent = findItem(items, id)?.parentId;
       switch (action) {
         case 'edit':
@@ -190,27 +292,28 @@ export function createAppServer(options = {}) {
   }
 
   // 入力の誤りは、入れた値を残したまま、同じ画面に理由を出す
-  async function errorPage(path, form, err) {
-    const items = await store.read();
+  async function errorPage(path, form, err, person) {
+    const state = await store.read();
+    if (path === '/people') return newPersonForm(form.name, err.message);
+    const pm = PERSON_POST.exec(path);
+    if (pm) {
+      const who = findPerson(state.people, pm[1]);
+      if (!who) return null;
+      if (pm[2] === 'edit') return editPersonForm(who, form.name, err.message);
+      return deletePersonPage(who, state.items, err.message);
+    }
+    if (!person) return null;
+    const scope = { person, items: itemsOfPerson(state.items, person.id) };
+    const { items } = scope;
     const m = ITEM_POST.exec(path);
     const it = m && findItem(items, m[1]);
-    if (path === '/items') {
-      return formPage({
-        title,
-        heading: '新規作成',
-        action: '/items',
-        values: form,
-        submit: '保存',
-        cancel: '/menu',
-        error: err.message,
-        categories: usedCategories(items),
-      });
-    }
+    if (path === '/items') return newForm(scope, form, err.message);
     if (!it) return null;
-    if (m[2] === 'edit') return editForm(it, form, err.message, items);
-    if (m[2] === 'child') return childForm(it, form, err.message, items);
-    if (m[2] === 'link') return linkPage({ title, items, id: it.id, error: err.message });
-    return itemPage({ title, items, id: it.id, error: err.message });
+    const base = { title, person, items, id: it.id, error: err.message };
+    if (m[2] === 'edit') return editForm(it, form, err.message, scope);
+    if (m[2] === 'child') return childForm(it, form, err.message, scope);
+    if (m[2] === 'link') return linkPage(base);
+    return itemPage(base);
   }
 
   async function handle(req, res) {
@@ -252,14 +355,21 @@ export function createAppServer(options = {}) {
       return send(res, 200, method === 'HEAD' ? '' : CLIENT_JS, js);
     }
 
+    // いま選んでいる人（印が無い・消えた人のときは null）
+    const state = await store.read();
+    const person = findPerson(state.people, pickCookie(req.headers.cookie, PERSON_COOKIE));
+
     if (head) {
-      const page = await showPage(path, {
+      const scope = person ? { person, items: itemsOfPerson(state.items, person.id) } : null;
+      const ctx = {
         query: url.searchParams.get('q') ?? '',
         category: url.searchParams.get('c') ?? '',
         partial: url.searchParams.has('part'),
-      });
-      if (!page) return send(res, 404, 'Not Found');
-      return send(res, page[0], method === 'HEAD' ? '' : page[1], htmlHeader);
+      };
+      const page = await showPage(path, ctx, state, scope);
+      if (!page) return send(res, 404, NOT_FOUND);
+      const extra = page[2] ?? htmlHeader;
+      return send(res, page[0], method === 'HEAD' ? '' : page[1], extra);
     }
 
     if (method === 'POST') {
@@ -269,25 +379,31 @@ export function createAppServer(options = {}) {
       let form;
       try {
         form = await readForm(req);
+        if (path === '/people' || path.startsWith('/people/')) {
+          const done = await changePeople(path, form);
+          if (!done) return send(res, 404, NOT_FOUND);
+          return send(res, 303, '', { Location: done[0], ...done[1] });
+        }
+        if (!person) return send(res, 303, '', { Location: '/people' });
         if (path === '/reorder') {
-          // 並び替え：parentId（空なら一覧の木）の直下の子の並び。ids はコンマ区切り
+          // 並び替え：parentId（空なら一覧の木）の直下の子の並び。ids はコンマ区切り。選んだ人の項目だけ
           const ids = (form.ids ?? '').split(',').filter(Boolean);
-          await store.update((items) => reorder(items, form.parentId, ids));
+          await updateScoped(person.id, (items) => reorder(items, form.parentId, ids));
           return send(res, 204);
         }
-        const to = await change(path, form);
-        if (!to) return send(res, 404, 'Not Found');
+        const to = await change(path, form, person);
+        if (!to) return send(res, 404, NOT_FOUND);
         return send(res, 303, '', { Location: to });
       } catch (err) {
         if (!(err instanceof ModelError)) throw err;
         if (err.status === 400 || err.status === 409) {
-          const page = await errorPage(path, form ?? {}, err);
+          const page = await errorPage(path, form ?? {}, err, person);
           if (page) return send(res, err.status, page, htmlHeader);
         }
-        return send(res, err.status, err.message);
+        return send(res, err.status, err.status === 404 ? NOT_FOUND : err.message);
       }
     }
-    return send(res, 404, 'Not Found');
+    return send(res, 404, NOT_FOUND);
   }
 
   return http.createServer((req, res) => {

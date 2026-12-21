@@ -21,6 +21,21 @@ test('seed：空の置き場にサンプルを入れる。読み込めて、支�
     for (const it of items.filter((i) => i.kind === 'expense')) {
       assert.ok(unallocated(items, it.id) >= 0, it.name);
     }
+    // 作り物の 2 人（わが家・実家）。どの項目も、いずれかの人に属し、親は同じ人の中
+    assert.deepEqual(
+      saved.people.map((p) => p.name),
+      ['わが家', '実家'],
+    );
+    const ids = new Set(saved.people.map((p) => p.id));
+    for (const it of items) {
+      assert.ok(ids.has(it.personId), it.name);
+      if (it.parentId) assert.equal(items.find((x) => x.id === it.parentId).personId, it.personId);
+    }
+    for (const p of saved.people)
+      assert.ok(
+        items.some((i) => i.personId === p.id),
+        p.name,
+      );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -34,7 +49,7 @@ test('seed：データがすでにあれば何もしない（二重に入れな�
     const before = await readFile(path.join(dir, 'kakeibo.json'), 'utf8');
     assert.equal(await seed(dir), false);
     assert.equal(await readFile(path.join(dir, 'kakeibo.json'), 'utf8'), before);
-    await writeFile(path.join(other, 'kakeibo.json'), '{"items":[]}');
+    await writeFile(path.join(other, 'kakeibo.json'), '{"people":[],"items":[]}');
     assert.equal(await seed(other), false);
     assert.deepEqual(await readdir(other), ['kakeibo.json']);
   } finally {
