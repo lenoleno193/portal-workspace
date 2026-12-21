@@ -42,6 +42,10 @@ const SEED_RULE =
   'seed.js は、置き場にデータがすでにあるときは何もしない（二重に入れない）ようにしてください。' +
   'seed.js が動くことを単体テストで確かめてください。';
 
+// 外の AI や本物の入力が要る確かめの決まり（試作の「実行」で動く）
+const TRY_RULE =
+  '外の AI や本物の入力が要る確かめは、src/package.json の try に、結果を画面に出すだけで保存しない試し用コマンドとして書く。引数で画像の場所を受け取れるようにする。';
+
 // 直す担当の決まり（system prompt）。ポータルの文は今のまま
 export function agentSystem(target) {
   if (!target.isApp) {
@@ -60,6 +64,7 @@ export function agentSystem(target) {
     'ログイン確認（portal-login.js と、app.js での使い方）は消さないでください。' +
     '本物の個人情報をテストやコードに書かないでください。' +
     SEED_RULE +
+    TRY_RULE +
     'ロジックを変えたら単体テストも直してください。' +
     `最後に ${target.srcRel} で npm test と npm run lint を通してください。` +
     '画面のボタン・見出しの文言は、common/rules.md の『画面の文言』に従ってください（一般的なアプリと同じ短い言葉。例：追加・削除・保存）。' +
@@ -85,6 +90,7 @@ export function agentRules(target) {
     '- ログイン確認（portal-login.js）は消さないでください。\n' +
     '- 本物の個人情報を、テストやコードに書かないでください。\n' +
     `- ${SEED_RULE}\n` +
+    `- ${TRY_RULE}\n` +
     '- ロジックを変えたら、単体テストも直してください。\n' +
     `- 最後に ${target.srcRel} で npm test と npm run lint を通してください。`
   );

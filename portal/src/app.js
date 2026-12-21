@@ -282,7 +282,9 @@ export function createPortalServer(options = {}) {
     if (m) return handleChatReject(req, res, method, m[1], url);
     m = /^\/projects\/([^/]+)\/wishes(?:\/(add|make|delete|status))?$/.exec(pathname);
     if (m) return handleWishes(req, res, method, m[1], m[2]);
-    m = /^\/projects\/([^/]+)\/task\/([A-Za-z0-9-]+)\/(reflect|cancel)$/.exec(pathname);
+    m = /^\/projects\/([^/]+)\/task\/([A-Za-z0-9-]+)\/(reflect|cancel|try|try-send)$/.exec(
+      pathname,
+    );
     if (m) return handleTask(req, res, method, m[1], m[2], m[3], url);
     m = /^\/projects\/([^/]+)\/kind$/.exec(pathname);
     if (m) return handleKind(req, res, method, m[1], url);
@@ -622,7 +624,16 @@ export function createPortalServer(options = {}) {
     return redirect(res, back);
   }
 
-  // 「本番に反映」「やめる」
+  // 試し実行の結果を、持ち主の発言として相談の会話に入れて PM に送る（今の送信と同じ扱い）
+  async function sendTryResult(id, taskId, from) {
+    const text = tasks.tryReport(taskId);
+    if (!text) return { ok: false, error: '送れる試し実行の結果がありません' };
+    const r = await pm.start(id, text, from);
+    if (r.busy) return { ok: false, error: 'PM の返事を待っています。終わってから押してください' };
+    return { ok: true };
+  }
+
+  // 「本番に反映」「やめる」「実行」「PM に送信」
   async function handleTask(req, res, method, name, taskId, action, url) {
     const embed = isEmbed(url);
     if (method !== 'POST') return notFound(res);
@@ -639,7 +650,11 @@ export function createPortalServer(options = {}) {
       return send(res, 400, 'Bad Request', { 'Content-Type': 'text/plain; charset=utf-8' });
     }
     const from = cleanFrom(form.get('from'));
-    const result = action === 'reflect' ? await tasks.reflect(taskId) : await tasks.cancel(taskId);
+    let result;
+    if (action === 'reflect') result = await tasks.reflect(taskId);
+    else if (action === 'try') result = await tasks.runTry(taskId, form.getAll('image'));
+    else if (action === 'try-send') result = await sendTryResult(id, taskId, from);
+    else result = await tasks.cancel(taskId);
     // 要望の画面から押したときは、要望の画面に戻る（右の区画の中から押したときは、その区画のまま）
     if (!embed && from === wishesLink(id)) {
       if (result.ok) return redirect(res, from);

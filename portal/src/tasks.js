@@ -7,13 +7,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { setInterval, clearInterval } from 'node:timers';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { cp, copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { git, inGitQueue } from './writeback.js';
 import { runCommand, resolveCommand } from './proc.js';
 import { defaultClaudeBin, parseOutput, pathRule } from './pm.js';
 import { writeJson } from './store.js';
 import { allocateAppPort, readKindOf, kindOf, kindRefusal } from './projects.js';
+import { UPLOAD_NAME_RE, MAX_IMAGES, resolveUpload, uploadDir } from './uploads.js';
 import { fixTarget, releasesDirFor, stripSecrets, agentSystem, agentRules } from './target.js';
 
 export const STATES = {
@@ -35,6 +36,10 @@ export const RELEASE_WAIT_MS = 5 * 60 * 1000;
 export const RELEASE_POLL_MS = 5 * 1000; // 反映中の間、結果を見に行く間隔
 const HEALTH_WAIT_MS = 20 * 1000;
 const SEED_TIMEOUT_MS = 60 * 1000;
+export const TRY_TIMEOUT_MS = 5 * 60 * 1000;
+const TRY_OUTPUT_MAX = 8000;
+const TRY_IMAGE_LIST_MAX = 20;
+const TRY_ENDS = { ok: '成功', failed: '失敗', timeout: '時間切れ' };
 const SHOW_FINISHED_MS = 24 * 60 * 60 * 1000;
 const MAX_LOG = 200;
 const TEMPLATE_REL = path.join('portal', 'template', 'web');
@@ -161,10 +166,12 @@ export class TaskManager {
     this.releaseWaitMs = o.releaseWaitMs ?? RELEASE_WAIT_MS;
     this.healthWaitMs = o.healthWaitMs ?? HEALTH_WAIT_MS;
     this.pollMs = o.pollMs ?? RELEASE_POLL_MS;
+    this.tryTimeoutMs = o.tryTimeoutMs ?? TRY_TIMEOUT_MS;
     this.tasks = new Map(); // id → 作業
     this.controls = new Map(); // id → { child, cancelled, timedOut }（動いている最中だけ）
     this.runs = new Map(); // id → 動いている処理（テストで待つ用）
     this.trial = null; // { id, child, stopping, tail }
+    this.tryRun = null; // 試し実行：全体で 1 つ。{ id, control, done }
     this.resolving = new Set();
     this.reflecting = new Set(); // 反映の処理の途中の作業
     this.readyPromise = null;
@@ -266,6 +273,122 @@ export class TaskManager {
     return releasesDirFor(target, this);
   }
 
+  // 試作の「実行」の欄の材料。try があるアプリの試作で確認待ちのときだけ
+  #tryView(task) {
+    if (task.state !== 'trial' || !task.hasTry) return null;
+    let images = [];
+    try {
+      images = readdirSync(uploadDir(this.dataDir, task.project))
+        .filter((n) => UPLOAD_NAME_RE.test(n))
+        .sort()
+        .slice(-TRY_IMAGE_LIST_MAX);
+    } catch {
+      // 画像の置き場がまだ無い
+    }
+    return {
+      images,
+      running: this.tryRun?.id === task.id,
+      busy: Boolean(this.tryRun),
+      result: task.tryResult ?? null,
+    };
+  }
+
+  // src/package.json の scripts に try があるか
+  #hasTry(task, target) {
+    try {
+      const file = path.join(task.workDir, target.srcRel, 'package.json');
+      return typeof JSON.parse(readFileSync(file, 'utf8'))?.scripts?.try === 'string';
+    } catch {
+      return false;
+    }
+  }
+
+  // 試し実行：作業場所の src で `npm run try -- <画像の場所…>` を動かす。すぐ戻り、裏で動く
+  // 画像は決まった形の名前だけ。引数の配列で渡し、シェルは通さない。戻り値：{ ok: true } か { ok: false, error }
+  async runTry(id, names = []) {
+    await this.ready();
+    const task = this.tasks.get(id);
+    if (!task) return { ok: false, error: '作業が見つかりません' };
+    if (task.state !== 'trial' || !task.hasTry) {
+      return { ok: false, error: '試作で確認待ちで、try のある作業だけ実行できます' };
+    }
+    if (this.tryRun) {
+      return { ok: false, error: 'ほかの試し実行が動いています。終わってから押してください' };
+    }
+    const list = [...new Set(names)];
+    if (list.length > MAX_IMAGES) return { ok: false, error: `画像は ${MAX_IMAGES} 枚までです` };
+    if (!list.every((n) => UPLOAD_NAME_RE.test(n))) {
+      return { ok: false, error: '画像の名前が正しくありません' };
+    }
+    const run = { id, control: { child: null, cancelled: false, timedOut: false }, done: null };
+    this.tryRun = run; // await の前に押さえて、同時の 2 つ目を防ぐ
+    try {
+      const paths = [];
+      for (const n of list) {
+        const file = await resolveUpload(this.dataDir, task.project, n);
+        if (!file) {
+          this.tryRun = null;
+          return { ok: false, error: '選んだ画像が見つかりません' };
+        }
+        paths.push(file);
+      }
+      run.done = this.#runTry(task, run, paths);
+    } catch (err) {
+      this.tryRun = null;
+      throw err;
+    }
+    return { ok: true };
+  }
+
+  async #runTry(task, run, paths) {
+    const target = fixTarget(task.project);
+    const started = this.now();
+    try {
+      // 試作と同じ試作用の置き場。本物のデータの置き場・ポータルの秘密は渡さない（HOME と PATH は渡す）
+      const env = Object.fromEntries(
+        Object.entries(stripSecrets(this.env)).filter(([k]) => !k.startsWith('PORTAL_')),
+      );
+      env.APP_DATA_DIR = path.join(this.workDir, `${task.id}-data`);
+      await mkdir(env.APP_DATA_DIR, { recursive: true, mode: 0o700 });
+      const out = await runCommand(this.npmBin, ['run', 'try', '--', ...paths], {
+        cwd: path.join(task.workDir, target.srcRel),
+        env,
+        timeoutMs: this.tryTimeoutMs,
+        control: run.control,
+      });
+      const end = run.control.timedOut ? 'timeout' : out.code === 0 ? 'ok' : 'failed';
+      const output = tailOf(`${out.stdout}${out.stderr}`, TRY_OUTPUT_MAX);
+      const sec = Math.max(0, Math.round((this.now() - started) / 1000));
+      task.tryResult = { end, label: TRY_ENDS[end], output, sec, images: paths.length };
+      await this.#log(
+        task,
+        `試し実行をしました（画像 ${paths.length} 枚）：${TRY_ENDS[end]}、${sec} 秒`,
+      );
+    } catch (err) {
+      console.error(err);
+    } finally {
+      this.tryRun = null;
+    }
+  }
+
+  // 試し実行が終わるまで待つ（テスト用）
+  async waitTry() {
+    await this.tryRun?.done;
+  }
+
+  // 「PM に送信」で会話に入れる文。結果が無ければ null
+  tryReport(id) {
+    const r = this.tasks.get(id)?.tryResult;
+    if (!r) return null;
+    return `試し実行の結果（作業 ${id}、画像 ${r.images} 枚）\n終わり方：${r.label}（${r.sec} 秒）\n\n${r.output}`;
+  }
+
+  #stopTry(id) {
+    if (this.tryRun?.id !== id) return;
+    this.tryRun.control.cancelled = true;
+    this.tryRun.control.child?.kill();
+  }
+
   // 画面に出す作業：動いているもの、なければ最近終わったもの
   forProject(project) {
     const own = [...this.tasks.values()].filter((t) => t.project === project);
@@ -310,6 +433,7 @@ export class TaskManager {
       finishedAgoSec: active
         ? null
         : Math.max(0, Math.floor((this.now() - (task.finishedAt ?? task.updatedAt)) / 1000)),
+      try: this.#tryView(task),
       canReflect: task.state === 'trial',
       canCancel: active && task.state !== 'releasing',
     };
@@ -353,6 +477,8 @@ export class TaskManager {
       releaseStartedAt: null,
       trialPort: null,
       appPort: null,
+      hasTry: false,
+      tryResult: null,
       summary: '',
       result: '',
     };
@@ -735,6 +861,7 @@ export class TaskManager {
     }
     this.#stopIfCancelled(control);
     await this.#log(task, `試作を起動しました（番号 ${port}）`);
+    task.hasTry = target.isApp && this.#hasTry(task, target);
     await this.#setState(task, 'trial');
   }
 
@@ -750,6 +877,7 @@ export class TaskManager {
     this.reflecting.add(id);
     try {
       await this.#log(task, '反映を始めます。試作を止めます');
+      this.#stopTry(id);
       await this.#stopTrial();
       const merged = await inGitQueue(async () => {
         const m = await git(this.repoDir, ['merge', '--no-edit', task.branch]);
@@ -950,6 +1078,7 @@ export class TaskManager {
   // 終わりにして、作業場所・枝・試作用の置き場を片付ける
   async #end(task, state, result) {
     if (this.trial?.id === task.id) await this.#stopTrial();
+    this.#stopTry(task.id);
     task.state = state;
     task.result = result;
     task.finishedAt = this.now();

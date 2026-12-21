@@ -75,6 +75,7 @@ export function buildArgs({ text, name, from, sessionId, repoDir, dataDir, kind 
       'アプリの決まり：Node の標準機能だけで作る。データは環境変数 APP_DATA_DIR の下だけに置く。' +
       'ログイン確認（portal-login.js）は消さない。本物の個人情報を、テストやコードに書かない。' +
       '試作は seed.js のサンプルデータ入りで起動する。データの形を変える依頼では seed.js の直しも指示に含める。' +
+      '確かめに本物の入力が要るときは、依頼に try の用意を含め、試作で持ち主に作業の札の『実行』で試してもらう。' +
       '直す担当の 1 回の作業は 20 分までなので、依頼は小さく分けて、1 回に 1 つずつ指示を出す。\n'
     : 'コードは portal/src の中だけが対象です。\n';
   const needKind = target.isApp && kind !== 'web';

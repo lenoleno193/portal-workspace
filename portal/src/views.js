@@ -705,9 +705,29 @@ export function taskCardHtml(t, ctx, withSec = false) {
       `<form method="post" action="${act}/cancel${fq}"${ft}>${hidden}<button class="btn sub" type="submit">やめる</button></form>`,
     );
   }
+  const tryBox = t.try ? tryHtml(t, act, fq, ft, hidden) : '';
   const sec = withSec ? formatElapsed(t.elapsedSec) : '';
   return `<div class="card task"><div class="row"><h3>作業</h3><span class="pill ${STATE_PILL[t.state] ?? 'p-n'}">${esc(t.label)}</span><span class="small">経過 <span class="tsec">${sec}</span></span></div>
-<div class="small">指示：${summaryHtml(t.instruction, `i-${t.id}`)}</div>${trial}${log}${result}${app}<div class="row">${buttons.join('')}</div></div>`;
+<div class="small">指示：${summaryHtml(t.instruction, `i-${t.id}`)}</div>${trial}${tryBox}${log}${result}${app}<div class="row">${buttons.join('')}</div></div>`;
+}
+
+// 試作で確認待ちの札の「実行」の欄（アプリの try がある作業だけ）。画像は小さな見本からチェックで選ぶ
+function tryHtml(t, act, fq, ft, hidden) {
+  const { images, running, busy, result } = t.try;
+  const pid = encodeURIComponent(t.project);
+  const picks = images
+    .map((n) => {
+      const url = `/projects/${pid}/uploads/${n}`;
+      return `<label class="tryimg"><input type="checkbox" name="image" value="${esc(n)}"><img src="${url}" alt="画像" loading="lazy"></label>`;
+    })
+    .join('');
+  const run = `<form method="post" action="${act}/try${fq}"${ft}>${hidden}<div class="thumbs">${picks}</div><div class="row"><button class="btn sub sm" type="submit"${busy ? ' disabled' : ''}>実行</button>${running ? '<span class="small">実行中…</span>' : ''}</div></form>`;
+  let last = '';
+  if (result) {
+    const send = `<form method="post" action="${act}/try-send${fq}"${ft}>${hidden}<button class="btn sub sm" type="submit">PM に送信</button></form>`;
+    last = `<p class="small">結果：${esc(result.label)}（${esc(result.sec)} 秒、画像 ${esc(result.images)} 枚）</p><pre class="tryout">${esc(result.output)}</pre>${send}`;
+  }
+  return `<div class="try"><h4>実行</h4>${run}${last}</div>`;
 }
 
 // 作業の札は、進んでいる作業のときだけ出す（会話の下。ボタンを押すため）。
