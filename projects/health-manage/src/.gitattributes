@@ -1,0 +1,2 @@
+# Prettier に合わせ、どの環境でも改行は LF にする
+* text=auto eol=lf
