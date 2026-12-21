@@ -1,7 +1,8 @@
 // サンプルデータ（作り物）を APP_DATA_DIR に入れる。置き場にデータがすでにあるときは何もしない
 import { randomUUID } from 'node:crypto';
-import { readdir, writeFile, rename } from 'node:fs/promises';
+import { mkdir, readdir, writeFile, rename } from 'node:fs/promises';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 // 1〜2 か月ぶん。[名前, 種類, 全体の額, 日付, 分類, 子...]。子の合計は親の額に収まる
 const SAMPLE = [
@@ -78,4 +79,16 @@ export async function seed(dataDir, now = new Date()) {
   });
   await rename(tmp, file);
   return true;
+}
+
+// `node seed.js` で直接動かしたときだけ、APP_DATA_DIR に入れる（import したときは動かない）
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  const dataDir = process.env.APP_DATA_DIR;
+  if (!dataDir) {
+    console.error('APP_DATA_DIR（データの置き場）を指定してください');
+    process.exit(1);
+  }
+  await mkdir(dataDir, { recursive: true });
+  const done = await seed(dataDir);
+  console.log(done ? 'サンプルを入れました' : 'データがあるので入れませんでした');
 }

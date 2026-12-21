@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { seed } from '../seed.js';
 import { sanitize, unallocated } from '../model.js';
 
@@ -38,5 +40,36 @@ test('seed：データがすでにあれば何もしない（二重に入れな�
   } finally {
     await rm(dir, { recursive: true, force: true });
     await rm(other, { recursive: true, force: true });
+  }
+});
+
+const run = (env) =>
+  new Promise((resolve) => {
+    const child = spawn(process.execPath, ['seed.js'], {
+      cwd: path.dirname(path.dirname(fileURLToPath(import.meta.url))),
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.on('exit', (code) => resolve({ code, out }));
+  });
+
+test('node seed.js：空の置き場に入り、データがあれば入らず、APP_DATA_DIR が無ければ失敗する', async () => {
+  const dir = await tmp();
+  try {
+    const first = await run({ ...process.env, APP_DATA_DIR: dir });
+    assert.equal(first.code, 0);
+    assert.match(first.out, /入れました/);
+    const before = await readFile(path.join(dir, 'kakeibo.json'), 'utf8');
+    const second = await run({ ...process.env, APP_DATA_DIR: dir });
+    assert.equal(second.code, 0);
+    assert.match(second.out, /入れませんでした/);
+    assert.equal(await readFile(path.join(dir, 'kakeibo.json'), 'utf8'), before);
+    const env = { ...process.env };
+    delete env.APP_DATA_DIR;
+    assert.notEqual((await run(env)).code, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

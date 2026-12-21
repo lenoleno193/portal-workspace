@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtemp, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, stat } from 'node:fs/promises';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -45,6 +45,7 @@ test('起動すると置き場ができ、/health が ok を返す', async () =>
     }
     assert.equal(body, 'ok');
     assert.ok((await stat(data)).isDirectory());
+    assert.deepEqual(await readdir(data), []); // サンプルは入らない
   } finally {
     child.kill();
     await new Promise((r) => child.on('exit', r));
