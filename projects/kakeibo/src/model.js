@@ -101,10 +101,14 @@ export function buildTree(items) {
 }
 
 // 検索でしぼる：名前か分類に言葉を含む項目と、その親までを残す。言葉が空なら元のまま
-export function filterTree(nodes, query) {
+// 分類（category）も渡せる。言葉と分類の両方に当てはまる項目だけを残す
+export function filterTree(nodes, query, category = '') {
   const q = typeof query === 'string' ? query.trim() : '';
-  if (!q) return nodes;
-  const hit = (it) => it.name.includes(q) || (it.category || '').includes(q);
+  const c = typeof category === 'string' ? category.trim() : '';
+  if (!q && !c) return nodes;
+  const hit = (it) =>
+    (!q || it.name.includes(q) || (it.category || '').includes(q)) &&
+    (!c || (it.category || '').trim() === c);
   const walk = (list) =>
     list.flatMap((n) => {
       const children = walk(n.children);

@@ -95,7 +95,13 @@ export function createAppServer(options = {}) {
     }
     const items = await store.read();
     if (path === '/list') {
-      const page = listPage({ title, items, query: ctx.query, partial: ctx.partial });
+      const page = listPage({
+        title,
+        items,
+        query: ctx.query,
+        category: ctx.category,
+        partial: ctx.partial,
+      });
       return [200, page];
     }
     if (path === '/new') {
@@ -249,6 +255,7 @@ export function createAppServer(options = {}) {
     if (head) {
       const page = await showPage(path, {
         query: url.searchParams.get('q') ?? '',
+        category: url.searchParams.get('c') ?? '',
         partial: url.searchParams.has('part'),
       });
       if (!page) return send(res, 404, 'Not Found');

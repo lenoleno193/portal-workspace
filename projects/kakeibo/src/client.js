@@ -10,10 +10,14 @@ if (tree && box) {
   box.addEventListener('input', async () => {
     const mine = ++seq;
     const q = box.value.trim();
+    const c = document.querySelector('#cats .chip.on')?.dataset.c ?? '';
     try {
-      const res = await fetch(`/list?part=1&q=${encodeURIComponent(q)}`, {
-        credentials: 'same-origin',
-      });
+      const res = await fetch(
+        `/list?part=1&q=${encodeURIComponent(q)}&c=${encodeURIComponent(c)}`,
+        {
+          credentials: 'same-origin',
+        },
+      );
       if (!res.ok || mine !== seq) return;
       tree.innerHTML = await res.text();
     } catch {

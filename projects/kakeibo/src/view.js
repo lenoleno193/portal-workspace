@@ -8,6 +8,7 @@ import {
   linkCandidates,
   missingFunding,
   categoryMissing,
+  usedCategories,
 } from './model.js';
 
 // 値が無い（null・undefined）ときは空の文字にして、危ない文字を無害にする
@@ -39,6 +40,15 @@ h2 { font-size: 1.1rem; margin: 20px 0 8px; }
 .big .note { font-size: 1rem; color: #8a6a12; font-weight: 700; }
 .amounts { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
 .amounts > div { flex: 1 1 140px; min-width: 0; }
+.amounts.trio { flex-wrap: wrap; gap: 4px 6px; }
+.amounts.trio > div { flex: 1 1 0; min-width: 0; text-align: center; }
+.amounts.trio .label { font-size: 0.75rem; }
+.amounts.trio .value { font-size: clamp(0.8rem, 4.2vw, 1.5rem); white-space: nowrap; }
+.amounts.trio.large .value { font-size: clamp(0.85rem, 4.6vw, 2rem); }
+.amounts.trio .income { color: #2f6b45; }
+.amounts.trio .spent { color: #a14b4b; }
+.amounts.trio .remain { color: #2f5f8f; }
+.amounts.trio .over { flex: 0 0 100%; text-align: center; color: #2f5f8f; }
 .amounts .label { font-size: 0.85rem; color: #52606d; }
 .amounts .value { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .amounts.large .value { font-size: 2rem; }
@@ -68,6 +78,9 @@ ul.tree ul { list-style: none; padding-left: 14px; margin: 0; border-left: 3px s
 li.node { margin: 8px 0; }
 summary.node-box { cursor: pointer; }
 .search { margin: 8px 0 12px; }
+.cats { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 8px; margin: 0 0 8px; -webkit-overflow-scrolling: touch; }
+.cats a.chip { flex: none; display: inline-flex; align-items: center; min-height: 40px; padding: 4px 14px; border: 1px solid #5f7f6a; border-radius: 99px; background: #fff; color: #5f7f6a; text-decoration: none; font-size: 0.95rem; white-space: nowrap; }
+.cats a.chip.on { background: #5f7f6a; color: #fff; }
 .grip { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; font-size: 1.4rem; color: #5f7f6a; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 .line { display: flex; align-items: center; gap: 8px; }
 .line > .body { flex: 1; min-width: 0; }
@@ -113,10 +126,10 @@ export function amountBlock(items, id, large = false) {
     return `<div class="amounts${size}"><div><div class="value">${esc(yen(m.total))}円</div>
 <div class="detail">内訳 ${esc(yen(m.breakdown))} / ${esc(yen(m.total))}（未入力 ${esc(yen(m.missing))}）</div></div></div>`;
   }
-  const cell = (label, n) =>
-    `<div><div class="label">${label}</div><div class="value">${esc(yen(n))}円</div></div>`;
+  const cell = (label, n, cls) =>
+    `<div class="${cls}"><div class="label">${label}</div><div class="value">${esc(yen(n))}円</div></div>`;
   const over = m.remaining < 0 ? `<div class="over">${esc(overText(m.remaining))}</div>` : '';
-  return `<div class="amounts${size}">${cell('収入', m.income)}${cell('支出合計', m.spent)}${cell('残り', m.remaining)}${over}</div>`;
+  return `<div class="amounts trio${size}">${cell('収入', m.income, 'income')}${cell('支出合計', m.spent, 'spent')}${cell('残り', m.remaining, 'remain')}${over}</div>`;
 }
 
 const grip = '<span class="grip" role="button" aria-label="並び替え" title="並び替え">≡</span>';
@@ -135,23 +148,45 @@ ${missingFunding(items, it.id) ? `<div><span class="warn">${WARN}</span></div>` 
 }
 
 // 一覧の木の部分（検索のたびに、この部分だけを差し替える）
-export function listTree(items, query = '') {
+export function listTree(items, query = '', category = '') {
   const q = typeof query === 'string' ? query.trim() : '';
-  const nodes = filterTree(buildTree(items), q);
+  const c = typeof category === 'string' ? category.trim() : '';
+  const nodes = filterTree(buildTree(items), q, c);
   if (nodes.length) {
-    // 検索中は一部しか見えないので、並び替えはしない（data-parent を付けない）
-    const attr = q ? '' : ' data-parent=""';
-    return `<ul class="tree"${attr}>${nodes.map((n) => listNode(items, n, 0, Boolean(q))).join('')}</ul>`;
+    // しぼり込み中は一部しか見えないので、並び替えはしない（data-parent を付けない）
+    const searching = Boolean(q || c);
+    const attr = searching ? '' : ' data-parent=""';
+    return `<ul class="tree"${attr}>${nodes.map((n) => listNode(items, n, 0, searching)).join('')}</ul>`;
   }
-  if (q) return '<div class="card sub">見つかりませんでした</div>';
+  if (q || c) return '<div class="card sub">見つかりませんでした</div>';
   return '<div class="card sub">まだ項目がありません。「新規作成」から始められます。</div>';
 }
 
 // 一覧：上に検索の欄。全部の項目を親子の木で出す。検索中は、当てはまる項目と親までを開いて出す
 // partial のときは木の部分だけ返す（検索の入力のたびに、画面を読み直さずに差し替える）
-export function listPage({ title, items, query = '', error, partial = false }) {
-  if (partial) return listTree(items, query);
+// 分類のボタン：先頭は「すべて」。押している分類をもう一度押すと元に戻る
+export function categoryButtons(items, query = '', category = '') {
+  const c = typeof category === 'string' ? category.trim() : '';
   const q = typeof query === 'string' ? query.trim() : '';
+  const href = (cat) => {
+    const p = new URLSearchParams();
+    if (q) p.set('q', q);
+    if (cat) p.set('c', cat);
+    const s = p.toString();
+    return `/list${s ? `?${s}` : ''}`;
+  };
+  const chip = (cat) => {
+    const on = cat === c;
+    return `<a class="chip${on ? ' on' : ''}" href="${esc(href(on ? '' : cat))}" data-c="${esc(cat)}"${on ? ' aria-pressed="true"' : ''}>${esc(cat)}</a>`;
+  };
+  const all = `<a class="chip${c ? '' : ' on'}" href="${esc(href(''))}" data-c="">すべて</a>`;
+  return `<div class="cats" id="cats">${all}${usedCategories(items).map(chip).join('')}</div>`;
+}
+
+export function listPage({ title, items, query = '', category = '', error, partial = false }) {
+  if (partial) return listTree(items, query, category);
+  const q = typeof query === 'string' ? query.trim() : '';
+  const c = typeof category === 'string' ? category.trim() : '';
   return layout(
     `一覧 - ${title}`,
     `${header(title)}<h1>一覧</h1>
@@ -159,9 +194,10 @@ ${errBox(error)}
 <form method="get" action="/list" class="search" role="search">
 <label for="q">検索</label>
 <input id="q" name="q" type="search" maxlength="100" value="${esc(q)}" placeholder="名前か分類" autocomplete="off">
-</form>
+${c ? `<input type="hidden" name="c" value="${esc(c)}">` : ''}</form>
+${categoryButtons(items, q, c)}
 <div class="row"><a class="btn main" href="/new">新規作成</a></div>
-<div id="tree">${listTree(items, q)}</div>`,
+<div id="tree">${listTree(items, q, c)}</div>`,
   );
 }
 

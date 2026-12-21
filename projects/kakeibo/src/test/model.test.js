@@ -290,6 +290,33 @@ test('検索でしぼる：名前か分類。親まで残る。空なら元の�
   assert.deepEqual(filterTree(tree, 'zzz'), []);
 });
 
+test('分類でしぼる：親まで残る。検索の言葉と同時。空で元に戻る。無ければ空', () => {
+  const items = [
+    mk('a', 'A', null, '給料'),
+    mk('b', 'B', 'a', '食費'),
+    mk('c', 'Cカフェ', 'b', '食費'),
+    mk('d', 'D', 'a', '住まい'),
+    mk('e', 'E', null, '食費'),
+  ];
+  const tree = buildTree(items);
+  const food = filterTree(tree, '', '食費');
+  assert.deepEqual(
+    food.map((n) => n.item.id),
+    ['a', 'e'],
+  );
+  assert.deepEqual(
+    food[0].children.map((n) => n.item.id),
+    ['b'],
+  );
+  assert.equal(food[0].children[0].children[0].item.id, 'c');
+  const both = filterTree(tree, 'カフェ', '食費');
+  assert.equal(both.length, 1);
+  assert.equal(both[0].children[0].children[0].item.id, 'c');
+  assert.deepEqual(filterTree(tree, 'カフェ', '住まい'), []);
+  assert.equal(filterTree(tree, '', ''), tree);
+  assert.deepEqual(filterTree(tree, '', 'ない'), []);
+});
+
 test('分類：収入は空なら断る（空白だけも）。支出は空でもよい', () => {
   const inc = { name: '収入A', kind: 'income', amount: '1' };
   throwsModel(() => createItem([], { ...inc, category: '' }), /収入は分類を入れてください/);
