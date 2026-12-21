@@ -36,7 +36,7 @@
 
 <div class="card summary">
   <p><strong>今の状況：</strong>設計を 1 つずつ決めている途中。</p>
-  <p><strong>今決まっているもの：</strong>画面の作り（ホーム・予約・採血）。</p>
+  <p><strong>今決まっているもの：</strong>画面の作り（ホーム・予約・採血・医療費）。</p>
   <p><strong>概要：</strong><a href="overview.html">overview.html</a> を見る。</p>
 </div>
 
@@ -221,10 +221,31 @@
 </table>
 </div>
 
-<h2>5. 医療費（決めている途中）</h2>
+<h2>5. 医療費（決まった）</h2>
+<div class="fig">
+<svg viewBox="0 0 360 330" role="img" aria-label="医療費の画面。上にその年の合計と内訳、下に通院ごとの一覧">
+  <rect x="10" y="5" width="340" height="320" rx="18" fill="#fff" stroke="#52606d" stroke-width="2"/>
+  <text x="180" y="36" text-anchor="middle" font-size="14" fill="#52606d">◀ 2025　<tspan font-weight="700" fill="#1f2933">2026 年</tspan>　▶</text>
+  <rect x="25" y="48" width="310" height="80" rx="8" fill="#e3f4ee" stroke="#1f7a5c"/>
+  <text x="180" y="78" text-anchor="middle" font-size="15" font-weight="700">合計 ○○円</text>
+  <text x="180" y="104" text-anchor="middle" font-size="12" fill="#52606d">病院 ○○円 ／ 薬局 ○○円</text>
+  <text x="30" y="155" font-size="14" font-weight="700">通院ごと</text>
+  <rect x="25" y="165" width="310" height="44" rx="8" fill="#f0f4f8" stroke="#9aa5b1"/>
+  <text x="38" y="185" font-size="13">09/15　合計 ○○円</text>
+  <text x="38" y="201" font-size="11" fill="#52606d">病院 ○○円 ／ 薬局 ○○円</text>
+  <rect x="25" y="215" width="310" height="44" rx="8" fill="#f0f4f8" stroke="#9aa5b1"/>
+  <text x="38" y="235" font-size="13">06/16　合計 ○○円</text>
+  <text x="38" y="251" font-size="11" fill="#52606d">…</text>
+  <text x="180" y="305" text-anchor="middle" font-size="12" fill="#52606d">1 件を押すと元の領収書の写真が見られる</text>
+</svg>
+<p class="cap">日付・金額は例。</p>
+</div>
 <div class="tablewrap">
 <table>
   <tr><th>項目</th><th>内容</th></tr>
+  <tr><td>上</td><td>その年の合計（病院・薬局の内訳つき）。前の年に切り替えられる</td></tr>
+  <tr><td>下</td><td>通院ごとの一覧（日付・病院・薬局・その日の合計）</td></tr>
+  <tr><td>押したとき</td><td>元の領収書の写真が見られる</td></tr>
   <tr><td>1 年の区切り</td><td>1 月〜12 月（確定申告の医療費控除と同じ区切り）</td></tr>
   <tr><td>合計に含めるもの</td><td>病院＋薬局</td></tr>
 </table>
@@ -233,7 +254,7 @@
 <h2>6. まだ決めていないこと</h2>
 <div class="card todo">
   <ul>
-    <li>紙を上げる・医療費・紙の型の各画面のくわしさ</li>
+    <li>紙を上げる・紙の型の各画面のくわしさ</li>
     <li>データの持ち方</li>
     <li>すり合わせの画面の手順</li>
     <li>処方箋の QR コードが読めるか（未確認）</li>
