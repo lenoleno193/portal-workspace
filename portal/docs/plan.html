@@ -68,7 +68,7 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <body>
 <main>
 <h1>開発ポータル この後の計画（やること）</h1>
-<p>2026-12-17 時点。疑問 28 件と未決定は 2026-12-14 に決めた。設計は <a href="design.html">設計書（design.html）</a> を見る。</p>
+<p>2026-12-21 時点。疑問 28 件と未決定は 2026-12-14 に決めた。設計は <a href="design.html">設計書（design.html）</a> を見る。</p>
 <div class="legend">
 <span><span class="badge b-ok">済</span> 終わった</span>
 <span><span class="badge b-plan">作成中</span> 進めている</span>
@@ -109,11 +109,12 @@ svg .btn-t{fill:#fff;font-weight:bold}
 <tr><td rowspan="3">③ 第 1 段を作る<br>（PC で作り、ラズパイに置く）</td><td>6</td><td>ユーザー名とパスワードで入る・プロジェクト一覧・プロジェクトを起こす・PM と話す・資料を見る・見張り役（壊れたら前の版に戻す）（2026-12-14 に作成。ラズパイの 8800 番で稼働。見張り役は、わざと壊した版から自動で戻ることを確認）</td><td>下の AI・PM</td><td><span class="badge b-ok">済</span></td></tr>
 <tr><td>7</td><td>ラズパイで動かし、スマホから使えるか確かめる（持ち主がパスワードを決めて試す）。試して出た直し：PM と話す画面の入力欄と「送る」ボタン（済。コミット 587b61a）</td><td>PM・持ち主</td><td><span class="badge b-plan">作成中</span></td></tr>
 <tr><td>8</td><td>ここから先は、出先からラズパイの PM と進められる</td><td>持ち主・PM</td><td><span class="badge b-open">未</span></td></tr>
-<tr><td rowspan="4">④ 第 2 段<br>（ポータルの上で）</td><td>9</td><td>試作の置き場・作業の様子・本番に反映・状態の表示・PM の反映の提案。直す担当（依頼→試作 8801 番→本番に反映）は既に動いている（コミット 07bf8bc）。要望の仕組み（ためて、選んで、まとめて作る）を、すべてのプロジェクトで使える形（まとめて作るはポータルから）で作る（2026-12-15 に持ち主が決めた。設計書 10 章）</td><td>下の AI・PM</td><td><span class="badge b-plan">作成中</span></td></tr>
+<tr><td rowspan="5">④ 第 2 段<br>（ポータルの上で）</td><td>9</td><td>試作の置き場・作業の様子・本番に反映・状態の表示・PM の反映の提案。直す担当（依頼→試作 8801 番→本番に反映）は既に動いている（コミット 07bf8bc）。要望の仕組み（ためて、選んで、まとめて作る）を、すべてのプロジェクトで使える形（まとめて作るはポータルから）で作る（2026-12-15 に持ち主が決めた。設計書 10 章）</td><td>下の AI・PM</td><td><span class="badge b-plan">作成中</span></td></tr>
 <tr><td>10</td><td>PM に画像を送る口（全プロジェクト。2026-12-17 に持ち主から。画像を読み取るアプリのサンプルを PM に見せたいため。設計書 11 章）</td><td>下の AI・PM</td><td><span class="badge b-plan">作成中</span></td></tr>
-<tr><td>11</td><td>各プロジェクトの project.json に直す担当の設定を書けるようにする（直す場所・確かめるコマンド・試作の動かし方・本番への入れ方）。最初の実例は新しいプロジェクトを起こすときに決める</td><td>PM・下の AI</td><td><span class="badge b-open">未</span></td></tr>
-<tr><td>12</td><td>ログイン切れの対応と、わざとログアウトする試験（使っていない時間帯に）</td><td>持ち主と一緒に PM</td><td><span class="badge b-open">未</span></td></tr>
-<tr><td>⑤ 本番ポータル</td><td>13</td><td>完成したものが出てきたら作る（URL・番号はそのとき決める）</td><td>PM・下の AI</td><td><span class="badge b-open">未</span></td></tr>
+<tr><td>11</td><td>直す担当を、プロジェクトをまたいで並行に動かす（同じプロジェクトの中は 1 つ、全体で 2 つまで、試作の番号は 8801〜8804 から空きを使う）（2026-12-21 に持ち主から。設計書 5 章 c）</td><td>下の AI・PM</td><td><span class="badge b-plan">作成中</span></td></tr>
+<tr><td>12</td><td>各プロジェクトの project.json に直す担当の設定を書けるようにする（直す場所・確かめるコマンド・試作の動かし方・本番への入れ方）。最初の実例は新しいプロジェクトを起こすときに決める</td><td>PM・下の AI</td><td><span class="badge b-open">未</span></td></tr>
+<tr><td>13</td><td>ログイン切れの対応と、わざとログアウトする試験（使っていない時間帯に）</td><td>持ち主と一緒に PM</td><td><span class="badge b-open">未</span></td></tr>
+<tr><td>⑤ 本番ポータル</td><td>14</td><td>完成したものが出てきたら作る（URL・番号はそのとき決める）</td><td>PM・下の AI</td><td><span class="badge b-open">未</span></td></tr>
 </table></div>
 
 <h2 id="s3">3. 並行して、または後で片付けること</h2>
