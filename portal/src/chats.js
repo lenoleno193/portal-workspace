@@ -15,9 +15,12 @@ export async function loadChat(dataDir, name) {
     return {
       sessionId: typeof data.sessionId === 'string' ? data.sessionId : null,
       messages: Array.isArray(data.messages) ? data.messages : [],
+      // まだ PM に伝えていない「作る種類が決まった」印（'web' か 'android'）
+      pendingKind:
+        data.pendingKind === 'web' || data.pendingKind === 'android' ? data.pendingKind : null,
     };
   } catch {
-    return { sessionId: null, messages: [] };
+    return { sessionId: null, messages: [], pendingKind: null };
   }
 }
 

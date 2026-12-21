@@ -308,6 +308,7 @@ async function withServer(fn, projects) {
     push: false,
     pmEnv: {
       ...process.env,
+      FAKE_LOG: path.join(env.root, 'calls.log'),
       FAKE_REPLY: '直します。\n[依頼]\nvalue.txt を new にする。\n[/依頼]',
       FAKE_TASK_WRITE: 'projects/alpha/src/value.txt',
       FAKE_CONTENT: 'new',
@@ -439,6 +440,42 @@ test('決める操作：戻り先は決まった形だけ。不正な値・porta
       /もう作り始めているので、ここでは変えられません。PM に相談してください/,
     );
     assert.equal(readPj(env).app.kind, 'android');
+  }, UNDECIDED));
+
+test('決まったお知らせ：会話に残り、変わらなければ残らず、次の PM 呼び出し 1 回だけ文に付く', () =>
+  withServer(async ({ env, post, status }) => {
+    const log = path.join(env.root, 'calls.log');
+    const notes = async () =>
+      (await loadChat(env.dataDir, 'alpha')).messages.filter((m) => m.kind === 'note');
+    const prompts = () =>
+      readFileSync(log, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l)[1]);
+    await post('/projects/alpha/kind', { kind: 'web', back: 'project' });
+    assert.equal((await notes()).length, 1);
+    assert.equal(
+      (await notes())[0].text,
+      '作る種類が Web アプリに決まりました。依頼の札を出せます',
+    );
+    assert.equal((await loadChat(env.dataDir, 'alpha')).pendingKind, 'web');
+    await post('/projects/alpha/kind', { kind: 'web', back: 'project' }); // 同じ値
+    assert.equal((await notes()).length, 1);
+
+    await post('/projects/alpha/pm', { text: 'つづき' });
+    await waitFor(async () => !(await status()).running);
+    await post('/projects/alpha/pm', { text: 'もう一度' });
+    await waitFor(async () => !(await status()).running);
+    const [first, second] = prompts();
+    assert.match(
+      first,
+      /^（ポータルからのお知らせ：作る種類が Web アプリに決まりました。.*依頼の塊を書いてください）\n\nつづき$/s,
+    );
+    assert.equal(second, 'もう一度');
+    assert.equal((await loadChat(env.dataDir, 'alpha')).pendingKind, null);
+
+    await post('/projects/alpha/kind', { kind: 'android', back: 'project' }); // 変わった
+    assert.match((await notes()).at(-1).text, /スマホアプリに決まりました（作る機能は準備中です）/);
   }, UNDECIDED));
 
 test('未定・android：「直す担当に頼む」も「まとめて作る」も始まらず、札も要望も残る', () =>

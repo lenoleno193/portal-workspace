@@ -48,6 +48,24 @@ function kindRule(kind) {
   );
 }
 
+// 作る種類が決まったあと、最初に PM を呼ぶときだけ持ち主の文の前に付ける（古い話に引っ張られないため）
+export function kindNotice(kind) {
+  if (kind === 'web') {
+    return (
+      '（ポータルからのお知らせ：作る種類が Web アプリに決まりました。' +
+      'これまでの『依頼の塊は書けない』『直す担当は次の段で』は古い話です。' +
+      'コードの直しが必要なら依頼の塊を書いてください）'
+    );
+  }
+  if (kind === 'android') {
+    return (
+      '（ポータルからのお知らせ：作る種類がスマホアプリに決まりました。' +
+      '作る機能は準備中なので、依頼の塊は書かず、設計の相談までにしてください）'
+    );
+  }
+  return '';
+}
+
 export function buildArgs({ text, name, from, sessionId, repoDir, dataDir, kind = 'web' }) {
   const docs = docsRelPath(name);
   const where = from || '（指定なし）';
@@ -145,8 +163,12 @@ export class PmRunner {
       const msg = { role: 'you', text, at: new Date(this.now()).toISOString() };
       if (images.length) msg.images = images;
       chat.messages.push(msg);
+      // 種類が決まったお知らせは、渡したら印を消して、一度だけ付ける
+      const notice = kindNotice(chat.pendingKind);
+      chat.pendingKind = null;
       await saveChat(this.dataDir, name, chat);
-      entry.done = this.#run(name, entry, chat, text, from, images).finally(() => {
+      const sent = notice ? `${notice}\n\n${text}` : text;
+      entry.done = this.#run(name, entry, chat, sent, from, images).finally(() => {
         this.running.delete(name);
       });
     } catch (err) {

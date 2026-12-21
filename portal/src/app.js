@@ -863,8 +863,22 @@ export function createPortalServer(options = {}) {
     if (tasks.activeTask()?.project === id) {
       return refuse(409, '作業が進んでいる間は、作る種類を変えられません');
     }
+    if (pm.status(id).running) {
+      return refuse(409, 'PM が返事を書いている間は、作る種類を変えられません');
+    }
     const result = await setProjectKind({ repoDir, id, kind, push: pm.push });
     if (!result.ok) return refuse(409, result.error);
+    if (result.changed) {
+      // 会話にお知らせを残し、次に PM を呼ぶときに一度だけ伝える印を付ける
+      const chat = await loadChat(dataDir, id);
+      const text =
+        kind === 'web'
+          ? `作る種類が ${KIND_LABELS.web}に決まりました。依頼の札を出せます`
+          : `作る種類が${KIND_LABELS[kind]}に決まりました（作る機能は準備中です）`;
+      chat.messages.push({ role: 'pm', kind: 'note', text, at: new Date(now()).toISOString() });
+      chat.pendingKind = kind;
+      await saveChat(dataDir, id, chat);
+    }
     if (result.pushError) console.error(`push に失敗しました（${id}）：${result.pushError}`);
     return redirect(res, to);
   }
