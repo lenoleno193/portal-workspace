@@ -16,24 +16,47 @@ export async function ensureDataDir(dir) {
   await chmod(dir, 0o700);
 }
 
-function pageHtml(title) {
+export const SCREENS = [
+  { path: '/', name: 'ホーム' },
+  { path: '/appointments', name: '予約' },
+  { path: '/labs', name: '採血' },
+  { path: '/costs', name: '医療費' },
+  { path: '/uploads', name: '画像アップロード' },
+  { path: '/templates', name: 'テンプレート' },
+];
+
+// 枠（メニューつき）。スマホは下に固定、PC は左に縦に出す。中身は今は「準備中」
+function pageHtml(appTitle, screen) {
+  const nav = SCREENS.map(
+    (s) =>
+      `<a href="${s.path}"${s.path === screen.path ? ' aria-current="page"' : ''}>${esc(s.name)}</a>`,
+  ).join('');
   return `<!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title>
+<title>${esc(screen.name)} - ${esc(appTitle)}</title>
 <style>
 body { margin: 0; font-family: sans-serif; line-height: 1.7; color: #222; background: #f6f7f9; }
-main { max-width: 640px; margin: 0 auto; padding: 24px 16px; }
+main { max-width: 640px; margin: 0 auto; padding: 24px 16px 96px; }
 h1 { font-size: 1.4rem; }
 .card { background: #fff; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: #fff; border-top: 1px solid #cbd2d9; }
+nav a { flex: 1; padding: 12px 2px; text-align: center; font-size: 0.75rem; color: #444; text-decoration: none; }
+nav a[aria-current] { color: #1f7a5c; font-weight: 700; background: #e3f4ee; }
+@media (min-width: 800px) {
+  nav { top: 0; right: auto; bottom: 0; width: 200px; flex-direction: column; border-top: 0; border-right: 1px solid #cbd2d9; padding-top: 16px; }
+  nav a { flex: none; padding: 12px 20px; text-align: left; font-size: 1rem; }
+  main { margin-left: 200px; max-width: none; padding: 24px 32px; }
+}
 </style>
 </head>
 <body>
+<nav aria-label="メニュー">${nav}</nav>
 <main>
-<h1>${esc(title)}</h1>
-<div class="card"><p>${esc(title)}：動いています</p></div>
+<h1>${esc(screen.name)}</h1>
+<div class="card"><p>準備中</p></div>
 </main>
 </body>
 </html>
@@ -95,8 +118,9 @@ export function createAppServer(options = {}) {
       return send(res, 401, 'Unauthorized');
     }
 
-    if (head && url.pathname === '/') {
-      return send(res, 200, method === 'HEAD' ? '' : pageHtml(title), {
+    const screen = head ? SCREENS.find((s) => s.path === url.pathname) : undefined;
+    if (screen) {
+      return send(res, 200, method === 'HEAD' ? '' : pageHtml(title, screen), {
         'Content-Type': 'text/html; charset=utf-8',
       });
     }

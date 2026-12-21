@@ -95,12 +95,27 @@ test('未ログインの API 風（/api/）は 401。リダイレクトしない
     assert.ok(!r.headers.location);
   }));
 
-test('ログイン済みなら「<表示名>：動いています」が出る。守りの見出しも付く', () =>
+test('メニューは 6 項目で、6 つの画面すべてが開ける', () =>
+  withApp(async ({ get }) => {
+    const names = ['ホーム', '予約', '採血', '医療費', '画像アップロード', 'テンプレート'];
+    const paths = ['/', '/appointments', '/labs', '/costs', '/uploads', '/templates'];
+    for (const [i, p] of paths.entries()) {
+      const r = await get(p, { Cookie: `${COOKIE}=good` });
+      assert.equal(r.status, 200, p);
+      assert.match(r.text, new RegExp(`<h1>${names[i]}</h1>`));
+      assert.match(r.text, /準備中/);
+      for (const [j, n] of names.entries()) assert.ok(r.text.includes(`href="${paths[j]}"`), n);
+      assert.match(r.text, new RegExp(`href="${p}" aria-current="page"`));
+    }
+  }));
+
+test('ログイン済みなら画面が出る。守りの見出しも付く', () =>
   withApp(async ({ get, portal }) => {
     const r = await get('/', { Cookie: `other=1; ${COOKIE}=good` });
     assert.equal(r.status, 200);
     assert.match(r.headers['content-type'], /text\/html/);
-    assert.match(r.text, /テスト：動いています/);
+    assert.match(r.text, /<h1>ホーム<\/h1>/);
+    assert.match(r.text, /準備中/);
     assert.match(r.text, /name="viewport"/);
     assert.equal(r.headers['x-content-type-options'], 'nosniff');
     assert.equal(r.headers['cache-control'], 'no-store');

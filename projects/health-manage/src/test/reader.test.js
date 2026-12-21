@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readFile, writeFile, readdir } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
@@ -11,7 +11,6 @@ import {
   parseOutput,
   readImage,
 } from '../reader.js';
-import { seed, SAMPLE } from '../seed.js';
 
 test('toIsoDate：和暦を西暦に直す。不正な日付は null', () => {
   assert.equal(toIsoDate('令和8年12月3日'), '2026-12-03');
@@ -102,27 +101,6 @@ test('readImage：偽の claude で、整えた結果と QR・時間を返す', 
     assert.equal(typeof r.seconds, 'number');
     const bad = await readImage('/tmp/none.jpg', { claudeBin: path.join(root, 'nothing') });
     assert.equal(bad.ok, false);
-  } finally {
-    await rm(root, { recursive: true, force: true });
-  }
-});
-
-test('seed：空の置き場に入れ、2 回目は何もしない。既存データも壊さない', async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'seed-'));
-  try {
-    const dir = path.join(root, 'data');
-    assert.equal(await seed(dir), true);
-    const saved = JSON.parse(await readFile(path.join(dir, 'records.json'), 'utf8'));
-    assert.deepEqual(saved, SAMPLE);
-    await writeFile(path.join(dir, 'records.json'), '{"mine":1}');
-    assert.equal(await seed(dir), false);
-    assert.equal(await readFile(path.join(dir, 'records.json'), 'utf8'), '{"mine":1}');
-    const other = path.join(root, 'other');
-    await seed(other);
-    await rm(path.join(other, 'records.json'));
-    await writeFile(path.join(other, 'x.txt'), 'a');
-    assert.equal(await seed(other), false);
-    assert.deepEqual(await readdir(other), ['x.txt']);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

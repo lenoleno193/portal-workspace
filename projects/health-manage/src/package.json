@@ -9,6 +9,7 @@
   },
   "scripts": {
     "start": "node server.js",
+    "try": "node try-read.js",
     "test": "node --test \"test/*.test.js\"",
     "lint": "eslint . && prettier --check ."
   },
