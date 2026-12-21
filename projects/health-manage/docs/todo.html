@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>健康管理（health-manage）やること</title>
+<style>
+  :root { --ink:#1f2933; --sub:#52606d; --line:#cbd2d9; --bg:#f5f7fa; --card:#fff; --accent:#1f7a5c; --accent-bg:#e3f4ee; --warn:#b45309; --warn-bg:#fef3e2; --ai:#5b4bb7; --ai-bg:#ece9fb; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif; line-height:1.7; font-size:16px; }
+  main { max-width:860px; margin:0 auto; padding:16px 14px 40px; }
+  h1 { font-size:1.5rem; margin:8px 0 4px; }
+  h2 { font-size:1.2rem; margin:32px 0 10px; padding-left:10px; border-left:5px solid var(--accent); }
+  h3 { font-size:1.05rem; margin:18px 0 6px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin:10px 0; }
+  .summary { background:var(--accent-bg); border-color:var(--accent); }
+  .summary p { margin:4px 0; }
+  ul { margin:6px 0; padding-left:1.3em; }
+  li { margin:3px 0; }
+  .fig { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px; margin:10px 0; }
+  .fig svg { width:100%; max-width:460px; margin:0 auto; height:auto; display:block; }
+  .cap { font-size:.85rem; color:var(--sub); margin:4px 4px 0; }
+  .tablewrap { overflow-x:auto; -webkit-overflow-scrolling:touch; }
+  table { border-collapse:collapse; width:100%; min-width:560px; background:var(--card); }
+  th, td { border:1px solid var(--line); padding:6px 9px; text-align:left; vertical-align:top; font-size:.95rem; }
+  th { background:#eef2f6; white-space:nowrap; }
+  .steps { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); }
+  .steps .card { margin:0; }
+  .tag { display:inline-block; font-size:.8rem; padding:1px 8px; border-radius:99px; background:var(--accent); color:#fff; margin-right:6px; }
+  .tag.s2 { background:#2f6fb3; }
+  .tag.fu { background:#7b8794; }
+  .todo { background:var(--warn-bg); border-color:var(--warn); }
+  footer { margin-top:32px; color:var(--sub); font-size:.9rem; text-align:right; }
+  svg text { font-family:inherit; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>健康管理（health-manage）やること</h1>
+
+<div class="card summary">
+  <p><strong>これは：</strong>第 1 段を作る順番。</p>
+  <p><strong>作る人：</strong>直す担当（次の段で作る）。外の AI の準備と、過去の紙のアップロードは持ち主。</p>
+  <p><strong>資料：</strong>概要は <a href="overview.html">overview.html</a>、設計書は <a href="design.html">design.html</a>。</p>
+</div>
+
+<h2>1. 第 1 段の順番</h2>
+<div class="fig">
+<svg viewBox="0 0 420 760" role="img" aria-label="第 1 段を作る順番。1 外の AI を使う準備から、11 過去の紙のアップロードまで、箱を矢印でつないだ縦の流れ">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52606d"/>
+    </marker>
+  </defs>
+  <rect x="20" y="10" width="380" height="50" rx="8" fill="#fde7c8" stroke="#b45309" stroke-width="2"/>
+  <text x="36" y="41" font-size="16" font-weight="700">1. 外の AI を使う準備</text>
+  <text x="384" y="41" text-anchor="end" font-size="12" fill="#52606d">持ち主</text>
+  <line x1="210" y1="61" x2="210" y2="77" stroke="#52606d" stroke-width="2" marker-end="url(#ah)"/>
+  <rect x="20" y="78" width="380" height="50" rx="8" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="36" y="109" font-size="16" font-weight="700">2. 土台</text>
+  <text x="384" y="109" text-anchor="end" font-size="12" fill="#52606d">直す担当</text>
+  <line x1="210" y1="129" x2="210" y2="145" stroke="#52606d" stroke-width="2" marker-end="url(#ah)"/>
+  <rect x="20" y="146" width="380" height="50" rx="8" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="36" y="177" font-size="16" font-weight="700">3. テンプレート登録</text>
+  <text x="384" y="177" text-anchor="end" font-size="12" fill="#52606d">直す担当</text>
+  <line x1="210" y1="197" x2="210" y2="213" stroke="#52606d" stroke-width="2" marker-end="url(#ah)"/>
+  <rect x="20" y="214" width="380" height="50" rx="8" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="36" y="245" font-size="16" font-weight="700">4. 画像アップロード</text>
+  <text x="384" y="245" text-anchor="end" font-size="12" fill="#52606d">直す担当</text>
+  <line x1="210" y1="265" x2="210" y2="281" stroke="#52606d" stroke-width="2" marker-end="url(#ah)"/>
+  <rect x="20" y="282" width="380" height="50" rx="8" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="36" y="313" font-size="16" font-weight="700">5. 予約</text>
+  <text x="384" y="313" text-anchor="end" font-size="12" fill="#52606d">直す担当</text>
+  <line x1="210" y1="333" x2="210" y2="349" stroke="#52606d" stroke-width="2" marker-end="url(#ah)"/>
+  <rect x="20" y="350" width="380" height="50" rx="8" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="36" y="381" font-size="16" font-weight="700">6. 医療費</text>
+  <text x="384" y="381" text-anchor="end" font-size="12" fill="#52606d">直す担当</text>
+  <line x1="210" y1="401" x2="210" y2="417" stroke="#52606d" stroke-width="2" marker-end="url(#ah)"/>
+  <rect x="20" y="418" width="380" height="50" rx="8" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="36" y="449" font-size="16" font-weight="700">7. 採血</text>
+  <text x="384" y="449" text-anchor="end" font-size="12" fill="#52606d">直す担当</text>
+  <line x1="210" y1="469" x2="210" y2="485" stroke="#52606d" stroke-width="2" marker-end="url(#ah)"/>
+  <rect x="20" y="486" width="380" height="50" rx="8" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="36" y="517" font-size="16" font-weight="700">8. 手入力</text>
+  <text x="384" y="517" text-anchor="end" font-size="12" fill="#52606d">直す担当</text>
+  <line x1="210" y1="537" x2="210" y2="553" stroke="#52606d" stroke-width="2" marker-end="url(#ah)"/>
+  <rect x="20" y="554" width="380" height="50" rx="8" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="36" y="585" font-size="16" font-weight="700">9. ホーム</text>
+  <text x="384" y="585" text-anchor="end" font-size="12" fill="#52606d">直す担当</text>
+  <line x1="210" y1="605" x2="210" y2="621" stroke="#52606d" stroke-width="2" marker-end="url(#ah)"/>
+  <rect x="20" y="622" width="380" height="50" rx="8" fill="#e3f4ee" stroke="#1f7a5c" stroke-width="2"/>
+  <text x="36" y="653" font-size="16" font-weight="700">10. バックアップのコマンド</text>
+  <text x="384" y="653" text-anchor="end" font-size="12" fill="#52606d">直す担当</text>
+  <line x1="210" y1="673" x2="210" y2="689" stroke="#52606d" stroke-width="2" marker-end="url(#ah)"/>
+  <rect x="20" y="690" width="380" height="50" rx="8" fill="#fde7c8" stroke="#b45309" stroke-width="2"/>
+  <text x="36" y="721" font-size="16" font-weight="700">11. 過去の紙のアップロード</text>
+  <text x="384" y="721" text-anchor="end" font-size="12" fill="#52606d">持ち主</text>
+</svg>
+<p class="cap">橙の箱は持ち主、緑の箱は直す担当。上から順に進める。</p>
+</div>
+
+<h2>2. 第 1 段のやること</h2>
+<div class="tablewrap">
+<table>
+  <tr><th>番号</th><th>やること</th><th>中身</th><th>できたかの確かめ方</th><th>担当</th></tr>
+  <tr><td>1</td><td>外の AI を使う準備</td><td>Claude を使うための鍵を用意して、ラズパイに設定する</td><td>鍵がラズパイの中だけにあり、読み取りを 1 回試せる</td><td>持ち主（設定は持ち主が行う）</td></tr>
+  <tr><td>2</td><td>土台</td><td>画面の枠とメニュー、データベースと写真のフォルダ</td><td>スマホと PC で開け、メニューで画面を移れる</td><td>直す担当</td></tr>
+  <tr><td>3</td><td>テンプレート登録</td><td>出し手の登録と、設計書 7 節の 5 つの手順</td><td>今の病院の紙 4 種類（予約票＋領収書・検査結果・処方箋・薬局の領収書）を登録できる</td><td>直す担当</td></tr>
+  <tr><td>4</td><td>画像アップロード</td><td>何枚も選ぶ、読み取り、元の画像と見比べて確かめる画面、日付の手入力、同じ日付で通院にまとめる、二重登録を知らせる、登録のない紙はその場でテンプレート登録へ</td><td>今回の紙で、読み取り → 確かめ → 保存ができる</td><td>直す担当</td></tr>
+  <tr><td>5</td><td>予約</td><td>これからの予約・過去の予約の一覧、押すと元の画像</td><td>1 年先の予約も並ぶ</td><td>直す担当</td></tr>
+  <tr><td>6</td><td>医療費</td><td>1 月〜12 月の合計（病院・薬局の内訳）、通院ごとの一覧、前の年への切り替え</td><td>病院と薬局の合計が合う</td><td>直す担当</td></tr>
+  <tr><td>7</td><td>採血</td><td>項目の一覧、折れ線グラフと基準値の帯、数値の表、意味の説明</td><td>2 回以上の結果で移り変わりが見える</td><td>直す担当</td></tr>
+  <tr><td>8</td><td>手入力</td><td>写真なしで予約・料金を入れる（歯医者など）</td><td>手入力した予約・料金が一覧と合計に出る</td><td>直す担当</td></tr>
+  <tr><td>9</td><td>ホーム</td><td>次の予約、画像アップロードのボタン、今年の医療費、基準値から外れた項目と意味</td><td>設計書 2 節の絵どおりに出る</td><td>直す担当</td></tr>
+  <tr><td>10</td><td>バックアップのコマンド</td><td>データベースと写真のフォルダをコマンド 1 つで写す</td><td>写したものから元に戻せる</td><td>直す担当</td></tr>
+  <tr><td>11</td><td>過去の紙のアップロード</td><td>手元の過去の紙をまとめて画像アップロード</td><td>過去の予約・医療費・検査結果が見える</td><td>持ち主</td></tr>
+</table>
+</div>
+
+<h2>3. 調べること</h2>
+<div class="card todo">
+  <ul>
+    <li>処方箋の QR コードが読めるか（作るときに確かめる。読めれば第 2 段の薬で使えるかもしれない）</li>
+  </ul>
+</div>
+
+<h2>4. この先（第 1 段のあと）</h2>
+<div class="steps">
+  <div class="card">
+    <h3><span class="tag s2">第 2 段</span></h3>
+    <ul>
+      <li>お薬手帳・処方箋から薬の一覧</li>
+      <li>他の病院で画面を見せられるようにする</li>
+      <li>薬は病気ごとに見られるとよい</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h3><span class="tag fu">将来</span></h3>
+    <ul>
+      <li>予約をスケジュールへ自動で入れる</li>
+      <li>LINE で知らせる</li>
+      <li>ラズパイの中だけで読む方法（文字読み取りの道具）を作って、外の AI と比べる</li>
+    </ul>
+  </div>
+</div>
+
+<h2>5. 成功の目安（第 1 段）</h2>
+<div class="card">
+  <ul>
+    <li>新しい紙を、AI と一緒にテンプレート登録できる。2 回目からはアップロードするだけで読み取れる</li>
+    <li>次の予約日がすぐ確かめられる（紙を探さない）</li>
+    <li>採血数値の移り変わりが見られる</li>
+    <li>1 年の医療費の合計が分かる</li>
+  </ul>
+</div>
+
+<footer>更新日 2026-12-21</footer>
+
+</main>
+</body>
+</html>
