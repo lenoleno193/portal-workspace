@@ -3,12 +3,23 @@
 import http from 'node:http';
 import { mkdir, chmod } from 'node:fs/promises';
 import { createLoginChecker } from './portal-login.js';
+import { openDb } from './db.js';
+import { readImage, describeItems } from './reader.js';
+import { SCREENS, layout } from './views.js';
+import { uploadRoutes } from './uploads.js';
+import { reviewRoutes } from './review.js';
+import { templateRoutes } from './templates.js';
+import { appointmentRoutes } from './appointments.js';
+import { costRoutes } from './costs.js';
+import { labRoutes } from './labs.js';
+import { manualRoutes } from './manual.js';
+import { homeRoutes } from './home.js';
+
+export { SCREENS };
 
 const HOST_RE = /^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:\d{1,5})?$/;
 const CSP =
   "default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
-
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // データを置く場所を、自分だけが読み書きできる形（700）で作る。データはここの下だけに置く決まり
 export async function ensureDataDir(dir) {
@@ -16,54 +27,7 @@ export async function ensureDataDir(dir) {
   await chmod(dir, 0o700);
 }
 
-export const SCREENS = [
-  { path: '/', name: 'ホーム' },
-  { path: '/appointments', name: '予約' },
-  { path: '/labs', name: '採血' },
-  { path: '/costs', name: '医療費' },
-  { path: '/uploads', name: '画像アップロード' },
-  { path: '/templates', name: 'テンプレート' },
-];
-
-// 枠（メニューつき）。スマホは下に固定、PC は左に縦に出す。中身は今は「準備中」
-function pageHtml(appTitle, screen) {
-  const nav = SCREENS.map(
-    (s) =>
-      `<a href="${s.path}"${s.path === screen.path ? ' aria-current="page"' : ''}>${esc(s.name)}</a>`,
-  ).join('');
-  return `<!DOCTYPE html>
-<html lang="ja">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(screen.name)} - ${esc(appTitle)}</title>
-<style>
-body { margin: 0; font-family: sans-serif; line-height: 1.7; color: #222; background: #f6f7f9; }
-main { max-width: 640px; margin: 0 auto; padding: 24px 16px 96px; }
-h1 { font-size: 1.4rem; }
-.card { background: #fff; border-radius: 8px; padding: 16px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
-nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: #fff; border-top: 1px solid #cbd2d9; }
-nav a { flex: 1; padding: 12px 2px; text-align: center; font-size: 0.75rem; color: #444; text-decoration: none; }
-nav a[aria-current] { color: #1f7a5c; font-weight: 700; background: #e3f4ee; }
-@media (min-width: 800px) {
-  nav { top: 0; right: auto; bottom: 0; width: 200px; flex-direction: column; border-top: 0; border-right: 1px solid #cbd2d9; padding-top: 16px; }
-  nav a { flex: none; padding: 12px 20px; text-align: left; font-size: 1rem; }
-  main { margin-left: 200px; max-width: none; padding: 24px 32px; }
-}
-</style>
-</head>
-<body>
-<nav aria-label="メニュー">${nav}</nav>
-<main>
-<h1>${esc(screen.name)}</h1>
-<div class="card"><p>準備中</p></div>
-</main>
-</body>
-</html>
-`;
-}
-
-// options: { title, portalUrl, portalPort, cookieName, fetchImpl, now }
+// options: { title, dataDir, portalUrl, portalPort, cookieName, fetchImpl, now, readImage, describeItems }
 export function createAppServer(options = {}) {
   const title = options.title ?? 'アプリ';
   const portalPort = Number(options.portalPort) || 8800;
@@ -76,6 +40,31 @@ export function createAppServer(options = {}) {
     now: options.now,
   });
 
+  // 画面ごとの処理に渡す道具
+  const ctx = {
+    title,
+    dataDir: options.dataDir,
+    now: () => new Date(options.now ? options.now() : Date.now()),
+    readImage: options.readImage ?? readImage,
+    describeItems: options.describeItems ?? describeItems,
+    openDb: () => openDb(options.dataDir),
+    page: (currentPath, heading, body, extra = {}) => ({
+      html: layout({ appTitle: title, heading, currentPath, body, ...extra }),
+    }),
+  };
+  const routes = options.dataDir
+    ? [
+        ...uploadRoutes(ctx),
+        ...reviewRoutes(ctx),
+        ...templateRoutes(ctx),
+        ...appointmentRoutes(ctx),
+        ...costRoutes(ctx),
+        ...labRoutes(ctx),
+        ...manualRoutes(ctx),
+        ...homeRoutes(ctx),
+      ]
+    : [];
+
   const send = (res, status, body = '', headers = {}) => {
     res.writeHead(status, {
       'Content-Type': 'text/plain; charset=utf-8',
@@ -86,6 +75,25 @@ export function createAppServer(options = {}) {
     });
     res.end(body);
   };
+
+  // 画面の処理の結果を返事にする
+  function respond(res, result, isHead) {
+    if (result.redirect) return send(res, 303, '', { Location: result.redirect });
+    if (result.html !== undefined) {
+      return send(res, result.status ?? 200, isHead ? '' : result.html, {
+        'Content-Type': 'text/html; charset=utf-8',
+      });
+    }
+    if (result.json !== undefined) {
+      return send(res, result.status ?? 200, JSON.stringify(result.json), {
+        'Content-Type': 'application/json; charset=utf-8',
+      });
+    }
+    if (result.file !== undefined) {
+      return send(res, 200, isHead ? '' : result.file, { 'Content-Type': result.type });
+    }
+    return send(res, result.status ?? 200, result.text ?? '');
+  }
 
   async function handle(req, res) {
     const url = new URL(req.url, 'http://localhost');
@@ -118,15 +126,28 @@ export function createAppServer(options = {}) {
       return send(res, 401, 'Unauthorized');
     }
 
-    const screen = head ? SCREENS.find((s) => s.path === url.pathname) : undefined;
-    if (screen) {
-      return send(res, 200, method === 'HEAD' ? '' : pageHtml(title, screen), {
-        'Content-Type': 'text/html; charset=utf-8',
-      });
+    const lookup = method === 'HEAD' ? 'GET' : method;
+    for (const route of routes) {
+      if (route.method !== lookup) continue;
+      const match = route.re.exec(url.pathname);
+      if (!match) continue;
+      const result = await route.handler(req, res, { url, match });
+      return respond(res, result, method === 'HEAD');
     }
-    // 書き込みの例（Origin の確認とログインを通ったものだけが来る）。使わなければ消してよい
+
+    // 書き込みの確認用（Origin の確認とログインを通ったものだけが来る）
     if (method === 'POST' && url.pathname === '/api/ping') {
       return send(res, 200, '{"ok":true}', { 'Content-Type': 'application/json; charset=utf-8' });
+    }
+
+    // まだ中身のない画面は「準備中」
+    const screen = head ? SCREENS.find((s) => s.path === url.pathname) : undefined;
+    if (screen) {
+      return respond(
+        res,
+        ctx.page(screen.path, screen.name, '<div class="card"><p>準備中</p></div>'),
+        method === 'HEAD',
+      );
     }
     return send(res, 404, 'Not Found');
   }

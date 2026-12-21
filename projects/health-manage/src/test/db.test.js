@@ -4,7 +4,7 @@ import { mkdtemp, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { openDb, hasAnyData, TABLES, DB_FILE, PHOTO_DIR } from '../db.js';
-import { seed } from '../seed.js';
+import { seed, shouldSeed, seedIfTrial } from '../seed.js';
 
 const withDir = async (fn) => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'app-db-'));
@@ -102,4 +102,26 @@ test('seed：すでにデータがあれば入れない', () =>
     const db2 = openDb(dir);
     assert.equal(db2.prepare('SELECT COUNT(*) AS c FROM appointments').get().c, 0);
     db2.close();
+  }));
+
+test('seedIfTrial：本番の条件では入らず、試作の条件（APP_SEED_SAMPLE=1）では入る', () =>
+  withDir((dir) => {
+    const total = () => {
+      const db = openDb(dir);
+      const n = db.prepare('SELECT COUNT(*) AS c FROM providers').get().c;
+      db.close();
+      return n;
+    };
+    // 本番：何も渡されない・PORT と置き場だけ・印が 1 以外
+    for (const env of [{}, { PORT: '8810', APP_DATA_DIR: dir }, { APP_SEED_SAMPLE: '0' }]) {
+      assert.equal(shouldSeed(env), false);
+      assert.equal(seedIfTrial(dir, env), false);
+    }
+    assert.equal(total(), 0);
+    // 試作
+    assert.equal(shouldSeed({ APP_SEED_SAMPLE: '1' }), true);
+    assert.equal(seedIfTrial(dir, { APP_SEED_SAMPLE: '1' }), true);
+    assert.ok(total() > 0);
+    // 2 回目は二重に入れない
+    assert.equal(seedIfTrial(dir, { APP_SEED_SAMPLE: '1' }), false);
   }));

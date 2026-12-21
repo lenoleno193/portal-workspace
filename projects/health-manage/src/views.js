@@ -1,0 +1,77 @@
+// 画面の枠（メニューつき）と、画面で使う小さな部品
+export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+export const SCREENS = [
+  { path: '/', name: 'ホーム' },
+  { path: '/appointments', name: '予約' },
+  { path: '/labs', name: '採血' },
+  { path: '/costs', name: '医療費' },
+  { path: '/uploads', name: '画像アップロード' },
+  { path: '/templates', name: 'テンプレート' },
+];
+
+const CSS = `
+body { margin: 0; font-family: sans-serif; line-height: 1.7; color: #222; background: #f6f7f9; }
+main { max-width: 640px; margin: 0 auto; padding: 24px 16px 96px; }
+h1 { font-size: 1.4rem; }
+h2 { font-size: 1.1rem; margin: 20px 0 8px; }
+.card { background: #fff; border-radius: 8px; padding: 12px 16px; margin: 10px 0; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15); }
+.card.warn { background: #fef3e2; border: 1px solid #b45309; }
+.card.ok { background: #e3f4ee; }
+.sub { color: #52606d; font-size: 0.85rem; }
+.big { font-size: 1.2rem; font-weight: 700; }
+.badge { display: inline-block; padding: 0 8px; border-radius: 99px; font-size: 0.85rem; font-weight: 700; background: #fde7c8; color: #b45309; }
+a.btn, button { display: inline-block; padding: 8px 16px; border: 0; border-radius: 8px; background: #1f7a5c; color: #fff; font-size: 1rem; text-decoration: none; cursor: pointer; }
+a.btn.sec, button.sec { background: #e4e7eb; color: #222; }
+a.btn.danger, button.danger { background: #b42318; }
+a.btn.wide { display: block; text-align: center; font-size: 1.2rem; padding: 14px; }
+a.row { display: block; color: inherit; text-decoration: none; }
+label { display: block; margin: 8px 0 2px; font-size: 0.9rem; color: #52606d; }
+input[type=text], input[type=date], input[type=number], input[type=time], select, textarea { width: 100%; box-sizing: border-box; padding: 8px; font-size: 1rem; border: 1px solid #cbd2d9; border-radius: 6px; background: #fff; }
+table { border-collapse: collapse; width: 100%; }
+th, td { border-bottom: 1px solid #e4e7eb; padding: 6px 4px; text-align: left; font-size: 0.95rem; vertical-align: top; }
+.photo { max-width: 100%; border: 1px solid #cbd2d9; border-radius: 6px; }
+.tabs a { margin-right: 12px; }
+nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: #fff; border-top: 1px solid #cbd2d9; }
+nav a { flex: 1; padding: 12px 2px; text-align: center; font-size: 0.75rem; color: #444; text-decoration: none; }
+nav a[aria-current] { color: #1f7a5c; font-weight: 700; background: #e3f4ee; }
+@media (min-width: 800px) {
+  nav { top: 0; right: auto; bottom: 0; width: 200px; flex-direction: column; border-top: 0; border-right: 1px solid #cbd2d9; padding-top: 16px; }
+  nav a { flex: none; padding: 12px 20px; text-align: left; font-size: 1rem; }
+  main { margin-left: 200px; max-width: none; padding: 24px 32px; }
+}
+`;
+
+// 枠。currentPath はメニューで強調する画面（無ければ null）。script は /xxx.js の名前
+export function layout({ appTitle, heading, currentPath = null, body, script = null }) {
+  const nav = SCREENS.map(
+    (s) =>
+      `<a href="${s.path}"${s.path === currentPath ? ' aria-current="page"' : ''}>${esc(s.name)}</a>`,
+  ).join('');
+  return `<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(heading)} - ${esc(appTitle)}</title>
+<style>${CSS}</style>
+</head>
+<body>
+<nav aria-label="メニュー">${nav}</nav>
+<main>
+<h1>${esc(heading)}</h1>
+${body}
+</main>
+${script ? `<script src="/${esc(script)}" defer></script>` : ''}
+</body>
+</html>
+`;
+}
+
+// 2026-12-03 → 2026/12/03
+export const slashDate = (d) => String(d).replaceAll('-', '/');
+
+export const yen = (n) => `${Number(n).toLocaleString('en-US')}円`;
+
+// 予約の見出し：2026/12/03 09:00
+export const dateTime = (date, time) => `${slashDate(date)}${time ? ` ${time}` : ''}`;

@@ -10,6 +10,8 @@ import {
   buildArgs,
   parseOutput,
   readImage,
+  parseDescriptions,
+  buildDescribeArgs,
 } from '../reader.js';
 
 test('toIsoDate：和暦を西暦に直す。不正な日付は null', () => {
@@ -27,6 +29,7 @@ test('normalizeResult：予約票は予約と料金、採血結果は項目と�
   const a = normalizeResult({
     kind: '予約票',
     date: '令和8年12月3日',
+    provider: { name: 'テスト病院', kind: '病院' },
     appointments: [{ datetime: '令和9年1月14日 10:30', department: '内科', note: '診察' }],
     fee: '1,500',
   });
@@ -34,6 +37,7 @@ test('normalizeResult：予約票は予約と料金、採血結果は項目と�
     ok: true,
     kind: '予約票',
     date: '2026-12-03',
+    provider: { name: 'テスト病院', kind: '病院' },
     appointments: [{ date: '2027-01-14', time: '10:30', department: '内科', note: '診察' }],
     fee: 1500,
   });
@@ -52,10 +56,34 @@ test('normalizeResult：予約票は予約と料金、採血結果は項目と�
   assert.equal(b.items[1].low, null);
 });
 
-test('normalizeResult：種類・日付が無ければ失敗', () => {
+test('normalizeResult：種類が無ければ失敗。日付が読めないときは null で返す（手入力する）', () => {
   assert.equal(normalizeResult({ kind: '謎', date: '2026-01-01' }).ok, false);
-  assert.equal(normalizeResult({ kind: '予約票', date: '' }).ok, false);
   assert.equal(normalizeResult(null).ok, false);
+  const r = normalizeResult({ kind: '予約票', date: '' });
+  assert.equal(r.ok, true);
+  assert.equal(r.date, null);
+  assert.deepEqual(r.provider, { name: '', kind: '病院' });
+});
+
+test('normalizeResult：領収書は料金だけ', () => {
+  const r = normalizeResult({
+    kind: '領収書',
+    date: '2026-12-03',
+    provider: { name: 'テスト薬局', kind: '薬局' },
+    fee: '640',
+  });
+  assert.equal(r.fee, 640);
+  assert.deepEqual(r.appointments, []);
+});
+
+test('parseDescriptions・buildDescribeArgs：聞いた項目だけ、文字列だけを残す', () => {
+  const d = parseDescriptions('{"A":" 目安 ","B":3,"X":"余計"}', ['A', 'B', 'C']);
+  assert.deepEqual(d, { A: '目安', B: '', C: '' });
+  assert.deepEqual(parseDescriptions('壊れ', ['A']), { A: '' });
+  const args = buildDescribeArgs({ names: ['A'] });
+  assert.equal(args[0], '-p');
+  assert.ok(args[1].includes('["A"]'));
+  assert.ok(!args.includes('--allowedTools'));
 });
 
 test('extractJson：囲みや前置きがあっても拾う。壊れていれば null', () => {

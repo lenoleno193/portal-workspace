@@ -23,6 +23,23 @@
 
 ログイン確認は、届いた cookie のうちポータルの印だけを `PORTAL_URL/api/session` に送ります（3 秒で打ち切り。失敗は未ログイン扱い。成功は最長 30 秒だけ覚える）。
 
+## 作り物のデータ（seed.js）
+
+- 作り物は、環境変数 `APP_SEED_SAMPLE=1` のときだけ入る（既定は入れない。本番は渡さない）。置き場にデータがあれば何もしない。
+- ポータルの試作が確かな印（例：`APP_SEED_SAMPLE=1`）を渡すようになるまで、試作でもデータは空で始まる。
+
+## 画面
+
+ホーム・予約・採血・医療費・画像アップロード・テンプレート（メニュー）と、手入力（予約・医療費の画面から）。
+読み取りは `reader.js`（ラズパイの Claude Code を非対話モードで呼ぶ）。保存前の画像は `APP_DATA_DIR/pending`、保存した写真は `APP_DATA_DIR/photos`。
+
+## バックアップ
+
+```
+APP_DATA_DIR=<置き場> npm run backup -- <写し先のフォルダ>      # health-backup-日時/ に health.db と photos/ を写す
+APP_DATA_DIR=<空の置き場> npm run restore -- <health-backup-日時のフォルダ>
+```
+
 ## 動かす・試す
 
 ```

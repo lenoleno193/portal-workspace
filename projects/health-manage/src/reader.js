@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 
 export const TIMEOUT_MS = 5 * 60 * 1000;
 export const defaultClaudeBin = path.join(os.homedir(), '.local', 'bin', 'claude');
-export const KINDS = ['予約票', '採血結果', '処方箋', 'その他'];
+export const KINDS = ['予約票', '採血結果', '処方箋', '領収書', 'その他'];
 export const JUDGEMENTS = ['高い', '低い', 'なし'];
 
 const ERAS = { 令和: 2018, 平成: 1988, 昭和: 1925, 令: 2018, R: 2018, H: 1988, S: 1925 };
@@ -62,11 +62,15 @@ export function normalizeResult(raw) {
     return { ok: false, error: '結果が JSON の形ではありません' };
   const kind = KINDS.includes(raw.kind) ? raw.kind : null;
   if (!kind) return { ok: false, error: `紙の種類が読み取れません（${str(raw.kind)}）` };
+  // 日付が読めなかったときは null のまま返す（確かめる画面で手入力する）
   const date = toIsoDate(str(raw.date));
-  if (!date) return { ok: false, error: `日付が読み取れません（${str(raw.date)}）` };
-  const result = { ok: true, kind, date };
+  const provider = {
+    name: str(raw.provider?.name),
+    kind: str(raw.provider?.kind) || '病院',
+  };
+  const result = { ok: true, kind, date, provider };
 
-  if (kind === '予約票') {
+  if (kind === '予約票' || kind === '領収書') {
     const list = Array.isArray(raw.appointments) ? raw.appointments : [];
     result.appointments = list.map((a) => {
       const { date: d, time } = toDateTime(str(a?.datetime ?? a?.date));
@@ -115,11 +119,12 @@ const SYSTEM =
   'あなたは、診察の紙（予約票・採血結果・処方箋）の写真を読み取る係です。' +
   '指定された画像ファイルを Read で開き、見えるとおりに読み取ってください。見えないものは作らず、空にします。' +
   '返事は JSON だけ（説明や囲みは付けない）。形：' +
-  '{"kind":"予約票|採血結果|処方箋|その他","date":"YYYY-MM-DD（和暦は西暦に直す）",' +
+  '{"kind":"予約票|採血結果|処方箋|領収書|その他","date":"YYYY-MM-DD（和暦は西暦に直す。写っていなければ空）",' +
+  '"provider":{"name":"病院・薬局の名前","kind":"病院|薬局|歯科"},' +
   '"appointments":[{"datetime":"YYYY-MM-DD HH:MM","department":"診療科","note":"内容"}],"fee":料金の数字か null,' +
   '"items":[{"name":"項目名","value":"値","unit":"単位","low":基準値の下限か null,"high":基準値の上限か null,"judgement":"高い|低い|なし"}],' +
   '"medicines":["薬の名前"],"qr":{"found":true か false,"text":"QR コードの中身（読めたときだけ）"}}。' +
-  'appointments と fee は予約票のとき、items は採血結果のとき、medicines は処方箋のときだけ入れる。' +
+  'appointments と fee は予約票・領収書のとき（領収書の appointments は空）、items は採血結果のとき、medicines は処方箋のときだけ入れる。' +
   '判定は紙に印刷された H（高い）・L（低い）の印に従い、印がなければ「なし」。';
 
 export function buildArgs({ imagePath, model = 'sonnet' }) {
@@ -205,4 +210,45 @@ export async function readImage(imagePath, { claudeBin, timeoutMs = TIMEOUT_MS, 
   if (!result.ok) return { ...result, seconds };
   const qr = raw.qr && typeof raw.qr === 'object' ? raw.qr : {};
   return { ...result, qr: { found: qr.found === true, text: str(qr.text) }, seconds };
+}
+
+const DESCRIBE_SYSTEM =
+  'あなたは、血液検査の項目の一般的な意味を短く説明する係です。' +
+  '返事は JSON だけ（説明や囲みは付けない）。形：{"項目名":"短い説明"}。' +
+  '説明は 1 文で、項目が何の目安かだけを書く（例：血の固まりにくさの目安。高いほど固まりにくい）。' +
+  '自分の体の良し悪しの判断は書かない。知らない項目は空の文字列にする。';
+
+export function buildDescribeArgs({ names, model = 'sonnet' }) {
+  return [
+    '-p',
+    `次の検査項目それぞれの一般的な意味を説明してください：${JSON.stringify(names)}`,
+    '--output-format',
+    'json',
+    '--model',
+    model,
+    '--append-system-prompt',
+    DESCRIBE_SYSTEM,
+  ];
+}
+
+// 返事の文章から { 項目名: 説明 } を取り出す。聞いた項目だけ、文字列だけを残す
+export function parseDescriptions(text, names) {
+  const raw = extractJson(text);
+  const out = {};
+  for (const n of names) out[n] = raw && typeof raw[n] === 'string' ? raw[n].trim() : '';
+  return out;
+}
+
+// 項目ごとの短い意味を作る。失敗したら { ok: false, error }（登録の画面で手入力にする）
+export async function describeItems(names, { claudeBin, timeoutMs = TIMEOUT_MS, env, model } = {}) {
+  if (names.length === 0) return { ok: true, descriptions: {} };
+  const out = await run(
+    claudeBin ?? process.env.CLAUDE_BIN ?? defaultClaudeBin,
+    buildDescribeArgs({ names, model }),
+    { timeoutMs, env: env ?? process.env },
+  );
+  if (out.timedOut) return { ok: false, error: '時間切れです' };
+  const parsed = parseOutput(out);
+  if (!parsed.ok) return parsed;
+  return { ok: true, descriptions: parseDescriptions(parsed.text, names) };
 }

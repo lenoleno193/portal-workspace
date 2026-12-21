@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { createAppServer, ensureDataDir } from './app.js';
 import { openDb } from './db.js';
-import { seed } from './seed.js';
+import { seedIfTrial } from './seed.js';
 
 const port = Number(process.env.PORT) || 3000;
 const dataDir = process.env.APP_DATA_DIR;
@@ -21,9 +21,10 @@ try {
 
 await ensureDataDir(dataDir);
 openDb(dataDir).close(); // 表と写真のフォルダが無ければ作る
-seed(dataDir);
+seedIfTrial(dataDir); // 作り物は試作（APP_SEED_SAMPLE=1）のときだけ。本番では入れない
 const server = createAppServer({
   title,
+  dataDir,
   portalUrl: process.env.PORTAL_URL,
   portalPort: process.env.PORTAL_PORT,
   cookieName: process.env.PORTAL_COOKIE,
