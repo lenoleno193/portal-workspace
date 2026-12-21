@@ -7,7 +7,12 @@ import path from 'node:path';
 import { ModelError, createItem, link, unallocated, updateItem } from '../model.js';
 import { createAppServer } from '../app.js';
 
-const f = (name, kind, amount) => ({ name, kind, amount: String(amount) });
+const f = (name, kind, amount) => ({
+  name,
+  kind,
+  amount: String(amount),
+  category: kind === 'income' ? '給料' : '',
+});
 function add(items, input, parentId = null) {
   const r = createItem(items, input, parentId);
   return { items: r.items, id: r.item.id };

@@ -1,7 +1,7 @@
 // 画面とデータの保存を、実際に HTTP で確かめる（ログインは偽の確認で通す）
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createAppServer } from '../app.js';
@@ -35,7 +35,7 @@ async function withApp(fn, { title = 'テスト家計簿' } = {}) {
   };
   // 作って、移動先の id を返す
   const make = async (form, p = '/items') => {
-    const r = await post(p, form);
+    const r = await post(p, form.kind === 'income' ? { category: '給料', ...form } : form);
     assert.equal(r.status, 303);
     return r.location.split('/').pop();
   };
@@ -314,6 +314,7 @@ test('編集：値が変わる。名前の中の記号は無害にして出す',
       name: '<b>収入A2</b>',
       kind: 'income',
       amount: '2000',
+      category: '給料',
       memo: 'メモ',
     });
     assert.equal(r.status, 303);
@@ -321,4 +322,33 @@ test('編集：値が変わる。名前の中の記号は無害にして出す',
     assert.match(page.text, /&#60;b&#62;収入A2/);
     assert.doesNotMatch(page.text, /<b>収入A2/);
     assert.match(page.text, /2,000円/);
+  }));
+
+test('分類：サーバー側でも断る。入れた値は残る。選ぶ一覧は多い順。前からある空の収入は注意を出す', () =>
+  withApp(async ({ get, post, make }) => {
+    const bad = await post('/items', { name: '収入A', kind: 'income', amount: '1000' });
+    assert.equal(bad.status, 400);
+    assert.match(bad.text, /収入は分類を入れてください/);
+    assert.match(bad.text, /value="収入A"/);
+    assert.equal(
+      (await post('/items', { name: '支出B', kind: 'expense', amount: '5' })).status,
+      303,
+    );
+    await make({ name: '収入C', kind: 'income', amount: '1', category: '  ボーナス ' });
+    await make({ name: '収入D', kind: 'income', amount: '1', category: 'ボーナス' });
+    await make({ name: '支出E', kind: 'expense', amount: '1', category: '食費' });
+    const form = (await get('/new')).text;
+    assert.match(
+      form,
+      /<datalist id="categories"><option value="ボーナス"><\/option><option value="食費">/,
+    );
+  }));
+
+test('分類：前からある（分類が空の）収入は、消えずに残り、「分類が未設定です」と出る', () =>
+  withApp(async ({ get, dir }) => {
+    const id = '00000000-0000-4000-8000-000000000001';
+    const old = { id, name: '収入Z', kind: 'income', amount: 10, category: '', parentId: null };
+    await writeFile(path.join(dir, 'kakeibo.json'), JSON.stringify({ items: [old] }));
+    assert.match((await get('/list')).text, /分類が未設定です/);
+    assert.match((await get(`/items/${id}`)).text, /分類が未設定です/);
   }));

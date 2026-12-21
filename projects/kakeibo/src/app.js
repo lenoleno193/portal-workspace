@@ -14,6 +14,7 @@ import {
   reorder,
   unlink,
   updateItem,
+  usedCategories,
 } from './model.js';
 import {
   coverPage,
@@ -102,8 +103,9 @@ export function createAppServer(options = {}) {
         title,
         heading: '新規作成',
         action: '/items',
-        submit: '新規作成',
+        submit: '保存',
         cancel: '/menu',
+        categories: usedCategories(items),
       });
       return [200, page];
     }
@@ -116,9 +118,9 @@ export function createAppServer(options = {}) {
       case undefined:
         return [200, itemPage(base)];
       case 'edit':
-        return [200, editForm(it, it, undefined)];
+        return [200, editForm(it, it, undefined, items)];
       case 'child':
-        return [200, childForm(it, {}, undefined)];
+        return [200, childForm(it, {}, undefined, items)];
       case 'link':
         return [200, linkPage(base)];
       default:
@@ -126,24 +128,26 @@ export function createAppServer(options = {}) {
     }
   }
 
-  const editForm = (it, values, error) =>
+  const editForm = (it, values, error, items) =>
     formPage({
+      categories: usedCategories(items),
       title,
       heading: `${it.name}の編集`,
       action: `/items/${it.id}/edit`,
       values,
-      submit: '編集',
+      submit: '保存',
       cancel: `/items/${it.id}`,
       error,
     });
-  const childForm = (it, values, error) =>
+  const childForm = (it, values, error, items) =>
     formPage({
+      categories: usedCategories(items),
       title,
       heading: `${it.name}に内訳を追加`,
       action: `/items/${it.id}/child`,
       values,
       kindFixed: true,
-      submit: '内訳を追加',
+      submit: '追加',
       cancel: `/items/${it.id}`,
       error,
     });
@@ -190,14 +194,15 @@ export function createAppServer(options = {}) {
         heading: '新規作成',
         action: '/items',
         values: form,
-        submit: '新規作成',
+        submit: '保存',
         cancel: '/menu',
         error: err.message,
+        categories: usedCategories(items),
       });
     }
     if (!it) return null;
-    if (m[2] === 'edit') return editForm(it, form, err.message);
-    if (m[2] === 'child') return childForm(it, form, err.message);
+    if (m[2] === 'edit') return editForm(it, form, err.message, items);
+    if (m[2] === 'child') return childForm(it, form, err.message, items);
     if (m[2] === 'link') return linkPage({ title, items, id: it.id, error: err.message });
     return itemPage({ title, items, id: it.id, error: err.message });
   }

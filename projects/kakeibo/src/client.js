@@ -80,3 +80,23 @@ async function finish(e, save) {
 
 document.addEventListener('pointerup', (e) => finish(e, true));
 document.addEventListener('pointercancel', (e) => finish(e, false));
+
+// 入力画面：収入で分類が空のまま保存しようとしたら、画面の中で知らせる
+const catForm = document.getElementById('category')?.form;
+if (catForm) {
+  const cat = catForm.elements.category;
+  const kind = catForm.elements.kind;
+  const msg = document.getElementById('category-error');
+  const missing = () => kind?.value === 'income' && !cat.value.trim();
+  catForm.addEventListener('submit', (e) => {
+    if (!missing()) return;
+    e.preventDefault();
+    msg.hidden = false;
+    cat.focus();
+  });
+  const clear = () => {
+    if (!missing()) msg.hidden = true;
+  };
+  cat.addEventListener('input', clear);
+  kind?.addEventListener('change', clear);
+}

@@ -17,7 +17,8 @@ export class ModelError extends Error {
 const text = (v) => (typeof v === 'string' ? v.trim() : '');
 
 // 入力（フォームの値）を確かめて、項目の中身（id と親を除く）にする
-export function parseFields(input) {
+// strict が false のときは、収入の分類が空でも通す（前からある保存ずみのデータを読むため）
+export function parseFields(input, strict = true) {
   const name = text(input.name);
   if (!name) throw new ModelError('名前を入れてください');
   if (name.length > 100) throw new ModelError('名前は 100 文字までです');
@@ -39,10 +40,26 @@ export function parseFields(input) {
   }
   const category = text(input.category);
   if (category.length > 50) throw new ModelError('分類は 50 文字までです');
+  if (strict && kind === 'income' && !category) {
+    throw new ModelError('収入は分類を入れてください');
+  }
   const memo = text(input.memo);
   if (memo.length > 1000) throw new ModelError('メモは 1000 文字までです');
   return { name, kind, amount, date, category, memo };
 }
+
+// 前に使った分類（収入・支出を合わせて、使った数が多い順。同じ数なら先に出てきた順。重なりなし）
+export function usedCategories(items) {
+  const count = new Map();
+  for (const it of items) {
+    const c = typeof it.category === 'string' ? it.category.trim() : '';
+    if (c) count.set(c, (count.get(c) ?? 0) + 1);
+  }
+  return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([c]) => c);
+}
+
+// 分類が未設定の収入（前からあるデータの目印用）
+export const categoryMissing = (it) => it.kind === 'income' && !it.category;
 
 export const findItem = (items, id) => items.find((it) => it.id === id);
 export const childrenOf = (items, id) => items.filter((it) => it.parentId === id);
@@ -253,7 +270,7 @@ export function sanitize(raw) {
   for (const r of raw) {
     if (!r || typeof r.id !== 'string' || items.some((x) => x.id === r.id)) continue;
     try {
-      const f = parseFields({ ...r, amount: String(r.amount) });
+      const f = parseFields({ ...r, amount: String(r.amount) }, false);
       items.push({ id: r.id, ...f, parentId: typeof r.parentId === 'string' ? r.parentId : null });
     } catch {
       // 読めない項目は飛ばす

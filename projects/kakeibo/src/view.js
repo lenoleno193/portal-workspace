@@ -7,6 +7,7 @@ import {
   findItem,
   linkCandidates,
   missingFunding,
+  categoryMissing,
 } from './model.js';
 
 // 値が無い（null・undefined）ときは空の文字にして、危ない文字を無害にする
@@ -21,6 +22,8 @@ export const yen = (n) =>
 
 const KIND_LABEL = { income: '収入', expense: '支出' };
 const WARN = '財源が未設定です';
+const noCategory = (it) =>
+  categoryMissing(it) ? '<div><span class="warn">分類が未設定です</span></div>' : '';
 
 const STYLE = `
 * { box-sizing: border-box; }
@@ -123,7 +126,7 @@ function listNode(items, n, depth, open) {
   const it = n.item;
   const head = `<div class="line"><div class="body"><div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a>${it.category ? ` <span class="sub">${esc(it.category)}</span>` : ''}</div>
 ${amountBlock(items, it.id)}
-${missingFunding(items, it.id) ? `<div><span class="warn">${WARN}</span></div>` : ''}</div>${grip}</div>`;
+${missingFunding(items, it.id) ? `<div><span class="warn">${WARN}</span></div>` : ''}${noCategory(it)}</div>${grip}</div>`;
   const li = `<li class="node" data-id="${esc(it.id)}">`;
   if (!n.children.length) return `${li}<div class="node-box leaf">${head}</div></li>`;
   const kids = n.children.map((k) => listNode(items, k, depth + 1, open)).join('');
@@ -162,7 +165,7 @@ ${errBox(error)}
   );
 }
 
-function fieldsForm(action, v, { kindFixed, submit, cancel }) {
+function fieldsForm(action, v, { kindFixed, submit, cancel, categories }) {
   const kindField = kindFixed
     ? `<input type="hidden" name="kind" value="expense">`
     : `<label for="kind">種類</label>
@@ -178,8 +181,10 @@ ${kindField}
 <input id="amount" name="amount" type="number" inputmode="numeric" step="1" required value="${esc(v.amount)}">
 <label for="date">日付（任意）</label>
 <input id="date" name="date" type="date" value="${esc(v.date)}">
-<label for="category">分類（任意）</label>
-<input id="category" name="category" maxlength="50" value="${esc(v.category)}">
+<label for="category">分類（収入は必ず・支出は任意）</label>
+<input id="category" name="category" maxlength="50" list="categories" autocomplete="off" placeholder="選ぶか、新しく入力" value="${esc(v.category)}">
+<datalist id="categories">${categories.map((c) => `<option value="${esc(c)}"></option>`).join('')}</datalist>
+<div id="category-error" class="warn" role="alert" hidden>収入は分類を入れてください</div>
 <label for="memo">メモ（任意）</label>
 <textarea id="memo" name="memo" rows="3" maxlength="1000">${esc(v.memo)}</textarea>
 <div class="row"><button class="main">${esc(submit)}</button><a class="btn" href="${esc(cancel)}">戻る</a></div>
@@ -196,12 +201,13 @@ export function formPage({
   submit,
   cancel,
   error,
+  categories = [],
 }) {
   return layout(
     `${heading} - ${title}`,
     `${header(title)}<h1>${esc(heading)}</h1>
 ${errBox(error)}
-${fieldsForm(action, { kind: 'expense', ...values }, { kindFixed, submit, cancel })}`,
+${fieldsForm(action, { kind: 'expense', ...values }, { kindFixed, submit, cancel, categories })}`,
   );
 }
 
@@ -211,7 +217,7 @@ function node(items, it) {
 <div class="line"><div class="body"><div>${tag(it)}<a href="/items/${esc(it.id)}"><strong>${esc(it.name)}</strong></a></div>
 ${amountBlock(items, it.id)}
 <div class="sub">${it.category ? `分類：${esc(it.category)}` : ''}${it.date ? `　日付：${esc(it.date)}` : ''}</div>
-${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ''}</div>${grip}</div>
+${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ''}${noCategory(it)}</div>${grip}</div>
 <div class="row">
 <a class="btn" href="/items/${esc(it.id)}/edit">編集</a>
 <a class="btn" href="/items/${esc(it.id)}/child">内訳を追加</a>
@@ -237,6 +243,7 @@ export function itemPage({ title, items, id, error }) {
 <div class="sub">${it.category ? `　分類：${esc(it.category)}` : ''}${it.date ? `　日付：${esc(it.date)}` : ''}${parent ? `　親：<a href="/items/${esc(parent.id)}">${esc(parent.name)}</a>` : ''}</div>
 ${it.memo ? `<div class="sub">${esc(it.memo)}</div>` : ''}
 ${missingFunding(items, id) ? `<div><span class="warn">${WARN}</span></div>` : ''}
+${noCategory(it)}
 ${errBox(error)}
 <div class="big">${amountBlock(items, id, true)}</div>
 <div class="row">
