@@ -15,10 +15,17 @@ import {
   unallocated,
   unlink,
   updateItem,
+  usedCategories,
 } from '../model.js';
 
 // テスト用の架空の項目。名前は「収入A」のような記号だけ
-const f = (name, kind, amount, extra = {}) => ({ name, kind, amount: String(amount), ...extra });
+const f = (name, kind, amount, extra = {}) => ({
+  name,
+  kind,
+  amount: String(amount),
+  category: kind === 'income' ? '給料' : '',
+  ...extra,
+});
 function add(items, input, parentId = null) {
   const r = createItem(items, input, parentId);
   return { items: r.items, id: r.item.id };
@@ -281,4 +288,44 @@ test('検索でしぼる：名前か分類。親まで残る。空なら元の�
   assert.equal(filterTree(tree, '  '), tree);
   assert.equal(filterTree(tree, undefined), tree);
   assert.deepEqual(filterTree(tree, 'zzz'), []);
+});
+
+test('分類：収入は空なら断る（空白だけも）。支出は空でもよい', () => {
+  const inc = { name: '収入A', kind: 'income', amount: '1' };
+  throwsModel(() => createItem([], { ...inc, category: '' }), /収入は分類を入れてください/);
+  throwsModel(() => createItem([], { ...inc, category: '   ' }), /収入は分類を入れてください/);
+  throwsModel(() => createItem([], inc), /収入は分類を入れてください/);
+  const ex = createItem([], { name: '支出B', kind: 'expense', amount: '1' });
+  assert.equal(ex.item.category, '');
+  const s = add([], f('収入A', 'income', 1));
+  throwsModel(() => updateItem(s.items, s.id, f('収入A', 'income', 1, { category: '' })), /分類/);
+});
+
+test('分類：前後の空白を取りのぞいて保存する', () => {
+  const s = createItem([], f('収入A', 'income', 1, { category: '  ボーナス ' }));
+  assert.equal(s.item.category, 'ボーナス');
+});
+
+test('分類：前からある収入の空の分類は、読み込みで消えずに残る', () => {
+  const items = sanitize([
+    { id: 'a', name: '収入A', kind: 'income', amount: 5, date: '', category: '', memo: '' },
+  ]);
+  assert.equal(items.length, 1);
+  assert.equal(items[0].category, '');
+});
+
+test('使った分類：多い順・重なりなし・空は含めない（収入と支出を合わせる）', () => {
+  const it = (category, kind = 'expense') => ({ kind, category });
+  const list = usedCategories([
+    it('旅行'),
+    it('給料', 'income'),
+    it('食費'),
+    it('食費'),
+    it(' 食費 '),
+    it('給料', 'income'),
+    it(''),
+    it(undefined),
+  ]);
+  assert.deepEqual(list, ['食費', '給料', '旅行']);
+  assert.deepEqual(usedCategories([]), []);
 });
