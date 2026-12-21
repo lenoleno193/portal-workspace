@@ -36,7 +36,7 @@
 
 <div class="card summary">
   <p><strong>今の状況：</strong>設計を 1 つずつ決めている途中。</p>
-  <p><strong>今決まっているもの：</strong>画面の作り（ホーム・予約・採血・医療費・画像アップロード・テンプレート登録）。</p>
+  <p><strong>今決まっているもの：</strong>画面の作り（ホーム・予約・採血・医療費・画像アップロード・テンプレート登録）、データの持ち方。</p>
   <p><strong>概要：</strong><a href="overview.html">overview.html</a> を見る。</p>
 </div>
 
@@ -336,10 +336,81 @@
   </ul>
 </div>
 
-<h2>11. まだ決めていないこと</h2>
+<h2>11. データの持ち方（PM が決めた）</h2>
+<div class="fig">
+<svg viewBox="0 0 720 420" role="img" aria-label="データのつながり（8 つの箱）">
+  <defs>
+    <marker id="ah11" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52606d"/>
+    </marker>
+  </defs>
+  <rect x="10" y="50" width="140" height="50" rx="8" fill="#ece9fb" stroke="#5b4bb7"/>
+  <text x="80" y="80" text-anchor="middle" font-size="13" font-weight="700">出し手</text>
+  <rect x="10" y="150" width="140" height="50" rx="8" fill="#ece9fb" stroke="#5b4bb7"/>
+  <text x="80" y="180" text-anchor="middle" font-size="13" font-weight="700">テンプレート</text>
+  <rect x="10" y="250" width="140" height="50" rx="8" fill="#e3f4ee" stroke="#1f7a5c"/>
+  <text x="80" y="280" text-anchor="middle" font-size="13" font-weight="700">画像</text>
+  <rect x="10" y="350" width="140" height="50" rx="8" fill="#e3f4ee" stroke="#1f7a5c"/>
+  <text x="80" y="380" text-anchor="middle" font-size="13" font-weight="700">通院（日付）</text>
+  <rect x="260" y="50" width="130" height="50" rx="8" fill="#fde7c8" stroke="#b45309"/>
+  <text x="325" y="80" text-anchor="middle" font-size="13" font-weight="700">予約</text>
+  <rect x="420" y="50" width="130" height="50" rx="8" fill="#fde7c8" stroke="#b45309"/>
+  <text x="485" y="80" text-anchor="middle" font-size="13" font-weight="700">料金</text>
+  <rect x="260" y="250" width="130" height="50" rx="8" fill="#fde7c8" stroke="#b45309"/>
+  <text x="325" y="280" text-anchor="middle" font-size="13" font-weight="700">検査結果</text>
+  <rect x="420" y="250" width="130" height="50" rx="8" fill="#eef2f6" stroke="#52606d"/>
+  <text x="485" y="280" text-anchor="middle" font-size="13" font-weight="700">検査項目</text>
+  <line x1="80" y1="100" x2="80" y2="148" stroke="#52606d" stroke-width="2" marker-end="url(#ah11)" transform="translate(0,0)"/>
+  <line x1="80" y1="200" x2="80" y2="248" stroke="#52606d" stroke-width="2" marker-end="url(#ah11)"/>
+  <line x1="80" y1="300" x2="80" y2="348" stroke="#52606d" stroke-width="2" marker-end="url(#ah11)"/>
+  <line x1="120" y1="250" x2="290" y2="102" stroke="#52606d" stroke-width="2" marker-end="url(#ah11)"/>
+  <line x1="140" y1="250" x2="460" y2="102" stroke="#52606d" stroke-width="2" marker-end="url(#ah11)"/>
+  <line x1="150" y1="275" x2="258" y2="275" stroke="#52606d" stroke-width="2" marker-end="url(#ah11)"/>
+  <line x1="420" y1="275" x2="392" y2="275" stroke="#52606d" stroke-width="2" marker-end="url(#ah11)"/>
+  <line x1="260" y1="75" x2="152" y2="75" stroke="#52606d" stroke-width="2" marker-end="url(#ah11)"/>
+  <path d="M485,50 V12 H80 V48" fill="none" stroke="#52606d" stroke-width="2" marker-end="url(#ah11)"/>
+  <text x="90" y="130" font-size="11" fill="#52606d">1 つの出し手に複数</text>
+  <text x="90" y="230" font-size="11" fill="#52606d">どのテンプレートで読んだか</text>
+  <text x="90" y="330" font-size="11" fill="#52606d">紙の日付でまとめる</text>
+  <text x="200" y="228" font-size="11" fill="#52606d">読み取り元</text>
+  <text x="405" y="243" text-anchor="middle" font-size="11" fill="#52606d">どの検査の値か</text>
+  <text x="205" y="67" text-anchor="middle" font-size="11" fill="#52606d">出し手を指す</text>
+</svg>
+<p class="cap">矢印は「どこを指すか」。手入力の予約・料金は、画像なしで出し手につながる。</p>
+</div>
+
+<h3>それぞれに残すもの</h3>
+<div class="tablewrap">
+<table>
+  <tr><th>データ</th><th>残すもの</th></tr>
+  <tr><td>出し手</td><td>名前、種類（病院・薬局・歯科など）</td></tr>
+  <tr><td>テンプレート</td><td>出し手、紙の種類（予約票＋領収書・検査結果・処方箋・薬局の領収書など）、読み取る項目の一覧</td></tr>
+  <tr><td>画像</td><td>写真のファイル、アップロード日時、使ったテンプレート、紙の日付</td></tr>
+  <tr><td>通院</td><td>日付（同じ日付の画像・予約・料金をまとめる）</td></tr>
+  <tr><td>予約</td><td>日時、出し手、診療科、内容、元の画像（手入力なら無し）</td></tr>
+  <tr><td>料金</td><td>日付、出し手、金額、元の画像（手入力なら無し）</td></tr>
+  <tr><td>検査項目</td><td>共通の名前、単位、意味の説明、紙ごとの書き方の一覧（例：「γ-GT」「γGTP」を同じ項目にまとめる）</td></tr>
+  <tr><td>検査結果</td><td>日付、検査項目、値、単位、基準値（下限・上限）、判定（高い・低い・なし）、元の画像</td></tr>
+  <tr><td>処方箋</td><td>第 1 段は画像だけ残す（薬の一覧は第 2 段）</td></tr>
+</table>
+</div>
+
+<h3>決まりごと</h3>
+<div class="tablewrap">
+<table>
+  <tr><th>項目</th><th>内容</th></tr>
+  <tr><td>保存する場所</td><td>ラズパイの中だけ。データベース（1 ファイル）と写真のフォルダの 2 つ。GitHub には入れない</td></tr>
+  <tr><td>日付</td><td>和暦は西暦に直して残す</td></tr>
+  <tr><td>予約の「これから・過去」</td><td>保存せず、今日の日付と比べて分ける</td></tr>
+  <tr><td>1 年の医療費</td><td>料金から 1 月〜12 月で合計を出す（合計そのものは保存しない）</td></tr>
+  <tr><td>二重登録</td><td>同じテンプレート・同じ日付の画像がすでにあれば知らせる</td></tr>
+  <tr><td>バックアップ</td><td>データベースのファイルと写真のフォルダを、コマンド 1 つでまとめて写す</td></tr>
+</table>
+</div>
+
+<h2>12. まだ決めていないこと</h2>
 <div class="card todo">
   <ul>
-    <li>データの持ち方</li>
     <li>処方箋の QR コードが読めるか（未確認）</li>
   </ul>
 </div>
