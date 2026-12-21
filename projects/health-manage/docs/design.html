@@ -36,7 +36,7 @@
 
 <div class="card summary">
   <p><strong>今の状況：</strong>設計を 1 つずつ決めている途中。</p>
-  <p><strong>今決まっているもの：</strong>画面の作り（ホーム・予約・採血・医療費）。</p>
+  <p><strong>今決まっているもの：</strong>画面の作り（ホーム・予約・採血・医療費・紙を上げる・紙の型のすり合わせ）。</p>
   <p><strong>概要：</strong><a href="overview.html">overview.html</a> を見る。</p>
 </div>
 
@@ -251,7 +251,7 @@
 </table>
 </div>
 
-<h2>6. 紙を上げる（決めている途中）</h2>
+<h2>6. 紙を上げる（決まった）</h2>
 <div class="tablewrap">
 <table>
   <tr><th>項目</th><th>内容</th></tr>
@@ -262,12 +262,55 @@
 </table>
 </div>
 
-<h2>7. まだ決めていないこと</h2>
+<h2>7. 紙の型のすり合わせ（決まった）</h2>
+<div class="fig">
+<svg viewBox="0 0 720 150" role="img" aria-label="すり合わせの 5 つの手順">
+  <defs>
+    <marker id="ah7" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52606d"/>
+    </marker>
+  </defs>
+  <rect x="5" y="20" width="125" height="80" rx="8" fill="#ece9fb" stroke="#5b4bb7"/>
+  <text x="67" y="50" text-anchor="middle" font-size="13" font-weight="700">① AI が提案</text>
+  <text x="67" y="70" text-anchor="middle" font-size="11">出し手と</text>
+  <text x="67" y="86" text-anchor="middle" font-size="11">紙の種類</text>
+  <rect x="150" y="20" width="125" height="80" rx="8" fill="#fde7c8" stroke="#b45309"/>
+  <text x="212" y="50" text-anchor="middle" font-size="13" font-weight="700">② 項目を選ぶ</text>
+  <text x="212" y="70" text-anchor="middle" font-size="11">予約日・料金は</text>
+  <text x="212" y="86" text-anchor="middle" font-size="11">決まった柱へ</text>
+  <rect x="295" y="20" width="125" height="80" rx="8" fill="#fde7c8" stroke="#b45309"/>
+  <text x="357" y="50" text-anchor="middle" font-size="13" font-weight="700">③ 同じ検査を</text>
+  <text x="357" y="68" text-anchor="middle" font-size="13" font-weight="700">つなぐ</text>
+  <text x="357" y="88" text-anchor="middle" font-size="11">はい・いいえ</text>
+  <rect x="440" y="20" width="125" height="80" rx="8" fill="#fde7c8" stroke="#b45309"/>
+  <text x="502" y="50" text-anchor="middle" font-size="13" font-weight="700">④ 意味の説明</text>
+  <text x="502" y="70" text-anchor="middle" font-size="11">確かめて</text>
+  <text x="502" y="86" text-anchor="middle" font-size="11">必要なら直す</text>
+  <rect x="585" y="20" width="125" height="80" rx="8" fill="#e3f4ee" stroke="#1f7a5c"/>
+  <text x="647" y="65" text-anchor="middle" font-size="13" font-weight="700">⑤ 登録</text>
+  <line x1="130" y1="60" x2="148" y2="60" stroke="#52606d" stroke-width="2" marker-end="url(#ah7)"/>
+  <line x1="275" y1="60" x2="293" y2="60" stroke="#52606d" stroke-width="2" marker-end="url(#ah7)"/>
+  <line x1="420" y1="60" x2="438" y2="60" stroke="#52606d" stroke-width="2" marker-end="url(#ah7)"/>
+  <line x1="565" y1="60" x2="583" y2="60" stroke="#52606d" stroke-width="2" marker-end="url(#ah7)"/>
+  <text x="430" y="132" text-anchor="middle" font-size="12" fill="#52606d">③④ は検査の数値がある紙のときだけ（料金と予約だけの紙は飛ばす）</text>
+</svg>
+</div>
+<div class="tablewrap">
+<table>
+  <tr><th>手順</th><th>内容</th></tr>
+  <tr><td>① AI が提案</td><td>出し手（〇〇病院・〇〇薬局）と、紙の種類（予約票・採血結果など）</td></tr>
+  <tr><td>② 項目を選ぶ</td><td>紙にある項目がチェックつきで並ぶ。残したいものだけ選ぶ。予約日と料金は決まった柱につなぐ</td></tr>
+  <tr><td>③ 同じ検査をつなぐ</td><td>AI が「γGTP は前の γ-GT と同じですか？」のように候補を出し、はい・いいえで答える</td></tr>
+  <tr><td>④ 意味の説明</td><td>AI が作った項目ごとの短い説明を確かめ、必要なら直す</td></tr>
+  <tr><td>⑤ 登録</td><td>紙の型として残す。次からは上げるだけ</td></tr>
+  <tr><td>別の病院の紙</td><td>多くは料金と予約だけの見込み。その場合は ③④ がなく、すぐ終わる</td></tr>
+</table>
+</div>
+
+<h2>8. まだ決めていないこと</h2>
 <div class="card todo">
   <ul>
-    <li>紙を上げる・紙の型の各画面のくわしさ</li>
     <li>データの持ち方</li>
-    <li>すり合わせの画面の手順</li>
     <li>処方箋の QR コードが読めるか（未確認）</li>
   </ul>
 </div>
