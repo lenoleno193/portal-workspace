@@ -36,7 +36,7 @@
 
 <div class="card summary">
   <p><strong>今の状況：</strong>設計を 1 つずつ決めている途中。</p>
-  <p><strong>今決まっているもの：</strong>画面の作り（ホーム・予約）。</p>
+  <p><strong>今決まっているもの：</strong>画面の作り（ホーム・予約・採血）。</p>
   <p><strong>概要：</strong><a href="overview.html">overview.html</a> を見る。</p>
 </div>
 
@@ -172,10 +172,59 @@
 </table>
 </div>
 
-<h2>4. まだ決めていないこと</h2>
+<h2>4. 採血（決まった）</h2>
+<div class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-label="採血の画面。項目の一覧から 1 項目を押すと、基準値の帯つきの折れ線グラフが出る">
+  <defs>
+    <marker id="ah5" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#52606d"/>
+    </marker>
+  </defs>
+  <!-- 一覧 -->
+  <rect x="10" y="5" width="300" height="320" rx="18" fill="#fff" stroke="#52606d" stroke-width="2"/>
+  <text x="30" y="36" font-size="15" font-weight="700">① 項目の一覧（最新の数値）</text>
+  <rect x="25" y="50" width="270" height="36" rx="6" fill="#fef3e2" stroke="#b45309"/>
+  <text x="38" y="73" font-size="13">PT-INR　2.04　<tspan fill="#b45309" font-weight="700">高い</tspan></text>
+  <rect x="25" y="92" width="270" height="36" rx="6" fill="#f0f4f8" stroke="#9aa5b1"/>
+  <text x="38" y="115" font-size="13">AST　20</text>
+  <rect x="25" y="134" width="270" height="36" rx="6" fill="#f0f4f8" stroke="#9aa5b1"/>
+  <text x="38" y="157" font-size="13">ALT　19</text>
+  <text x="38" y="195" font-size="13" fill="#52606d">…</text>
+  <text x="160" y="300" text-anchor="middle" font-size="12" fill="#52606d">外れたものに「高い・低い」の印</text>
+  <line x1="312" y1="68" x2="402" y2="68" stroke="#52606d" stroke-width="2" marker-end="url(#ah5)"/>
+  <text x="357" y="58" text-anchor="middle" font-size="12">押す</text>
+  <!-- くわしく -->
+  <rect x="410" y="5" width="300" height="320" rx="18" fill="#fff" stroke="#52606d" stroke-width="2"/>
+  <text x="430" y="36" font-size="15" font-weight="700">② 1 項目の移り変わり</text>
+  <rect x="430" y="95" width="260" height="55" fill="#e3f4ee"/>
+  <text x="684" y="128" text-anchor="end" font-size="11" fill="#1f7a5c">基準値の範囲</text>
+  <line x1="430" y1="175" x2="690" y2="175" stroke="#9aa5b1"/>
+  <polyline points="450,90 520,70 590,110 660,80" fill="none" stroke="#2f6fb3" stroke-width="2.5"/>
+  <circle cx="450" cy="90" r="4" fill="#b45309"/><circle cx="520" cy="70" r="4" fill="#b45309"/>
+  <circle cx="590" cy="110" r="4" fill="#2f6fb3"/><circle cx="660" cy="80" r="4" fill="#b45309"/>
+  <text x="430" y="200" font-size="12" fill="#52606d">帯から出た回がひと目で分かる</text>
+  <rect x="430" y="212" width="260" height="46" rx="6" fill="#f0f4f8" stroke="#9aa5b1"/>
+  <text x="442" y="232" font-size="12">日付ごとの数値の表</text>
+  <text x="442" y="250" font-size="11" fill="#52606d">2026/09/15 2.04 高い ／ …</text>
+  <rect x="430" y="266" width="260" height="46" rx="6" fill="#ece9fb" stroke="#5b4bb7"/>
+  <text x="442" y="286" font-size="12">数値の意味の説明</text>
+  <text x="442" y="304" font-size="11" fill="#52606d">くわしくは主治医に</text>
+</svg>
+<p class="cap">数値は例。グラフの形は仮。</p>
+</div>
+<div class="tablewrap">
+<table>
+  <tr><th>項目</th><th>内容</th></tr>
+  <tr><td>① 一覧</td><td>項目ごとに最新の数値。基準値から外れたものに「高い・低い」の印</td></tr>
+  <tr><td>② 1 項目を押す</td><td>移り変わりの折れ線グラフ。基準値の範囲を色の帯で示す</td></tr>
+  <tr><td>グラフの下</td><td>日付ごとの数値の表と、数値の意味の説明</td></tr>
+</table>
+</div>
+
+<h2>5. まだ決めていないこと</h2>
 <div class="card todo">
   <ul>
-    <li>紙を上げる・採血・医療費・紙の型の各画面のくわしさ</li>
+    <li>紙を上げる・医療費・紙の型の各画面のくわしさ</li>
     <li>データの持ち方</li>
     <li>すり合わせの画面の手順</li>
     <li>処方箋の QR コードが読めるか（未確認）</li>
