@@ -651,7 +651,26 @@ function messageHtml(m, ctx, index) {
   if (m.role !== 'you' && !note) {
     return `<div class="msg pm md">${who}${markdownHtml(m.text, ctx.project, ctx.embed)}</div>`;
   }
-  return `<div class="msg ${cls}${note ? ' note' : ''}">${note ? '' : who}${linkDocs(esc(m.text), ctx.project, ctx.embed)}${thumbsHtml(m, ctx)}</div>`;
+  const body =
+    m.role === 'you'
+      ? foldedHtml(m.text, ctx, index)
+      : linkDocs(esc(m.text), ctx.project, ctx.embed);
+  return `<div class="msg ${cls}${note ? ' note' : ''}">${note ? '' : who}${body}${thumbsHtml(m, ctx)}</div>`;
+}
+
+// 自分の長い発言は、最初の数行だけ出して、全文は「全文を表示」にたたむ（表示だけ。記録と PM に送る中身は全文のまま）
+const FOLD_OVER_LINES = 8;
+const FOLD_OVER_CHARS = 600;
+const FOLD_SHOW_LINES = 6;
+function foldedHtml(text, ctx, index) {
+  const s = String(text);
+  const lines = s.split('\n');
+  const show = (t) => linkDocs(esc(t), ctx.project, ctx.embed);
+  if (lines.length <= FOLD_OVER_LINES && s.length <= FOLD_OVER_CHARS) return show(s);
+  const head = lines.slice(0, FOLD_SHOW_LINES).join('\n').slice(0, FOLD_OVER_CHARS);
+  const rest = lines.length - head.split('\n').length;
+  const label = rest > 0 ? `全文を表示（残り ${rest} 行）` : '全文を表示';
+  return `${show(head)}<details data-id="${index}"><summary>${label}</summary>${show(s)}</details>`;
 }
 
 // 自分の発言につけた画像の小さな見本。押すと別の窓で大きく見られる
@@ -1119,7 +1138,7 @@ const PM_SCRIPT = `
   function render(s) {
     var chatChanged = s.chatHtml !== lastChat;
     if (chatChanged) {
-      chat.innerHTML = s.chatHtml || '<p class="small" id="empty">まだ会話はありません。</p>';
+      put(chat, s.chatHtml || '<p class="small" id="empty">まだ会話はありません。</p>');
       if (lastChat !== null) scrollToReply();
       lastChat = s.chatHtml;
     }
