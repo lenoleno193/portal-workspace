@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 
 export const TIMEOUT_MS = 5 * 60 * 1000;
 export const defaultClaudeBin = path.join(os.homedir(), '.local', 'bin', 'claude');
-export const KINDS = ['予約票', '採血結果', '処方箋', '領収書', 'その他'];
+export const KINDS = ['予約票', '採血結果', '処方箋', '領収書', 'お薬リスト', 'その他'];
 export const JUDGEMENTS = ['高い', '低い', 'なし'];
 
 const ERAS = { 令和: 2018, 平成: 1988, 昭和: 1925, 令: 2018, R: 2018, H: 1988, S: 1925 };
@@ -41,6 +41,8 @@ function toDateTime(value) {
   const time = t ? `${String(t[1]).padStart(2, '0')}:${t[2] ?? '00'}` : '';
   return { date, time };
 }
+
+const DASH_ONLY = /^[\s\-‐‑–—―−ーｰ－]+$/u;
 
 const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
 const num = (v) => {
@@ -85,14 +87,17 @@ export function normalizeResult(raw) {
   }
   if (kind === '採血結果') {
     const list = Array.isArray(raw.items) ? raw.items : [];
-    result.items = list.map((i) => ({
-      name: str(i?.name),
-      value: str(i?.value),
-      unit: str(i?.unit),
-      low: num(i?.low),
-      high: num(i?.high),
-      judgement: judgement(i?.judgement),
-    }));
+    // 値が「—」などの記号だけの項目（検査していない項目）は残さない
+    result.items = list
+      .map((i) => ({
+        name: str(i?.name),
+        value: str(i?.value),
+        unit: str(i?.unit),
+        low: num(i?.low),
+        high: num(i?.high),
+        judgement: judgement(i?.judgement),
+      }))
+      .filter((i) => !DASH_ONLY.test(i.value));
   }
   if (kind === '処方箋') {
     result.medicines = (Array.isArray(raw.medicines) ? raw.medicines : []).map(str);
@@ -116,15 +121,19 @@ export function extractJson(text) {
 }
 
 const SYSTEM =
-  'あなたは、診察の紙（予約票・採血結果・処方箋）の写真を読み取る係です。' +
+  'あなたは、診察の紙（予約票・領収書・採血結果・処方箋・お薬リスト）の写真を読み取る係です。' +
+  '写真は横向きやさかさまのことがあります。向きを自分で補って読んでください。' +
   '指定された画像ファイルを Read で開き、見えるとおりに読み取ってください。見えないものは作らず、空にします。' +
   '返事は JSON だけ（説明や囲みは付けない）。形：' +
-  '{"kind":"予約票|採血結果|処方箋|領収書|その他","date":"YYYY-MM-DD（和暦は西暦に直す。写っていなければ空）",' +
+  '{"kind":"予約票|採血結果|処方箋|領収書|お薬リスト|その他","date":"YYYY-MM-DD（和暦は西暦に直す。写っていなければ空）",' +
   '"provider":{"name":"病院・薬局の名前","kind":"病院|薬局|歯科"},' +
-  '"appointments":[{"datetime":"YYYY-MM-DD HH:MM","department":"診療科","note":"内容"}],"fee":料金の数字か null,' +
+  '"appointments":[{"datetime":"YYYY-MM-DD HH:MM","department":"診療科","note":"内容"}],"fee":払った額の数字か null,' +
   '"items":[{"name":"項目名","value":"値","unit":"単位","low":基準値の下限か null,"high":基準値の上限か null,"judgement":"高い|低い|なし"}],' +
   '"medicines":["薬の名前"],"qr":{"found":true か false,"text":"QR コードの中身（読めたときだけ）"}}。' +
   'appointments と fee は予約票・領収書のとき（領収書の appointments は空）、items は採血結果のとき、medicines は処方箋のときだけ入れる。' +
+  '金額は「払った額」（領収額合計・負担額）を数字にする。保険分を含めた「合計」（総額）は取らない。' +
+  'お薬リストは kind を「お薬リスト」にし、種類・日付・出し手だけ読む（薬の中身は読まない）。保険調剤明細書は kind を「その他」にする。' +
+  '出し手の名前（病院名・薬局名）は provider.name に必ず入れる。採血結果で値が「—」だけの項目は items に入れない。' +
   '判定は紙に印刷された H（高い）・L（低い）の印に従い、印がなければ「なし」。';
 
 export function buildArgs({ imagePath, model = 'sonnet' }) {
