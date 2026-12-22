@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS images (
   file TEXT NOT NULL,
   uploaded_at TEXT NOT NULL,
   template_id INTEGER REFERENCES templates(id),
-  paper_date TEXT NOT NULL
+  paper_date TEXT NOT NULL,
+  rotate INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS visits (
   id INTEGER PRIMARY KEY,
@@ -90,6 +91,15 @@ export function openDb(dataDir) {
   const db = new DatabaseSync(path.join(dataDir, DB_FILE));
   db.exec('PRAGMA foreign_keys = ON');
   db.exec(SCHEMA);
+  // 以前のデータベースには、写真の回転の列を足す
+  if (
+    !db
+      .prepare('PRAGMA table_info(images)')
+      .all()
+      .some((c) => c.name === 'rotate')
+  ) {
+    db.exec('ALTER TABLE images ADD COLUMN rotate INTEGER NOT NULL DEFAULT 0');
+  }
   return db;
 }
 

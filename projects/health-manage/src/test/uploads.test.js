@@ -88,6 +88,36 @@ test('parseReviewForm：採血の数値は採血結果の紙のときだけ受�
   assert.equal(lab.items[0].judgement, 'なし');
 });
 
+test('回転：読み取った角度で表示し、回転と保存で記録に残り、保存後の画像も同じ向き', async () => {
+  const rotated = { ...apptRead, rotate: 180 };
+  await withApp(
+    { readImage: async () => rotated },
+    async ({ get, request, postForm, upload, dataDir }) => {
+      seedTemplates(dataDir);
+      const a = JSON.parse((await upload(PNG, 'a.png')).text);
+      const page = await get(`/uploads/${a.id}`);
+      assert.match(page.text, /data-rotate="180"/);
+      assert.match(page.text, />回転</);
+      // 回転のボタンが送る角度を記録する
+      const r = await request('POST', `/pending/${a.id}/rotate?deg=270`);
+      assert.equal(JSON.parse(r.text).rotate, 270);
+      assert.match((await get(`/uploads/${a.id}`)).text, /data-rotate="270"/);
+      assert.equal((await request('POST', `/pending/${a.id}/rotate?deg=5`)).status, 200);
+      await request('POST', `/pending/${a.id}/rotate?deg=90`);
+      await postForm(`/uploads/${a.id}/save`, apptForm);
+      const db = openDb(dataDir);
+      assert.equal(db.prepare('SELECT rotate FROM images').get().rotate, 90);
+      db.close();
+      // 保存後：同じ向きで表示、元のファイルは変わらない
+      assert.match((await get('/photos/1')).text, /data-rotate="90"/);
+      assert.equal((await get('/photos/1/file')).buf.equals(PNG), true);
+      await request('POST', '/photos/1/rotate?deg=180');
+      assert.match((await get('/photos/1')).text, /data-rotate="180"/);
+      assert.equal((await request('POST', '/photos/99/rotate?deg=90')).status, 404);
+    },
+  );
+});
+
 test('画像アップロード：何枚も読み取り、確認して保存すると予約・料金が入る', async () => {
   await withApp(
     { readImage: sequence([apptRead, apptRead, { ok: false, error: '時間切れです' }]) },
@@ -125,7 +155,7 @@ test('画像アップロード：何枚も読み取り、確認して保存す�
       assert.equal(count(dataDir, 'appointments'), 1);
       assert.equal(count(dataDir, 'fees'), 1);
       assert.equal(count(dataDir, 'visits'), 1);
-      const photo = await get('/photos/1');
+      const photo = await get('/photos/1/file');
       assert.equal(photo.buf.equals(PNG), true);
       assert.equal((await get(`/pending/${a.id}/photo`)).status, 404);
 

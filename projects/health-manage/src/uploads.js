@@ -10,7 +10,8 @@ import {
   isPendingId,
 } from './pending.js';
 import { PHOTO_DIR } from './db.js';
-import { PHOTO_JS } from './photoview.js';
+import { PHOTO_JS, photoViewer } from './photoview.js';
+import { normalizeRotate } from './reader.js';
 
 // 画面のボタンが動かす小さな script（「画像選択」で選び終えたら、そのまま 1 枚ずつ送って読み取る）
 export const UPLOAD_JS = `
@@ -146,22 +147,72 @@ export function uploadRoutes(ctx) {
       },
     },
     {
-      // 保存した画像（予約・医療費・採血から「元の画像」として開く）
+      // 回転の角度を記録する（保存前の画像。元のファイルは書き換えない）
+      method: 'POST',
+      re: /^\/pending\/([a-f0-9]{16})\/rotate$/,
+      handler: async (_req, _res, { match, url }) => {
+        const rec = isPendingId(match[1]) ? loadPending(ctx.dataDir, match[1]) : null;
+        if (!rec?.read) return { status: 404, text: 'Not Found' };
+        rec.read.rotate = normalizeRotate(url.searchParams.get('deg'));
+        savePending(ctx.dataDir, rec);
+        return send(200, { ok: true, rotate: rec.read.rotate });
+      },
+    },
+    {
+      // 保存した画像を、記録した向きで見せる（予約・医療費・採血から「元の画像」として開く）
       method: 'GET',
       re: /^\/photos\/(\d+)$/,
       handler: async (_req, _res, { match }) => {
-        const db = ctx.openDb();
-        let row;
-        try {
-          row = db.prepare('SELECT file FROM images WHERE id = ?').get(Number(match[1]));
-        } finally {
-          db.close();
-        }
-        if (!row || !/^[\w.-]+$/.test(row.file)) return { status: 404, text: 'Not Found' };
+        const row = savedImage(Number(match[1]));
+        if (!row) return { status: 404, text: 'Not Found' };
+        return ctx.page(
+          '/',
+          '元の画像',
+          photoViewer(
+            `/photos/${match[1]}/file`,
+            '元の画像',
+            row.rotate,
+            `/photos/${match[1]}/rotate`,
+          ),
+          { script: 'photo.js' },
+        );
+      },
+    },
+    {
+      method: 'GET',
+      re: /^\/photos\/(\d+)\/file$/,
+      handler: async (_req, _res, { match }) => {
+        const row = savedImage(Number(match[1]));
+        if (!row) return { status: 404, text: 'Not Found' };
         return imageResult(path.join(ctx.dataDir, PHOTO_DIR, row.file));
       },
     },
+    {
+      method: 'POST',
+      re: /^\/photos\/(\d+)\/rotate$/,
+      handler: async (_req, _res, { match, url }) => {
+        if (!savedImage(Number(match[1]))) return { status: 404, text: 'Not Found' };
+        const rotate = normalizeRotate(url.searchParams.get('deg'));
+        const db = ctx.openDb();
+        try {
+          db.prepare('UPDATE images SET rotate = ? WHERE id = ?').run(rotate, Number(match[1]));
+        } finally {
+          db.close();
+        }
+        return send(200, { ok: true, rotate });
+      },
+    },
   ];
+
+  function savedImage(id) {
+    const db = ctx.openDb();
+    try {
+      const row = db.prepare('SELECT file, rotate FROM images WHERE id = ?').get(id);
+      return row && /^[\w.-]+$/.test(row.file) ? row : null;
+    } finally {
+      db.close();
+    }
+  }
 }
 
 function imageResult(file) {

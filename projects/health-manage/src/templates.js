@@ -244,7 +244,12 @@ export function templateRoutes(ctx) {
           const body =
             stepBar(1, skippedSteps(w)) +
             `<div class="compare">` +
-            photoViewer(`/pending/${rec.id}/photo`, 'アップロードした画像', rec.read?.rotate) +
+            photoViewer(
+              `/pending/${rec.id}/photo`,
+              'アップロードした画像',
+              rec.read?.rotate,
+              `/pending/${rec.id}/rotate`,
+            ) +
             `<div>` +
             formTag(
               `/templates/new/${rec.id}/1`,

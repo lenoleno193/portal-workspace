@@ -6,7 +6,7 @@ import { esc, slashDate } from './views.js';
 import { photoViewer } from './photoview.js';
 import { uploadPicker } from './uploads.js';
 import { readForm, isIsoDate } from './http-util.js';
-import { KINDS, JUDGEMENTS } from './reader.js';
+import { KINDS, JUDGEMENTS, normalizeRotate } from './reader.js';
 import { PHOTO_DIR } from './db.js';
 import {
   listPending,
@@ -96,9 +96,10 @@ export function saveReviewed(db, dataDir, rec, input, template) {
     const imageId = Number(
       db
         .prepare(
-          'INSERT INTO images (file, uploaded_at, template_id, paper_date) VALUES (?, ?, ?, ?)',
+          'INSERT INTO images (file, uploaded_at, template_id, paper_date, rotate) VALUES (?, ?, ?, ?, ?)',
         )
-        .run(photo, rec.uploadedAt, template.id, input.date).lastInsertRowid,
+        .run(photo, rec.uploadedAt, template.id, input.date, normalizeRotate(rec.read?.rotate))
+        .lastInsertRowid,
     );
     const visitId = getOrCreateVisit(db, input.date);
     const saved = { appointments: 0, fee: 0, labs: 0, skipped: 0 };
@@ -253,7 +254,7 @@ export function reviewRoutes(ctx) {
     const body =
       `<p class="sub">${readSummary(rec)}</p>` +
       `<div class="compare">` +
-      photoViewer(`/pending/${rec.id}/photo`, '元の画像', r.rotate) +
+      photoViewer(`/pending/${rec.id}/photo`, '元の画像', r.rotate, `/pending/${rec.id}/rotate`) +
       `<div><form method="post" action="/uploads/${rec.id}/save">` +
       notices.join('') +
       `<div class="card"><label for="kind">紙の種類</label><select id="kind" name="kind">${selectOptions(KINDS, r.kind)}</select>` +

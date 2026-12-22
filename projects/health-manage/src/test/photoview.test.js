@@ -10,6 +10,11 @@ test('photoViewer：大・小のボタンと、回転の角度（正しい値だ
   assert.match(html, />大</);
   assert.match(html, />小</);
   assert.match(photoViewer('/a', '写真', 45), /data-rotate="0"/);
+  assert.match(html, />回転</);
+  assert.doesNotMatch(html, /data-rotate-url/);
+  assert.match(photoViewer('/a', '写真', 0, '/x/rotate'), /data-rotate-url="\/x\/rotate"/);
+  // 横向きのときは枠の縦横を入れ替えて、はみ出さない
+  assert.match(PHOTO_JS, /turned/);
   assert.match(photoViewer('/a', '<b>', 0), /&#60;b&#62;/);
 });
 

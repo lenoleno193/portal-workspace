@@ -118,11 +118,12 @@ export function seed(dataDir) {
         const file = `sample-${name}.png`;
         writeFileSync(path.join(dataDir, PHOTO_DIR, file), PNG);
         return run(
-          'INSERT INTO images (file, uploaded_at, template_id, paper_date) VALUES (?, ?, ?, ?)',
+          'INSERT INTO images (file, uploaded_at, template_id, paper_date, rotate) VALUES (?, ?, ?, ?, ?)',
           file,
           `${date}T12:00:00.000Z`,
           template,
           date,
+          name === 'lab-0' ? 90 : 0,
         );
       };
       const apptImages = DATES.map((d, n) => addImage(`appt-${n}`, apptTemplate, d));

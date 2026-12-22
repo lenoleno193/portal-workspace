@@ -67,6 +67,9 @@ test('seed：画面ぜんぶで使えるサンプルが入る（予約・料金�
     ]) {
       assert.equal((await get(p)).status, 200, p);
     }
+    const db = openDb(dataDir);
+    assert.equal(db.prepare('SELECT COUNT(*) AS c FROM images WHERE rotate = 90').get().c, 1);
+    db.close();
     const costs = await get('/costs');
     assert.match(costs.text, /合計 7,060円/);
     assert.match(costs.text, /歯科/);

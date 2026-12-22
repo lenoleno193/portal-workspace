@@ -42,6 +42,12 @@ function toDateTime(value) {
   return { date, time };
 }
 
+// 写真を正しい向きにするために時計回りに回す角度（0・90・180・270）。読めなければ 0
+export function normalizeRotate(v) {
+  const n = Number(v);
+  return [90, 180, 270].includes(n) ? n : 0;
+}
+
 const DASH_ONLY = /^[\s\-‐‑–—―−ーｰ－]+$/u;
 
 const str = (v) => (v === null || v === undefined ? '' : String(v).trim());
@@ -70,7 +76,7 @@ export function normalizeResult(raw) {
     name: str(raw.provider?.name),
     kind: str(raw.provider?.kind) || '病院',
   };
-  const result = { ok: true, kind, date, provider };
+  const result = { ok: true, kind, date, provider, rotate: normalizeRotate(raw.rotate) };
 
   if (kind === '予約票' || kind === '領収書') {
     const list = Array.isArray(raw.appointments) ? raw.appointments : [];
@@ -123,13 +129,14 @@ export function extractJson(text) {
 const SYSTEM =
   'あなたは、診察の紙（予約票・領収書・採血結果・処方箋・お薬リスト）の写真を読み取る係です。' +
   '写真は横向きやさかさまのことがあります。向きを自分で補って読んでください。' +
+  '写真を正しい向きにするには時計回りに何度回せばよいか（0・90・180・270 のどれか）を rotate に入れる。' +
   '指定された画像ファイルを Read で開き、見えるとおりに読み取ってください。見えないものは作らず、空にします。' +
   '返事は JSON だけ（説明や囲みは付けない）。形：' +
   '{"kind":"予約票|採血結果|処方箋|領収書|お薬リスト|その他","date":"YYYY-MM-DD（和暦は西暦に直す。写っていなければ空）",' +
   '"provider":{"name":"病院・薬局の名前","kind":"病院|薬局|歯科"},' +
   '"appointments":[{"datetime":"YYYY-MM-DD HH:MM","department":"診療科","note":"内容"}],"fee":払った額の数字か null,' +
   '"items":[{"name":"項目名","value":"値","unit":"単位","low":基準値の下限か null,"high":基準値の上限か null,"judgement":"高い|低い|なし"}],' +
-  '"medicines":["薬の名前"],"qr":{"found":true か false,"text":"QR コードの中身（読めたときだけ）"}}。' +
+  '"medicines":["薬の名前"],"rotate":0 か 90 か 180 か 270,"qr":{"found":true か false,"text":"QR コードの中身（読めたときだけ）"}}。' +
   'appointments と fee は予約票・領収書のとき（領収書の appointments は空）、items は採血結果のとき、medicines は処方箋のときだけ入れる。' +
   '金額は「払った額」（領収額合計・負担額）を数字にする。保険分を含めた「合計」（総額）は取らない。' +
   'お薬リストは kind を「お薬リスト」にし、種類・日付・出し手だけ読む（薬の中身は読まない）。保険調剤明細書は kind を「その他」にする。' +

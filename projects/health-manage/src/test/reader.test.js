@@ -12,7 +12,19 @@ import {
   readImage,
   parseDescriptions,
   buildDescribeArgs,
+  normalizeRotate,
 } from '../reader.js';
+
+test('回転の角度：0・90・180・270 だけ受け取り、読み取り結果と指示文に入る', () => {
+  assert.equal(normalizeRotate('180'), 180);
+  assert.equal(normalizeRotate(270), 270);
+  assert.equal(normalizeRotate(45), 0);
+  assert.equal(normalizeRotate(undefined), 0);
+  const raw = { kind: '採血結果', provider: { name: 'テスト病院' }, rotate: 180 };
+  assert.equal(normalizeResult(raw).rotate, 180);
+  assert.equal(normalizeResult({ ...raw, rotate: 'x' }).rotate, 0);
+  assert.match(buildArgs({ imagePath: '/tmp/a.png' }).join(' '), /"rotate":0 か 90/);
+});
 
 test('toIsoDate：和暦を西暦に直す。不正な日付は null', () => {
   assert.equal(toIsoDate('令和8年12月3日'), '2026-12-03');
@@ -38,6 +50,7 @@ test('normalizeResult：予約票は予約と料金、採血結果は項目と�
     kind: '予約票',
     date: '2026-12-03',
     provider: { name: 'テスト病院', kind: '病院' },
+    rotate: 0,
     appointments: [{ date: '2027-01-14', time: '10:30', department: '内科', note: '診察' }],
     fee: 1500,
   });

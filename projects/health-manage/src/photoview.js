@@ -2,15 +2,18 @@
 // スマホは写真を上に固定、PC は左右に並べる。写真は枠の中で拡大・移動でき、ダブルタップで元に戻る
 // 元の写真のファイルは書き換えない（見た目の変形だけ）。rotate は回転の角度（0・90・180・270）
 import { esc } from './views.js';
+import { normalizeRotate } from './reader.js';
 
-// 写真の枠。src は写真の場所
-export function photoViewer(src, alt, rotate = 0) {
-  const deg = [0, 90, 180, 270].includes(Number(rotate)) ? Number(rotate) : 0;
+// 写真の枠。src は写真の場所。rotateUrl があれば、回転のあと角度をそこへ送って記録に残す
+export function photoViewer(src, alt, rotate = 0, rotateUrl = '') {
+  const deg = normalizeRotate(rotate);
+  const url = rotateUrl ? ` data-rotate-url="${esc(rotateUrl)}"` : '';
   return (
-    `<div class="pv" data-size="large" data-rotate="${deg}">` +
+    `<div class="pv" data-size="large" data-rotate="${deg}"${url}>` +
     `<div class="pv-bar"><p class="sub">${esc(alt)}（広げて拡大・ダブルタップで元の大きさ）</p>` +
     `<button type="button" class="sec" data-size-set="large" aria-pressed="true">大</button>` +
-    `<button type="button" class="sec" data-size-set="small" aria-pressed="false">小</button></div>` +
+    `<button type="button" class="sec" data-size-set="small" aria-pressed="false">小</button>` +
+    `<button type="button" class="sec" data-rotate-step>回転</button></div>` +
     `<div class="pv-frame"><img class="pv-img" src="${esc(src)}" alt="${esc(alt)}" draggable="false"></div>` +
     `</div>`
   );
@@ -28,13 +31,19 @@ const clampPan = ${clampPan.toString()};
 document.querySelectorAll('.pv').forEach((pv) => {
   const frame = pv.querySelector('.pv-frame');
   const img = pv.querySelector('.pv-img');
-  const rotate = Number(pv.dataset.rotate) || 0;
   let scale = 1, x = 0, y = 0;
   const apply = () => {
     const w = frame.clientWidth, h = frame.clientHeight;
     scale = Math.min(8, Math.max(1, scale));
     x = clampPan(x, scale, w);
     y = clampPan(y, scale, h);
+    // 横向き（90・270）は、枠の縦横を入れ替えた大きさにして回すので、枠からはみ出さない
+    const rotate = Number(pv.dataset.rotate) || 0;
+    const turned = rotate === 90 || rotate === 270;
+    img.style.width = (turned ? h : w) + 'px';
+    img.style.height = (turned ? w : h) + 'px';
+    img.style.left = (turned ? (w - h) / 2 : 0) + 'px';
+    img.style.top = (turned ? (h - w) / 2 : 0) + 'px';
     img.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ') rotate(' + rotate + 'deg)';
     img.style.transformOrigin = '50% 50%';
   };
@@ -44,6 +53,12 @@ document.querySelectorAll('.pv').forEach((pv) => {
     pv.querySelectorAll('[data-size-set]').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
     apply();
   }));
+  pv.querySelector('[data-rotate-step]').addEventListener('click', () => {
+    const next = ((Number(pv.dataset.rotate) || 0) + 90) % 360;
+    pv.dataset.rotate = String(next);
+    reset();
+    if (pv.dataset.rotateUrl) fetch(pv.dataset.rotateUrl + '?deg=' + next, { method: 'POST' });
+  });
   const pts = new Map();
   let last = null, lastTap = 0;
   const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
@@ -76,5 +91,6 @@ document.querySelectorAll('.pv').forEach((pv) => {
   frame.addEventListener('dblclick', reset);
   frame.addEventListener('wheel', (e) => { e.preventDefault(); scale *= e.deltaY < 0 ? 1.1 : 0.9; apply(); }, { passive: false });
   apply();
+  window.addEventListener('resize', apply);
 });
 `;
