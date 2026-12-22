@@ -2,6 +2,7 @@
 // 使い方：node try-read.js <画像のパス>...   （--describe を付けると、検査項目の意味の説明の案も出す）
 import { readImage, describeItems } from './reader.js';
 import { proposeFields } from './templates.js';
+import { buildSummary } from './try-summary.js';
 
 const args = process.argv.slice(2);
 const describe = args.includes('--describe');
@@ -10,6 +11,7 @@ if (files.length === 0) {
   console.error('使い方：node try-read.js <画像のパス>... [--describe]');
   process.exit(1);
 }
+const results = [];
 for (const file of files) {
   const r = await readImage(file);
   const out = { file: file.split('/').pop(), ...r };
@@ -20,4 +22,6 @@ for (const file of files) {
     }
   }
   console.log(JSON.stringify(out, null, 2));
+  results.push(out);
 }
+console.log(buildSummary(results));
