@@ -6,6 +6,7 @@ import { createLoginChecker } from './portal-login.js';
 import { openDb } from './db.js';
 import { readImage, describeItems } from './reader.js';
 import { SCREENS, layout } from './views.js';
+import { createReadQueue } from './queue.js';
 import { uploadRoutes } from './uploads.js';
 import { reviewRoutes } from './review.js';
 import { templateRoutes } from './templates.js';
@@ -52,6 +53,10 @@ export function createAppServer(options = {}) {
       html: layout({ appTitle: title, heading, currentPath, body, ...extra }),
     }),
   };
+  if (options.dataDir) {
+    ctx.queue = createReadQueue({ dataDir: options.dataDir, readImage: ctx.readImage });
+    ctx.queue.kick(); // 再起動のあと、読み取っていない画像を続きから読む
+  }
   const routes = options.dataDir
     ? [
         ...uploadRoutes(ctx),
@@ -152,11 +157,14 @@ export function createAppServer(options = {}) {
     return send(res, 404, 'Not Found');
   }
 
-  return http.createServer((req, res) => {
+  const server = http.createServer((req, res) => {
     handle(req, res).catch((err) => {
       console.error(err);
       if (!res.headersSent) send(res, 500, 'Internal Server Error');
       else res.end();
     });
   });
+  // 裏の読み取りが全部終わるまで待つ（テスト用）
+  server.readIdle = () => ctx.queue?.idle() ?? Promise.resolve();
+  return server;
 }

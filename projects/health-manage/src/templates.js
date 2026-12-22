@@ -232,6 +232,19 @@ export function templateRoutes(ctx) {
       handler: async (_req, _res, { match }) => {
         const rec = load(match[1]);
         if (!rec) return notFound();
+        if (!rec.read) {
+          // 読み取りは裏で進む。終わるまで待つ画面（自動で開き直す）
+          const failed = Boolean(rec.error);
+          return page(
+            'テンプレート登録',
+            failed
+              ? `<div class="card warn"><p>読み取れませんでした（${esc(rec.error)}）</p></div>` +
+                  `<form method="post" action="/uploads/${rec.id}/retry"><button class="sec" type="submit">再読み取り</button></form> ` +
+                  `<form method="post" action="/uploads/${rec.id}/delete"><button class="danger" type="submit">削除</button></form>`
+              : '<div class="card"><p>読み取り中です。しばらくお待ちください。</p></div>',
+            { refresh: failed ? 0 : 3 },
+          );
+        }
         if (!rec.wizard) {
           rec.wizard = initWizard(rec.read);
           savePending(ctx.dataDir, rec);

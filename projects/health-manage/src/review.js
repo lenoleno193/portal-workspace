@@ -5,6 +5,7 @@ import path from 'node:path';
 import { esc, slashDate } from './views.js';
 import { photoViewer } from './photoview.js';
 import { uploadPicker } from './uploads.js';
+import { pendingStatus } from './queue.js';
 import { readForm, isIsoDate } from './http-util.js';
 import { KINDS, JUDGEMENTS, normalizeRotate } from './reader.js';
 import { PHOTO_DIR } from './db.js';
@@ -86,6 +87,26 @@ export function findDuplicate(db, templateId, date) {
   );
 }
 
+// 採血の項目を、保存するものと、保存しないもの（理由つき）に分ける
+export function planLabs(template, items) {
+  const keep = [];
+  const skipped = [];
+  for (const item of items) {
+    const key = normalizeName(item.name);
+    const field = template.fields.find(
+      (f) => f.column === 'lab_item' && normalizeName(f.name) === key,
+    );
+    if (!field?.labItemId) {
+      skipped.push({ name: item.name, reason: 'テンプレートに項目がありません' });
+    } else if (item.value === '') {
+      skipped.push({ name: item.name, reason: '値が空です' });
+    } else {
+      keep.push({ item, field });
+    }
+  }
+  return { keep, skipped };
+}
+
 // 保存する。画像を写真のフォルダへ移し、通院（同じ日付）にまとめて、予約・料金・検査結果を入れる
 // 失敗したら何も残さず、画像も元の場所へ戻す
 export function saveReviewed(db, dataDir, rec, input, template) {
@@ -102,7 +123,7 @@ export function saveReviewed(db, dataDir, rec, input, template) {
         .lastInsertRowid,
     );
     const visitId = getOrCreateVisit(db, input.date);
-    const saved = { appointments: 0, fee: 0, labs: 0, skipped: 0 };
+    const saved = { appointments: 0, fee: 0, labs: 0, skipped: [] };
 
     if (input.kind === '予約票' && hasField(template, 'appointment_date')) {
       const keepDept = hasField(template, 'department');
@@ -135,15 +156,9 @@ export function saveReviewed(db, dataDir, rec, input, template) {
       saved.fee = 1;
     }
     if (input.kind === '採血結果') {
-      for (const item of input.items) {
-        const key = normalizeName(item.name);
-        const field = template.fields.find(
-          (f) => f.column === 'lab_item' && normalizeName(f.name) === key,
-        );
-        if (!field?.labItemId || item.value === '') {
-          saved.skipped++;
-          continue;
-        }
+      const plan = planLabs(template, input.items);
+      saved.skipped = plan.skipped;
+      for (const { item, field } of plan.keep) {
         db.prepare(
           'INSERT INTO lab_results (visit_id, date, lab_item_id, value, unit, low, high, judgement, image_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
         ).run(
@@ -176,10 +191,10 @@ const selectOptions = (list, selected) =>
     .map((v) => `<option value="${esc(v)}"${v === selected ? ' selected' : ''}>${esc(v)}</option>`)
     .join('');
 
-function readSummary(rec) {
+function readSummary(rec, currentId = null) {
   if (rec.error) return `読み取れませんでした（${esc(rec.error)}）`;
   const r = rec.read;
-  if (!r) return '読み取り中';
+  if (!r) return rec.id === currentId ? '読み取り中' : '待ち';
   return `${esc(r.kind)}${r.date ? `　${esc(slashDate(r.date))}` : '　日付なし'}${
     r.provider?.name ? `　${esc(r.provider.name)}` : ''
   }`;
@@ -283,20 +298,33 @@ export function reviewRoutes(ctx) {
       handler: async (_req, _res, { url }) => {
         const saved = url.searchParams.get('saved');
         const list = listPending(ctx.dataDir, 'upload');
+        const current = ctx.queue.current;
         const rows = list
-          .map(
-            (rec) =>
-              `<a class="row card" href="/uploads/${rec.id}"><strong>${esc(rec.originalName || rec.file)}</strong><br><span class="sub">${readSummary(rec)}</span></a>`,
-          )
+          .map((rec) => {
+            const status = pendingStatus(rec, current);
+            const name = esc(rec.originalName || rec.file);
+            if (status === '読み取り済み') {
+              return `<a class="row card" href="/uploads/${rec.id}"><strong>${name}</strong><br><span class="sub">${status}　${readSummary(rec)}</span></a>`;
+            }
+            if (status === '失敗') {
+              return (
+                `<div class="row card"><strong>${name}</strong><br><span class="sub err">失敗　${esc(rec.error)}</span><br>` +
+                `<form method="post" action="/uploads/${rec.id}/retry" style="display:inline"><button class="sec" type="submit">再読み取り</button></form> ` +
+                `<form method="post" action="/uploads/${rec.id}/delete" style="display:inline"><button class="danger" type="submit">削除</button></form></div>`
+              );
+            }
+            return `<div class="row card"><strong>${name}</strong><br><span class="sub">${status}</span></div>`;
+          })
           .join('');
+        const busy = list.some((r) => !r.read && !r.error);
         const body =
           (saved ? '<div class="card ok"><p>保存しました</p></div>' : '') +
           `<div class="card"><h2>画像アップロード</h2>` +
-          `<p class="sub">何枚でも選べます。順に読み取り、1 枚ずつ確認して保存します。</p>` +
+          `<p class="sub">何枚でも選べます。選んだ画像はすぐ送られ、裏で順に読み取ります。読み取り済みのものから確認して保存します。</p>` +
           uploadPicker('upload') +
           `</div>` +
-          `<h2>確認待ち</h2>${rows || '<div class="card"><p>ありません</p></div>'}`;
-        return page('画像アップロード', body, { script: 'upload.js' });
+          `<h2>一覧</h2>${rows || '<div class="card"><p>ありません</p></div>'}`;
+        return page('画像アップロード', body, { script: 'upload.js', refresh: busy ? 5 : 0 });
       },
     },
     {
@@ -308,11 +336,29 @@ export function reviewRoutes(ctx) {
         if (rec.error || !rec.read) {
           return page(
             '確認',
-            `<div class="card warn"><p>${readSummary(rec)}</p></div>` +
+            `<div class="card warn"><p>${readSummary(rec, ctx.queue.current)}</p></div>` +
+              (rec.error
+                ? `<form method="post" action="/uploads/${rec.id}/retry"><button class="sec" type="submit">再読み取り</button></form> `
+                : '') +
               `<form method="post" action="/uploads/${rec.id}/delete"><button class="danger" type="submit">削除</button></form>`,
+            { refresh: rec.error ? 0 : 5 },
           );
         }
         return withDb((db) => reviewPage(db, rec));
+      },
+    },
+    {
+      method: 'POST',
+      re: /^\/uploads\/([a-f0-9]{16})\/retry$/,
+      handler: async (_req, _res, { match }) => {
+        const rec = load(match[1]);
+        if (!rec) return notFound();
+        if (rec.error) {
+          rec.error = '';
+          savePending(ctx.dataDir, rec);
+          ctx.queue.kick();
+        }
+        return { redirect: rec.purpose === 'template' ? `/templates/new/${rec.id}` : '/uploads' };
       },
     },
     {
@@ -345,7 +391,17 @@ export function reviewRoutes(ctx) {
             };
           }
           const template = r.provider.name ? findTemplate(db, r.provider.name, r.kind) : null;
-          if (!template) return { redirect: `/uploads/${rec.id}` };
+          if (!template) {
+            return {
+              ...reviewPage(
+                db,
+                rec,
+                'テンプレートが未登録です。テンプレート登録を先に行ってください。',
+                force,
+              ),
+              status: 409,
+            };
+          }
           if (findDuplicate(db, template.id, r.date) && !force) {
             return {
               ...reviewPage(
@@ -356,11 +412,38 @@ export function reviewRoutes(ctx) {
               status: 409,
             };
           }
-          saveReviewed(db, ctx.dataDir, rec, r, template);
+          if (r.kind === '採血結果' && r.items.length > 0) {
+            const plan = planLabs(template, r.items);
+            if (plan.keep.length === 0) {
+              const list = plan.skipped.map((s) => `${s.name || '（名前なし）'}：${s.reason}`);
+              return {
+                ...reviewPage(
+                  db,
+                  rec,
+                  `保存できる項目がなかったため、保存しませんでした。${list.join('、')}。テンプレートに項目を足してください。`,
+                  force,
+                ),
+                status: 400,
+              };
+            }
+          }
+          const saved = saveReviewed(db, ctx.dataDir, rec, r, template);
           // 保存が済んだので記録を消す（画像は写真のフォルダへ移っている）
           deletePending(ctx.dataDir, rec);
           const next = listPending(ctx.dataDir, 'upload').find((p) => p.read);
-          return { redirect: next ? `/uploads/${next.id}` : '/uploads?saved=1' };
+          const nextUrl = next ? `/uploads/${next.id}` : '/uploads?saved=1';
+          if (saved.skipped.length === 0) return { redirect: nextUrl };
+          const lines = saved.skipped
+            .map((s) => `<li>${esc(s.name || '（名前なし）')}：${esc(s.reason)}</li>`)
+            .join('');
+          return page(
+            '保存しました',
+            `<div class="card ok"><p>保存した項目：${saved.labs} 件</p></div>` +
+              `<div class="card warn"><p>保存しなかった項目：${saved.skipped.length} 件</p><ul>${lines}</ul>` +
+              '<p>テンプレートに項目を足すと、次から保存できます。</p>' +
+              '<a class="btn sec" href="/templates">テンプレート</a></div>' +
+              `<a class="btn" href="${nextUrl}">次へ</a>`,
+          );
         });
       },
     },

@@ -1,6 +1,6 @@
 // 画面のテスト用の道具：偽のポータル・一時のデータ置き場・偽の読み取りで、アプリを立てる
 import http from 'node:http';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createAppServer } from '../app.js';
@@ -68,13 +68,26 @@ export async function withApp(options, fn) {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     });
   };
-  const upload = (bytes, name = 'x.png', purpose = 'upload') =>
+  // 送るだけ（読み取りは裏で進む）
+  const send = (bytes, name = 'x.png', purpose = 'upload') =>
     request('POST', `/api/pending?purpose=${purpose}`, {
       body: bytes,
       headers: { 'X-File-Name': encodeURIComponent(name) },
     });
+  // 送って、裏の読み取りが終わるまで待ち、読み取りの結果（ok・error）を返事に足す
+  const upload = async (bytes, name, purpose) => {
+    const res = await send(bytes, name, purpose);
+    await app.readIdle();
+    const data = JSON.parse(res.text);
+    if (data.id) {
+      const rec = JSON.parse(await readFile(path.join(dataDir, 'pending', `${data.id}.json`)));
+      data.ok = Boolean(rec.read);
+      data.error = rec.error;
+    }
+    return { ...res, text: JSON.stringify(data) };
+  };
   try {
-    await fn({ get, request, postForm, upload, dataDir, port });
+    await fn({ get, request, postForm, upload, send, dataDir, port, app });
   } finally {
     await close(app);
     await close(portal);

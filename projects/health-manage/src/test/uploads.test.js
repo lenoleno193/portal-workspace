@@ -219,7 +219,8 @@ test('画像アップロード：登録のない紙は、その場でテンプ�
       date: '2026-12-05',
       fee: '640',
     });
-    assert.equal(tryNow.location, `/uploads/${a.id}`);
+    assert.equal(tryNow.status, 409);
+    assert.match(tryNow.text, /テンプレートが未登録です。テンプレート登録を先に行ってください/);
     assert.equal(count(dataDir, 'images'), 0);
 
     // テンプレート登録（料金だけの紙は 3・4 を飛ばす）

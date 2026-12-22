@@ -52,7 +52,7 @@ if (form) {
     const ids = [];
     for (const { file, note, problem } of items) {
       if (problem) continue;
-      note.textContent = file.name + '：アップロード中・読み取り中…';
+      note.textContent = file.name + '：アップロード中…';
       try {
         const res = await fetch('/api/pending?purpose=' + purpose, {
           method: 'POST',
@@ -60,7 +60,7 @@ if (form) {
           body: file,
         });
         const data = await res.json();
-        note.textContent = file.name + '：' + (data.ok ? '読み取りました' : data.error);
+        note.textContent = file.name + '：' + (data.ok ? '送りました' : data.error);
         if (!data.ok) note.className = 'err';
         if (data.id) ids.push(data.id);
       } catch {
@@ -129,11 +129,8 @@ export function uploadRoutes(ctx) {
           purpose: url.searchParams.get('purpose'),
           now: ctx.now(),
         });
-        const result = await ctx.readImage(pendingImagePath(ctx.dataDir, rec));
-        if (result.ok) rec.read = result;
-        else rec.error = result.error;
-        savePending(ctx.dataDir, rec);
-        return send(200, { ok: result.ok, id: rec.id, error: result.ok ? '' : result.error });
+        ctx.queue.kick();
+        return send(200, { ok: true, id: rec.id });
       },
     },
     {

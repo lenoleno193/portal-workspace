@@ -62,7 +62,14 @@ nav a[aria-current] { color: #1f7a5c; font-weight: 700; background: #e3f4ee; }
 `;
 
 // 枠。currentPath はメニューで強調する画面（無ければ null）。script は /xxx.js の名前
-export function layout({ appTitle, heading, currentPath = null, body, script = null }) {
+export function layout({
+  appTitle,
+  heading,
+  currentPath = null,
+  body,
+  script = null,
+  refresh = 0,
+}) {
   const nav = SCREENS.map(
     (s) =>
       `<a href="${s.path}"${s.path === currentPath ? ' aria-current="page"' : ''}>${esc(s.name)}</a>`,
@@ -72,7 +79,7 @@ export function layout({ appTitle, heading, currentPath = null, body, script = n
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(heading)} - ${esc(appTitle)}</title>
+${refresh ? `<meta http-equiv="refresh" content="${Number(refresh)}">\n` : ''}<title>${esc(heading)} - ${esc(appTitle)}</title>
 <style>${CSS}</style>
 </head>
 <body>
