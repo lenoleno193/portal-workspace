@@ -20,6 +20,10 @@ h2 { font-size: 1.1rem; margin: 20px 0 8px; }
 .card.warn { background: #fef3e2; border: 1px solid #b45309; }
 .card.ok { background: #e3f4ee; }
 .sub { color: #52606d; font-size: 0.85rem; }
+.med summary { cursor: pointer; line-height: 1.7; }
+.med-body { margin-top: 8px; border-top: 1px solid #d9e2ec; font-size: 1rem; line-height: 1.8; }
+.med-body h3 { font-size: 0.9rem; color: #52606d; margin: 12px 0 2px; }
+.med-body p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .big { font-size: 1.2rem; font-weight: 700; }
 .badge { display: inline-block; padding: 0 8px; border-radius: 99px; font-size: 0.85rem; font-weight: 700; background: #fde7c8; color: #b45309; }
 a.btn, button { display: inline-block; padding: 8px 16px; border: 0; border-radius: 8px; background: #1f7a5c; color: #fff; font-size: 1rem; text-decoration: none; cursor: pointer; }

@@ -53,6 +53,11 @@ const MANUAL_APPOINTMENTS = [
 ];
 const MANUAL_FEES = [{ date: '2026-12-10', provider: 2, amount: 3000 }];
 
+// 注意事項（作り物。長い文の見え方も確かめられるよう、1 つは長めにしてある）
+const CAUTION_A =
+  'めまい・ふらつきが出ることがあります。高いところでの作業や車の運転は注意してください。自己判断でやめず、気になる症状があれば医師か薬剤師に相談してください。';
+const CAUTION_B = '筋肉の痛み、だるさ、尿の色の変化があるときは、すぐに受診してください。';
+
 // お薬リスト（薬局）。紙の日付ごとに、薬と処方元（作り物）
 export const MEDICINE_LISTS = [
   {
@@ -65,6 +70,7 @@ export const MEDICINE_LISTS = [
         usage: '1 日 1 回 朝食後',
         days: '28 日分',
         effect: '血圧を下げる薬です',
+        caution: CAUTION_A,
       },
       {
         name: 'テスト配合錠',
@@ -72,6 +78,7 @@ export const MEDICINE_LISTS = [
         usage: '1 日 1 回 夕食後',
         days: '28 日分',
         effect: 'コレステロールを下げる薬です',
+        caution: CAUTION_B,
       },
     ],
   },
@@ -85,6 +92,7 @@ export const MEDICINE_LISTS = [
         usage: '1 日 1 回 朝食後',
         days: '28 日分',
         effect: '血圧を下げる薬です',
+        caution: CAUTION_A,
       },
       {
         name: 'テスト配合錠',
@@ -92,6 +100,7 @@ export const MEDICINE_LISTS = [
         usage: '1 日 1 回 夕食後',
         days: '28 日分',
         effect: 'コレステロールを下げる薬です',
+        caution: CAUTION_B,
       },
       {
         name: 'ダミー整腸薬',
@@ -99,6 +108,7 @@ export const MEDICINE_LISTS = [
         usage: '1 日 3 回 毎食後',
         days: '14 日分',
         effect: 'おなかの調子を整える薬です',
+        caution: '抗生物質と一緒に飲むときは、医師か薬剤師の指示に従ってください。',
       },
     ],
   },
@@ -187,7 +197,7 @@ export function seed(dataDir) {
         const imageId = addImage(`medicine-${n}`, medicineTemplate, list.date);
         for (const m of list.medicines) {
           run(
-            'INSERT INTO medicines (visit_id, date, provider_id, prescriber, name, dose, usage, days, effect, image_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO medicines (visit_id, date, provider_id, prescriber, name, dose, usage, days, effect, caution, image_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             visitOf(list.date),
             list.date,
             providerIds[1],
@@ -197,6 +207,7 @@ export function seed(dataDir) {
             m.usage,
             m.days,
             m.effect,
+            m.caution,
             imageId,
           );
         }

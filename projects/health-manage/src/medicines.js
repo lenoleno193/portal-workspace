@@ -10,7 +10,7 @@ export const PAPER_KIND = 'お薬リスト';
 // 1 枚の画像の薬を入れる（名前のないものは入れない）。入れた件数を返す
 export function insertMedicines(db, { visitId, date, providerId, prescriber, imageId }, list) {
   const stmt = db.prepare(
-    'INSERT INTO medicines (visit_id, date, provider_id, prescriber, name, dose, usage, days, effect, image_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO medicines (visit_id, date, provider_id, prescriber, name, dose, usage, days, effect, caution, image_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   let n = 0;
   for (const m of list) {
@@ -25,6 +25,7 @@ export function insertMedicines(db, { visitId, date, providerId, prescriber, ima
       m.usage ?? '',
       m.days ?? '',
       m.effect ?? '',
+      m.caution ?? '',
       imageId,
     );
     n++;
@@ -44,7 +45,7 @@ export function latestMedicineList(db) {
   if (!head) return null;
   const items = db
     .prepare(
-      'SELECT id, name, dose, usage, days, effect FROM medicines WHERE image_id IS ? ORDER BY id',
+      'SELECT id, name, dose, usage, days, effect, caution FROM medicines WHERE image_id IS ? ORDER BY id',
     )
     .all(head.image_id)
     .map((r) => ({ ...r }));
@@ -135,9 +136,10 @@ export function medicineRoutes(ctx) {
             ? latest.items
                 .map(
                   (m) =>
-                    `<div class="card"><strong>${esc(m.name)}</strong>${m.dose ? `　${esc(m.dose)}` : ''}` +
-                    `${m.usage ? `<br>${esc(m.usage)}` : ''}${m.days ? `　<span class="sub">${esc(m.days)}</span>` : ''}` +
-                    `${m.effect ? `<br><span class="sub">${esc(m.effect)}</span>` : ''}</div>`,
+                    `<details class="card med"><summary><strong>${esc(m.name)}</strong>${m.dose ? `　${esc(m.dose)}` : ''}` +
+                    `${m.usage ? `<br>${esc(m.usage)}` : ''}${m.days ? `　<span class="sub">${esc(m.days)}</span>` : ''}</summary>` +
+                    `<div class="med-body"><h3>効き目</h3><p>${m.effect ? esc(m.effect) : '—'}</p>` +
+                    `<h3>注意事項</h3><p>${m.caution ? esc(m.caution) : '—'}</p></div></details>`,
                 )
                 .join('')
             : '<div class="card"><p>まだ薬がありません</p></div>';

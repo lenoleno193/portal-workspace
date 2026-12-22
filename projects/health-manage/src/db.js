@@ -92,6 +92,7 @@ CREATE TABLE IF NOT EXISTS medicines (
   usage TEXT NOT NULL DEFAULT '',
   days TEXT NOT NULL DEFAULT '',
   effect TEXT NOT NULL DEFAULT '',
+  caution TEXT NOT NULL DEFAULT '',
   image_id INTEGER REFERENCES images(id)
 );
 CREATE INDEX IF NOT EXISTS idx_medicines_image ON medicines(image_id);
@@ -114,6 +115,15 @@ export function openDb(dataDir) {
       .some((c) => c.name === 'rotate')
   ) {
     db.exec('ALTER TABLE images ADD COLUMN rotate INTEGER NOT NULL DEFAULT 0');
+  }
+  // 以前のデータベースには、薬の注意事項の列を足す
+  if (
+    !db
+      .prepare('PRAGMA table_info(medicines)')
+      .all()
+      .some((c) => c.name === 'caution')
+  ) {
+    db.exec("ALTER TABLE medicines ADD COLUMN caution TEXT NOT NULL DEFAULT ''");
   }
   return db;
 }

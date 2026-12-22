@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openDb } from '../db.js';
+import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { openDb, DB_FILE } from '../db.js';
 import { normalizeResult, normalizeMedicines, buildArgs } from '../reader.js';
 import { parseReviewForm } from '../review.js';
 import { seed, MEDICINE_LISTS } from '../seed.js';
@@ -14,6 +16,7 @@ const med = (name, extra = {}) => ({
   usage: '1 日 1 回 夕食後',
   days: '28 日分',
   effect: '作り物の効き目',
+  caution: '作り物の注意事項',
   ...extra,
 });
 
@@ -34,7 +37,13 @@ test('normalizeResult：お薬リストは薬ごとに読み、処方元も持�
     date: '2026-12-03',
     provider: { name: 'テスト薬局', kind: '薬局' },
     prescriber: ' テスト病院 内科 ',
-    medicines: [med('A 錠'), med('B 錠', { effect: '' }), med('A 錠'), { name: '' }, null],
+    medicines: [
+      med('A 錠'),
+      med('B 錠', { effect: '', caution: undefined }),
+      med('A 錠'),
+      { name: '' },
+      null,
+    ],
   });
   assert.equal(r.prescriber, 'テスト病院 内科');
   assert.deepEqual(
@@ -43,6 +52,8 @@ test('normalizeResult：お薬リストは薬ごとに読み、処方元も持�
   );
   assert.equal(r.medicines[1].effect, '');
   assert.equal(r.medicines[0].usage, '1 日 1 回 夕食後');
+  assert.equal(r.medicines[0].caution, '作り物の注意事項');
+  assert.equal(r.medicines[1].caution, '');
 });
 
 test('normalizeMedicines：量や飲み方が違えば別の薬。配列でなければ空', () => {
@@ -60,6 +71,7 @@ test('buildArgs：お薬リストの読み方（全ページ・効き目は紙�
   const sys = args[args.indexOf('--append-system-prompt') + 1];
   assert.ok(sys.includes('2 ページ'));
   assert.ok(sys.includes('作り足さない'));
+  assert.ok(sys.includes('caution'));
   assert.ok(sys.includes('処方箋と保険調剤明細書は薬の中身を読まない'));
 });
 
@@ -74,17 +86,20 @@ test('parseReviewForm：お薬リストの薬と処方元を読む。ほかの�
     ['m_usage', '朝'],
     ['m_days', '7 日分'],
     ['m_effect', '効く'],
+    ['m_caution', '眠くなる'],
     ['m_name', ''],
     ['m_dose', ''],
     ['m_usage', ''],
     ['m_days', ''],
     ['m_effect', ''],
+    ['m_caution', ''],
   ]) {
     form.append(k, v);
   }
   const r = parseReviewForm(form, { kind: 'お薬リスト' });
   assert.equal(r.medicines.length, 1);
   assert.equal(r.medicines[0].effect, '効く');
+  assert.equal(r.medicines[0].caution, '眠くなる');
   assert.equal(r.prescriber, 'テスト病院');
   form.set('kind', '処方箋');
   assert.deepEqual(parseReviewForm(form, { kind: '処方箋' }).medicines, []);
@@ -105,6 +120,11 @@ test('seed：薬のサンプルが入り、画面「薬」に一番新しいお�
     assert.match(page.text, /aria-current="page">薬</);
     for (const m of newest.medicines) assert.ok(page.text.includes(m.name));
     assert.ok(page.text.includes(newest.medicines[0].effect));
+    for (const m of newest.medicines) assert.ok(page.text.includes(m.caution));
+    assert.equal(
+      (page.text.match(/<details class="card med">/g) ?? []).length,
+      newest.medicines.length,
+    );
     assert.ok(page.text.includes('サンプル薬局'));
     assert.ok(page.text.includes(newest.prescriber));
     assert.match(page.text, new RegExp(`href="/photos/${latest.image_id}"`));
@@ -144,17 +164,20 @@ test('画像アップロード：お薬リストを見比べて直して保存�
       m_usage: ['1 日 2 回', '就寝前'],
       m_days: ['14 日分', '14 日分'],
       m_effect: ['直した効き目', ''],
+      m_caution: ['直した注意事項', ''],
     });
     assert.equal(res.location, '/uploads?saved=1');
     const db = openDb(dataDir);
-    const rows = db.prepare('SELECT name, dose, effect, image_id, visit_id FROM medicines').all();
+    const rows = db
+      .prepare('SELECT name, dose, effect, caution, image_id, visit_id FROM medicines')
+      .all();
     const visit = db.prepare('SELECT id FROM visits WHERE date = ?').get('2026-12-03');
     db.close();
     assert.deepEqual(
-      rows.map((r) => [r.name, r.dose, r.effect]),
+      rows.map((r) => [r.name, r.dose, r.effect, r.caution]),
       [
-        ['A 錠', '2 錠', '直した効き目'],
-        ['C 錠', '1 錠', ''],
+        ['A 錠', '2 錠', '直した効き目', '直した注意事項'],
+        ['C 錠', '1 錠', '', ''],
       ],
     );
     assert.equal(rows[0].image_id, 1);
@@ -232,9 +255,27 @@ test('再読み取り（コマンド）：薬のない保存済みお薬リス�
     const r = await rereadMedicineImage(db, dataDir, imageId, async () => listRead([med('A 錠')]));
     assert.deepEqual(r, { ok: true, count: 1 });
     assert.equal(db.prepare('SELECT COUNT(*) AS c FROM medicines').get().c, 1);
+    assert.equal(db.prepare('SELECT caution FROM medicines').get().caution, '作り物の注意事項');
     db.close();
     const lines = await rereadAll(dataDir, [], async () => listRead([med('A 錠'), med('B 錠')]));
     assert.equal(lines.length, MEDICINE_LISTS.length);
     assert.ok(lines.every((l) => l.includes('薬 2 件')));
+  });
+});
+
+test('openDb：注意事項の列がない以前のデータベースにも列を足す', async () => {
+  await withApp({}, async ({ dataDir }) => {
+    openDb(dataDir).close();
+    const raw = new DatabaseSync(path.join(dataDir, DB_FILE));
+    raw.exec('ALTER TABLE medicines DROP COLUMN caution');
+    raw.close();
+    const db = openDb(dataDir);
+    assert.ok(
+      db
+        .prepare('PRAGMA table_info(medicines)')
+        .all()
+        .some((c) => c.name === 'caution'),
+    );
+    db.close();
   });
 });
