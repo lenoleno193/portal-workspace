@@ -12,6 +12,7 @@ import { backup } from './backup.js';
 
 // 子から先に消す順（外部キーのため）
 const DELETE_ORDER = [
+  'medicines',
   'lab_results',
   'fees',
   'appointments',

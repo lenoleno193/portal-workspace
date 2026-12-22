@@ -18,7 +18,7 @@ const withDir = async (fn) => {
 const insertProvider = (db, name) =>
   db.prepare('INSERT INTO providers (name, kind) VALUES (?, ?)').run(name, '病院');
 
-test('起動で、データベースと写真のフォルダと 8 つの表ができる。2 回目も平気', () =>
+test('起動で、データベースと写真のフォルダと 9 つの表ができる。2 回目も平気', () =>
   withDir(async (dir) => {
     openDb(dir).close();
     const db = openDb(dir);
@@ -28,7 +28,7 @@ test('起動で、データベースと写真のフォルダと 8 つの表が�
       .map((r) => r.name);
     db.close();
     for (const t of TABLES) assert.ok(names.includes(t), t);
-    assert.equal(TABLES.length, 8);
+    assert.equal(TABLES.length, 9);
     assert.ok((await stat(path.join(dir, DB_FILE))).isFile());
     assert.ok((await stat(path.join(dir, PHOTO_DIR))).isDirectory());
   }));

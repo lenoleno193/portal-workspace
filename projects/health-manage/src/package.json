@@ -13,6 +13,7 @@
     "backup": "node backup.js",
     "restore": "node restore.js",
     "reset": "node reset.js",
+    "reread-medicines": "node reread-medicines.js",
     "dedupe": "node dedupe-appointments.js",
     "test": "node --test \"test/*.test.js\"",
     "lint": "eslint . && prettier --check ."

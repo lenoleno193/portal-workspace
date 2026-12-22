@@ -41,6 +41,7 @@ export function plan(db) {
     );
   const appointments = byProviderOrImage('appointments');
   const fees = byProviderOrImage('fees');
+  const medicines = byProviderOrImage('medicines');
 
   // 採血結果：作り物の画像につながるもの、または作り物の項目・日付・値がそのまま一致するもの
   const labSet = new Set(
@@ -91,6 +92,7 @@ export function plan(db) {
     ['appointments', appointments],
     ['fees', fees],
     ['lab_results', labResults],
+    ['medicines', medicines],
   ]) {
     for (const r of rows(db, `SELECT visit_id FROM ${table} WHERE id IN (${marks(ids)})`, ...ids)) {
       if (r.visit_id !== null) visitCandidates.add(r.visit_id);
@@ -102,6 +104,7 @@ export function plan(db) {
     images,
     appointments,
     fees,
+    medicines,
     labResults,
     labItems,
     keptItems: sampleItems.length - labItems.length,
@@ -111,13 +114,22 @@ export function plan(db) {
 
 // 消した後に空になる通院（予約・料金・採血結果のどれも残らないもの）
 function emptyVisits(db, p) {
-  const gone = { appointments: p.appointments, fees: p.fees, lab_results: p.labResults };
+  const gone = {
+    appointments: p.appointments,
+    fees: p.fees,
+    lab_results: p.labResults,
+    medicines: p.medicines,
+  };
   const remains = (table, visit) =>
     rows(db, `SELECT id FROM ${table} WHERE visit_id = ?`, visit).some(
       (r) => !gone[table].includes(r.id),
     );
   return p.visitCandidates.filter(
-    (v) => !remains('appointments', v) && !remains('fees', v) && !remains('lab_results', v),
+    (v) =>
+      !remains('appointments', v) &&
+      !remains('fees', v) &&
+      !remains('lab_results', v) &&
+      !remains('medicines', v),
   );
 }
 
@@ -130,6 +142,7 @@ export function summarize(db) {
     '画像の記録（写真のファイルは消さない）': p.images.length,
     予約: p.appointments.length,
     料金: p.fees.length,
+    薬: p.medicines.length,
     採血結果: p.labResults.length,
     検査項目: p.labItems.length,
     '残す検査項目（本物が使用）': p.keptItems,
@@ -147,6 +160,7 @@ export function removeSample(db) {
   try {
     const p = plan(db);
     const visits = emptyVisits(db, p);
+    del(db, 'medicines', p.medicines);
     del(db, 'lab_results', p.labResults);
     del(db, 'fees', p.fees);
     del(db, 'appointments', p.appointments);

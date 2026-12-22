@@ -24,6 +24,7 @@ export const COLUMNS = {
   note: '内容',
   fee: '料金',
   lab_item: '検査項目',
+  medicine: '薬',
 };
 
 // 紙の読み取り結果から、紙にある項目の候補を出す
@@ -37,6 +38,7 @@ export function proposeFields(read, paperKind = read.kind) {
     return fields;
   }
   if (paperKind === '領収書') return [{ name: '料金', column: 'fee' }];
+  if (paperKind === 'お薬リスト') return [{ name: '薬', column: 'medicine' }];
   if (paperKind === '採血結果') {
     return (read.items ?? [])
       .filter((i) => i.name)

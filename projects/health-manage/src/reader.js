@@ -106,9 +106,37 @@ export function normalizeResult(raw) {
       .filter((i) => !DASH_ONLY.test(i.value));
   }
   if (kind === '処方箋') {
-    result.medicines = (Array.isArray(raw.medicines) ? raw.medicines : []).map(str);
+    // 処方箋からは薬を保存しない（名前だけ控える）
+    result.medicines = (Array.isArray(raw.medicines) ? raw.medicines : []).map((m) =>
+      typeof m === 'object' && m ? str(m.name) : str(m),
+    );
+  }
+  if (kind === 'お薬リスト') {
+    result.prescriber = str(raw.prescriber);
+    result.medicines = normalizeMedicines(raw.medicines);
   }
   return result;
+}
+
+// お薬リストの薬。名前のないものは捨て、2 ページに同じ薬が重なって写っていたら 1 つにする
+export function normalizeMedicines(list) {
+  const seen = new Set();
+  const out = [];
+  for (const m of Array.isArray(list) ? list : []) {
+    const med = {
+      name: str(m?.name),
+      dose: str(m?.dose),
+      usage: str(m?.usage),
+      days: str(m?.days),
+      effect: str(m?.effect),
+    };
+    if (!med.name) continue;
+    const key = [med.name, med.dose, med.usage].map((v) => v.normalize('NFKC')).join('\n');
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(med);
+  }
+  return out;
 }
 
 // 返事の文章から JSON を 1 つ取り出す（コードの囲みや前置きがあっても拾う）
@@ -136,10 +164,15 @@ const SYSTEM =
   '"provider":{"name":"病院・薬局の名前","kind":"病院|薬局|歯科"},' +
   '"appointments":[{"datetime":"YYYY-MM-DD HH:MM","department":"診療科","note":"内容"}],"fee":払った額の数字か null,' +
   '"items":[{"name":"項目名","value":"値","unit":"単位","low":基準値の下限か null,"high":基準値の上限か null,"judgement":"高い|低い|なし"}],' +
-  '"medicines":["薬の名前"],"rotate":0 か 90 か 180 か 270,"qr":{"found":true か false,"text":"QR コードの中身（読めたときだけ）"}}。' +
-  'appointments と fee は予約票・領収書のとき（領収書の appointments は空）、items は採血結果のとき、medicines は処方箋のときだけ入れる。' +
+  '"prescriber":"処方元（病院・診療科。お薬リストのときだけ）",' +
+  '"medicines":[処方箋のときは薬の名前の文字列。お薬リストのときは {"name":"薬の名前","dose":"1 回の量","usage":"飲み方（例：1 日 1 回 夕食後）","days":"日数","effect":"効き目"}],"rotate":0 か 90 か 180 か 270,"qr":{"found":true か false,"text":"QR コードの中身（読めたときだけ）"}}。' +
+  'appointments と fee は予約票・領収書のとき（領収書の appointments は空）、items は採血結果のとき、medicines は処方箋・お薬リストのときだけ入れる。' +
   '金額は「払った額」（領収額合計・負担額）を数字にする。保険分を含めた「合計」（総額）は取らない。' +
-  'お薬リストは kind を「お薬リスト」にし、種類・日付・出し手だけ読む（薬の中身は読まない）。保険調剤明細書は kind を「その他」にする。' +
+  'お薬リストは kind を「お薬リスト」にし、薬ごとに name・dose・usage・days・effect を読む。' +
+  'お薬リストは 2 ページ以上に分かれることがあり、1 枚の写真に 2 ページが写っていることもある。写っているページの薬を全部読む（同じ薬を二重に入れない）。' +
+  'effect（効き目）は紙に書いてあるとおりの文を写し、書いていなければ空にする。作り足さない。' +
+  'provider は薬局、prescriber は処方元（病院・診療科）、date は紙の日付。' +
+  '処方箋と保険調剤明細書は薬の中身を読まない（保険調剤明細書は kind を「その他」にする）。' +
   '出し手の名前（病院名・薬局名）は provider.name に必ず入れる。採血結果で値が「—」だけの項目は items に入れない。' +
   '判定は紙に印刷された H（高い）・L（低い）の印に従い、印がなければ「なし」。';
 

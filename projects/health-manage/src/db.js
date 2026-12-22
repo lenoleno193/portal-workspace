@@ -17,6 +17,7 @@ export const TABLES = [
   'fees',
   'lab_items',
   'lab_results',
+  'medicines',
 ];
 
 const SCHEMA = `
@@ -80,6 +81,20 @@ CREATE TABLE IF NOT EXISTS lab_results (
   judgement TEXT NOT NULL DEFAULT 'なし' CHECK (judgement IN ('高い', '低い', 'なし')),
   image_id INTEGER REFERENCES images(id)
 );
+CREATE TABLE IF NOT EXISTS medicines (
+  id INTEGER PRIMARY KEY,
+  visit_id INTEGER REFERENCES visits(id),
+  date TEXT NOT NULL,
+  provider_id INTEGER NOT NULL REFERENCES providers(id),
+  prescriber TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL,
+  dose TEXT NOT NULL DEFAULT '',
+  usage TEXT NOT NULL DEFAULT '',
+  days TEXT NOT NULL DEFAULT '',
+  effect TEXT NOT NULL DEFAULT '',
+  image_id INTEGER REFERENCES images(id)
+);
+CREATE INDEX IF NOT EXISTS idx_medicines_image ON medicines(image_id);
 CREATE INDEX IF NOT EXISTS idx_appointments_date ON appointments(date);
 CREATE INDEX IF NOT EXISTS idx_fees_date ON fees(date);
 CREATE INDEX IF NOT EXISTS idx_lab_results_item_date ON lab_results(lab_item_id, date);

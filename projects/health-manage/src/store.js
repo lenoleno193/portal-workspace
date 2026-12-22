@@ -143,7 +143,8 @@ export function deleteEmptyVisits(db) {
   db.exec(
     `DELETE FROM visits WHERE id NOT IN (SELECT visit_id FROM appointments WHERE visit_id IS NOT NULL)
        AND id NOT IN (SELECT visit_id FROM fees WHERE visit_id IS NOT NULL)
-       AND id NOT IN (SELECT visit_id FROM lab_results WHERE visit_id IS NOT NULL)`,
+       AND id NOT IN (SELECT visit_id FROM lab_results WHERE visit_id IS NOT NULL)
+       AND id NOT IN (SELECT visit_id FROM medicines WHERE visit_id IS NOT NULL)`,
   );
 }
 

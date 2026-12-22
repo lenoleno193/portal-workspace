@@ -53,6 +53,57 @@ const MANUAL_APPOINTMENTS = [
 ];
 const MANUAL_FEES = [{ date: '2026-12-10', provider: 2, amount: 3000 }];
 
+// お薬リスト（薬局）。紙の日付ごとに、薬と処方元（作り物）
+export const MEDICINE_LISTS = [
+  {
+    date: '2026-11-05',
+    prescriber: 'サンプル総合病院 内科',
+    medicines: [
+      {
+        name: 'サンプル錠 5mg',
+        dose: '1 錠',
+        usage: '1 日 1 回 朝食後',
+        days: '28 日分',
+        effect: '血圧を下げる薬です',
+      },
+      {
+        name: 'テスト配合錠',
+        dose: '1 錠',
+        usage: '1 日 1 回 夕食後',
+        days: '28 日分',
+        effect: 'コレステロールを下げる薬です',
+      },
+    ],
+  },
+  {
+    date: '2026-12-03',
+    prescriber: 'サンプル総合病院 内科',
+    medicines: [
+      {
+        name: 'サンプル錠 5mg',
+        dose: '1 錠',
+        usage: '1 日 1 回 朝食後',
+        days: '28 日分',
+        effect: '血圧を下げる薬です',
+      },
+      {
+        name: 'テスト配合錠',
+        dose: '1 錠',
+        usage: '1 日 1 回 夕食後',
+        days: '28 日分',
+        effect: 'コレステロールを下げる薬です',
+      },
+      {
+        name: 'ダミー整腸薬',
+        dose: '1 包',
+        usage: '1 日 3 回 毎食後',
+        days: '14 日分',
+        effect: 'おなかの調子を整える薬です',
+      },
+    ],
+  },
+];
+
 const judge = (v, low, high) => (v > high ? '高い' : v < low ? '低い' : 'なし');
 
 // サンプルを入れてよいのは試作のときだけ。ポータルが試作に渡す確かな印は今のところ無いので、
@@ -106,6 +157,8 @@ export function seed(dataDir) {
       );
       const receiptTemplate = addTemplate(1, '領収書', [{ name: '料金', column: 'fee' }]);
 
+      const medicineTemplate = addTemplate(1, 'お薬リスト', [{ name: '薬', column: 'medicine' }]);
+
       const visitIds = new Map();
       const visitOf = (date) => {
         if (!visitIds.has(date)) {
@@ -129,6 +182,25 @@ export function seed(dataDir) {
       const apptImages = DATES.map((d, n) => addImage(`appt-${n}`, apptTemplate, d));
       const labImages = DATES.map((d, n) => addImage(`lab-${n}`, labTemplate, d));
       const receiptImages = DATES.map((d, n) => addImage(`receipt-${n}`, receiptTemplate, d));
+
+      MEDICINE_LISTS.forEach((list, n) => {
+        const imageId = addImage(`medicine-${n}`, medicineTemplate, list.date);
+        for (const m of list.medicines) {
+          run(
+            'INSERT INTO medicines (visit_id, date, provider_id, prescriber, name, dose, usage, days, effect, image_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            visitOf(list.date),
+            list.date,
+            providerIds[1],
+            list.prescriber,
+            m.name,
+            m.dose,
+            m.usage,
+            m.days,
+            m.effect,
+            imageId,
+          );
+        }
+      });
 
       for (const a of APPOINTMENTS) {
         run(

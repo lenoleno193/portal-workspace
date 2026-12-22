@@ -20,6 +20,7 @@ export function summaryLine(r) {
     `払った額：${fee}`,
     `予約：${appointments}`,
     `採血：${items}`,
+    `薬：${r.kind === 'お薬リスト' && Array.isArray(r.medicines) ? `${r.medicines.length}種類` : '—'}`,
     `回転：${r.rotate ?? 0}度`,
     seconds,
   ].join(' | ');

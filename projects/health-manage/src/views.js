@@ -5,6 +5,7 @@ export const SCREENS = [
   { path: '/', name: 'ホーム' },
   { path: '/appointments', name: '予約' },
   { path: '/labs', name: '採血' },
+  { path: '/medicines', name: '薬' },
   { path: '/costs', name: '医療費' },
   { path: '/uploads', name: '画像アップロード' },
   { path: '/templates', name: 'テンプレート' },

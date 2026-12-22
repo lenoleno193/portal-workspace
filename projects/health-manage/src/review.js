@@ -9,6 +9,7 @@ import { pendingStatus } from './queue.js';
 import { readForm, isIsoDate } from './http-util.js';
 import { KINDS, JUDGEMENTS, normalizeRotate } from './reader.js';
 import { PHOTO_DIR } from './db.js';
+import { insertMedicines } from './medicines.js';
 import {
   listPending,
   loadPending,
@@ -76,6 +77,22 @@ export function parseReviewForm(form, read) {
             }),
           )
         : [],
+    // 薬は、お薬リストの紙からだけ読む
+    prescriber: String(form.get('prescriber') ?? '')
+      .trim()
+      .slice(0, 100),
+    medicines:
+      kind === 'お薬リスト'
+        ? rows(['m_name', 'm_dose', 'm_usage', 'm_days', 'm_effect'])
+            .map(([name, dose, usage, days, effect]) => ({
+              name: name.trim().slice(0, 100),
+              dose: dose.trim().slice(0, 100),
+              usage: usage.trim().slice(0, 100),
+              days: days.trim().slice(0, 50),
+              effect: effect.trim().slice(0, 500),
+            }))
+            .filter((m) => m.name)
+        : [],
   };
 }
 
@@ -124,7 +141,20 @@ export function saveReviewed(db, dataDir, rec, input, template) {
         .lastInsertRowid,
     );
     const visitId = getOrCreateVisit(db, input.date);
-    const saved = { appointments: 0, duplicates: 0, fee: 0, labs: 0, skipped: [] };
+    const saved = { appointments: 0, duplicates: 0, fee: 0, labs: 0, medicines: 0, skipped: [] };
+    if (input.kind === 'お薬リスト') {
+      saved.medicines = insertMedicines(
+        db,
+        {
+          visitId,
+          date: input.date,
+          providerId: template.providerId,
+          prescriber: input.prescriber,
+          imageId,
+        },
+        input.medicines ?? [],
+      );
+    }
 
     if (input.kind === '予約票' && hasField(template, 'appointment_date')) {
       const keepDept = hasField(template, 'department');
@@ -227,6 +257,20 @@ function itemRows(read) {
     .join('');
 }
 
+function medicineRows(read) {
+  const blank = { name: '', dose: '', usage: '', days: '', effect: '' };
+  return [...(read.medicines ?? []), blank]
+    .map(
+      (m) =>
+        `<tr><td><input type="text" name="m_name" value="${esc(m.name)}" aria-label="薬の名前"></td>` +
+        `<td><input type="text" name="m_dose" value="${esc(m.dose)}" size="8" aria-label="1 回の量"></td>` +
+        `<td><input type="text" name="m_usage" value="${esc(m.usage)}" aria-label="飲み方"></td>` +
+        `<td><input type="text" name="m_days" value="${esc(m.days)}" size="6" aria-label="日数"></td>` +
+        `<td><input type="text" name="m_effect" value="${esc(m.effect)}" aria-label="効き目"></td></tr>`,
+    )
+    .join('');
+}
+
 export function reviewRoutes(ctx) {
   const page = (heading, body, extra) => ctx.page('/uploads', heading, body, extra);
   const notFound = () => ({ status: 404, text: 'Not Found' });
@@ -292,6 +336,10 @@ export function reviewRoutes(ctx) {
       (r.kind === '採血結果'
         ? `<div class="card"><h2>検査結果</h2><table><tr><th>項目</th><th>値</th><th>単位</th><th>下限</th><th>上限</th><th>判定</th></tr>${itemRows(r)}</table>` +
           '<p class="sub">高い・低いは、紙に印刷された H・L の印のとおりです。</p></div>'
+        : '') +
+      (r.kind === 'お薬リスト'
+        ? `<div class="card"><h2>薬</h2><label for="presc">処方元</label><input type="text" id="presc" name="prescriber" value="${esc(r.prescriber ?? '')}">` +
+          `<table><tr><th>名前</th><th>量</th><th>飲み方</th><th>日数</th><th>効き目</th></tr>${medicineRows(r)}</table></div>`
         : '') +
       `<button type="submit">保存</button> </form>` +
       `<form method="post" action="/uploads/${rec.id}/delete" style="margin-top:12px"><button class="danger" type="submit">削除</button></form></div></div>`;

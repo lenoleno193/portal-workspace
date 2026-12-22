@@ -13,6 +13,7 @@ import { templateRoutes } from './templates.js';
 import { appointmentRoutes } from './appointments.js';
 import { costRoutes } from './costs.js';
 import { labRoutes } from './labs.js';
+import { medicineRoutes } from './medicines.js';
 import { manualRoutes } from './manual.js';
 import { homeRoutes } from './home.js';
 
@@ -65,6 +66,7 @@ export function createAppServer(options = {}) {
         ...appointmentRoutes(ctx),
         ...costRoutes(ctx),
         ...labRoutes(ctx),
+        ...medicineRoutes(ctx),
         ...manualRoutes(ctx),
         ...homeRoutes(ctx),
       ]
