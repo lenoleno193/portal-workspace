@@ -12,6 +12,7 @@
     "try": "node try-read.js",
     "backup": "node backup.js",
     "restore": "node restore.js",
+    "remove-sample": "node remove-sample.js",
     "test": "node --test \"test/*.test.js\"",
     "lint": "eslint . && prettier --check ."
   },

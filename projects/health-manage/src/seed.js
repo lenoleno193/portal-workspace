@@ -3,13 +3,13 @@ import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { openDb, hasAnyData, PHOTO_DIR } from './db.js';
 
-const PROVIDERS = [
+export const PROVIDERS = [
   { name: 'サンプル総合病院', kind: '病院' },
   { name: 'サンプル薬局', kind: '薬局' },
   { name: 'サンプル歯科', kind: '歯科' },
 ];
 
-const LAB_ITEMS = [
+export const LAB_ITEMS = [
   { name: '総コレステロール', unit: 'mg/dL', aliases: ['T-CHO'], low: 120, high: 219 },
   { name: 'LDL コレステロール', unit: 'mg/dL', aliases: ['LDL-C'], low: 60, high: 139 },
   { name: 'ヘモグロビン', unit: 'g/dL', aliases: ['Hb'], low: 12.2, high: 15.2 },
@@ -22,7 +22,7 @@ const DESCRIPTIONS = {
 };
 
 // 日付 → 項目ごとの値
-const LABS = [
+export const LABS = [
   { date: '2026-11-05', values: [212, 145, 12.1] },
   { date: '2026-12-03', values: [205, 142, 12.5] },
 ];
