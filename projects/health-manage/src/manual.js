@@ -2,7 +2,13 @@
 // 採血結果と薬は、紙の写真から読み取るので、手入力の入口は作らない
 import { esc } from './views.js';
 import { readForm, isIsoDate } from './http-util.js';
-import { PROVIDER_KINDS, listProviders, getOrCreateProvider, getOrCreateVisit } from './store.js';
+import {
+  PROVIDER_KINDS,
+  listProviders,
+  getOrCreateProvider,
+  getOrCreateVisit,
+  saveAppointment,
+} from './store.js';
 
 // 出し手：既存の番号か、新しい名前。決まらなければ null
 function resolveProvider(db, form) {
@@ -17,7 +23,7 @@ function resolveProvider(db, form) {
   return listProviders(db).some((p) => p.id === id) ? id : null;
 }
 
-// 予約を入れる。入れたら { ok: true }、足りなければ { ok: false, error }
+// 予約を入れる。入れたら { ok: true, result: 'added' | 'duplicate' }、足りなければ { ok: false, error }
 export function addManualAppointment(db, form) {
   const date = (form.get('date') ?? '').trim();
   if (!isIsoDate(date)) return { ok: false, error: '日付を入力してください' };
@@ -26,17 +32,15 @@ export function addManualAppointment(db, form) {
     return { ok: false, error: '時刻は 09:00 の形で入力してください' };
   const providerId = resolveProvider(db, form);
   if (providerId === null) return { ok: false, error: '出し手を選ぶか、名前を入力してください' };
-  db.prepare(
-    'INSERT INTO appointments (visit_id, date, time, provider_id, department, note) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(
-    getOrCreateVisit(db, date),
+  const result = saveAppointment(db, {
+    visitId: getOrCreateVisit(db, date),
     date,
     time,
     providerId,
-    (form.get('department') ?? '').trim().slice(0, 100),
-    (form.get('note') ?? '').trim().slice(0, 200),
-  );
-  return { ok: true };
+    department: (form.get('department') ?? '').trim().slice(0, 100),
+    note: (form.get('note') ?? '').trim().slice(0, 200),
+  });
+  return { ok: true, result };
 }
 
 // 料金を入れる
@@ -99,7 +103,8 @@ export function manualRoutes(ctx) {
     if (!form) return { status: 413, text: 'Payload Too Large' };
     const r = withDb((db) => add(db, form));
     if (!r.ok) return { ...render(r.error), status: 400 };
-    return { redirect: typeof back === 'function' ? back(form) : back };
+    const to = typeof back === 'function' ? back(form) : back;
+    return { redirect: r.result ? `${to}?${r.result === 'added' ? 'added=1' : 'dup=1'}` : to };
   };
   return [
     { method: 'GET', re: /^\/manual$/, handler: async () => render() },

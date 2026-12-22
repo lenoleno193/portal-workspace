@@ -150,7 +150,7 @@ test('画像アップロード：何枚も読み取り、確認して保存す�
 
       // 保存：次の確認待ちへ進む
       const saved = await postForm(`/uploads/${a.id}/save`, apptForm);
-      assert.equal(saved.location, `/uploads/${dupe.id}`);
+      assert.equal(saved.location, `/uploads/${dupe.id}?added=1&dup=0`);
       assert.equal(count(dataDir, 'images'), 1);
       assert.equal(count(dataDir, 'appointments'), 1);
       assert.equal(count(dataDir, 'fees'), 1);
@@ -168,6 +168,10 @@ test('画像アップロード：何枚も読み取り、確認して保存す�
       const forced = await postForm(`/uploads/${dupe.id}/save`, { ...apptForm, force: '1' });
       assert.equal(forced.status, 303);
       assert.equal(count(dataDir, 'images'), 2);
+      // 同じ予約は足さない（件数は 1 のまま）。知らせに件数が付く
+      assert.equal(count(dataDir, 'appointments'), 1);
+      assert.match(forced.location, /added=0&dup=1$/);
+      assert.match((await get(forced.location)).text, /足さなかった 1 件/);
       assert.equal(count(dataDir, 'visits'), 1); // 同じ日付は 1 回の通院にまとまる
 
       // 失敗した 1 枚は削除できる
@@ -187,7 +191,7 @@ test('画像アップロード：日付が読めなければ手入力。入れ�
       const page = await get(`/uploads/${a.id}`);
       assert.match(page.text, /日付が読み取れませんでした/);
       const r = await postForm(`/uploads/${a.id}/save`, { ...apptForm, date: '2026-11-05' });
-      assert.equal(r.location, '/uploads?saved=1');
+      assert.equal(r.location, '/uploads?saved=1&added=1&dup=0');
       const db = openDb(dataDir);
       assert.equal(db.prepare('SELECT paper_date FROM images').get().paper_date, '2026-11-05');
       assert.equal(findDuplicate(db, 1, '2026-11-05') !== null, true);

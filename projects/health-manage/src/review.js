@@ -22,6 +22,7 @@ import {
   PROVIDER_KINDS,
   findTemplate,
   getOrCreateVisit,
+  saveAppointment,
   hasField,
   normalizeName,
 } from './store.js';
@@ -123,25 +124,24 @@ export function saveReviewed(db, dataDir, rec, input, template) {
         .lastInsertRowid,
     );
     const visitId = getOrCreateVisit(db, input.date);
-    const saved = { appointments: 0, fee: 0, labs: 0, skipped: [] };
+    const saved = { appointments: 0, duplicates: 0, fee: 0, labs: 0, skipped: [] };
 
     if (input.kind === '予約票' && hasField(template, 'appointment_date')) {
       const keepDept = hasField(template, 'department');
       const keepNote = hasField(template, 'note');
       for (const a of input.appointments) {
         if (!isIsoDate(a.date)) continue;
-        db.prepare(
-          'INSERT INTO appointments (visit_id, date, time, provider_id, department, note, image_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        ).run(
+        const result = saveAppointment(db, {
           visitId,
-          a.date,
-          a.time,
-          template.providerId,
-          keepDept ? a.department : '',
-          keepNote ? a.note : '',
+          date: a.date,
+          time: a.time,
+          providerId: template.providerId,
+          department: keepDept ? a.department : '',
+          note: keepNote ? a.note : '',
           imageId,
-        );
-        saved.appointments++;
+        });
+        if (result === 'added') saved.appointments++;
+        else saved.duplicates++;
       }
     }
     if (
@@ -230,6 +230,13 @@ function itemRows(read) {
 export function reviewRoutes(ctx) {
   const page = (heading, body, extra) => ctx.page('/uploads', heading, body, extra);
   const notFound = () => ({ status: 404, text: 'Not Found' });
+  // 予約の保存のあとの件数（足した件数・すでにあったので足さなかった件数）
+  const saveCounts = (url) => {
+    const added = url.searchParams.get('added');
+    const dup = url.searchParams.get('dup');
+    if (added === null && dup === null) return '';
+    return `<div class="card ok"><p>予約を保存しました：新しく足した ${Number(added) || 0} 件、すでにあったので足さなかった ${Number(dup) || 0} 件</p></div>`;
+  };
   const withDb = (fn) => {
     const db = ctx.openDb();
     try {
@@ -241,11 +248,11 @@ export function reviewRoutes(ctx) {
   const load = (id) => (isPendingId(id) ? loadPending(ctx.dataDir, id) : null);
 
   // 確認の画面。error は保存できなかった理由
-  function reviewPage(db, rec, error = '', force = false) {
+  function reviewPage(db, rec, error = '', force = false, info = '') {
     const r = rec.read;
     const template = r.provider?.name ? findTemplate(db, r.provider.name, r.kind) : null;
     const dup = template && isIsoDate(r.date) ? findDuplicate(db, template.id, r.date) : null;
-    const notices = [];
+    const notices = info ? [info] : [];
     if (error) notices.push(`<div class="card warn"><p>${esc(error)}</p></div>`);
     if (!template) {
       notices.push(
@@ -319,6 +326,7 @@ export function reviewRoutes(ctx) {
         const busy = list.some((r) => !r.read && !r.error);
         const body =
           (saved ? '<div class="card ok"><p>保存しました</p></div>' : '') +
+          saveCounts(url) +
           `<div class="card"><h2>画像アップロード</h2>` +
           `<p class="sub">何枚でも選べます。選んだ画像はすぐ送られ、裏で順に読み取ります。読み取り済みのものから確認して保存します。</p>` +
           uploadPicker('upload') +
@@ -330,7 +338,7 @@ export function reviewRoutes(ctx) {
     {
       method: 'GET',
       re: /^\/uploads\/([a-f0-9]{16})$/,
-      handler: async (_req, _res, { match }) => {
+      handler: async (_req, _res, { match, url }) => {
         const rec = load(match[1]);
         if (!rec) return notFound();
         if (rec.error || !rec.read) {
@@ -344,7 +352,7 @@ export function reviewRoutes(ctx) {
             { refresh: rec.error ? 0 : 5 },
           );
         }
-        return withDb((db) => reviewPage(db, rec));
+        return withDb((db) => reviewPage(db, rec, '', false, saveCounts(url)));
       },
     },
     {
@@ -431,7 +439,12 @@ export function reviewRoutes(ctx) {
           // 保存が済んだので記録を消す（画像は写真のフォルダへ移っている）
           deletePending(ctx.dataDir, rec);
           const next = listPending(ctx.dataDir, 'upload').find((p) => p.read);
-          const nextUrl = next ? `/uploads/${next.id}` : '/uploads?saved=1';
+          const base = next ? `/uploads/${next.id}` : '/uploads?saved=1';
+          const counts =
+            saved.appointments + saved.duplicates > 0
+              ? `added=${saved.appointments}&dup=${saved.duplicates}`
+              : '';
+          const nextUrl = counts ? `${base}${base.includes('?') ? '&' : '?'}${counts}` : base;
           if (saved.skipped.length === 0) return { redirect: nextUrl };
           const lines = saved.skipped
             .map((s) => `<li>${esc(s.name || '（名前なし）')}：${esc(s.reason)}</li>`)

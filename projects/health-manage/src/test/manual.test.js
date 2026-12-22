@@ -25,7 +25,7 @@ test('手入力：写真なしの予約と料金が、一覧と合計に出る',
       newName: 'テスト歯科',
       newKind: '歯科',
     });
-    assert.equal(a.location, '/appointments');
+    assert.equal(a.location, '/appointments?added=1');
     // 既存の出し手で料金（写真なし）
     const f = await postForm('/manual/fee', {
       date: '2026-12-10',

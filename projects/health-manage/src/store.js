@@ -108,3 +108,80 @@ export function similarLabItems(items, name) {
     return names.some((n) => n.length >= 2 && (n.includes(key) || key.includes(n)));
   });
 }
+
+// ---- 予約 ----
+
+// 予約の同じ決まり：日付・時刻・出し手・診療科が同じ
+// 同じ予約があれば足さず、内容のメモ（と元の画像）を新しいほうで上書きする。足したら 'added'、なければ 'duplicate'
+export function saveAppointment(db, a) {
+  const found = db
+    .prepare(
+      'SELECT id FROM appointments WHERE date = ? AND time = ? AND provider_id = ? AND department = ? ORDER BY id DESC LIMIT 1',
+    )
+    .get(a.date, a.time, a.providerId, a.department);
+  if (found) {
+    if (a.imageId === undefined || a.imageId === null) {
+      db.prepare('UPDATE appointments SET note = ? WHERE id = ?').run(a.note, found.id);
+    } else {
+      db.prepare('UPDATE appointments SET note = ?, image_id = ?, visit_id = ? WHERE id = ?').run(
+        a.note,
+        a.imageId,
+        a.visitId,
+        found.id,
+      );
+    }
+    return 'duplicate';
+  }
+  db.prepare(
+    'INSERT INTO appointments (visit_id, date, time, provider_id, department, note, image_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).run(a.visitId, a.date, a.time, a.providerId, a.department, a.note, a.imageId ?? null);
+  return 'added';
+}
+
+// 中身（予約・料金・検査結果）が空になった通院を消す
+export function deleteEmptyVisits(db) {
+  db.exec(
+    `DELETE FROM visits WHERE id NOT IN (SELECT visit_id FROM appointments WHERE visit_id IS NOT NULL)
+       AND id NOT IN (SELECT visit_id FROM fees WHERE visit_id IS NOT NULL)
+       AND id NOT IN (SELECT visit_id FROM lab_results WHERE visit_id IS NOT NULL)`,
+  );
+}
+
+// 予約を 1 件消す（元の画像・料金・採血は消さない）。消せたら true
+export function deleteAppointment(db, id) {
+  const n = Number(db.prepare('DELETE FROM appointments WHERE id = ?').run(id).changes);
+  if (n > 0) deleteEmptyVisits(db);
+  return n > 0;
+}
+
+// 同じ決まりの重複の組。extra は消す件数（いちばん新しい 1 件を残す）
+export function findDuplicateAppointments(db) {
+  return db
+    .prepare(
+      `SELECT COUNT(*) - 1 AS extra, date, time, department
+         FROM appointments GROUP BY date, time, provider_id, department HAVING COUNT(*) > 1
+        ORDER BY date, time`,
+    )
+    .all();
+}
+
+// 重複を 1 件にまとめる（残すのはいちばん新しい 1 件）。1 つのトランザクション。消した件数を返す
+export function mergeDuplicateAppointments(db) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const removed = Number(
+      db
+        .prepare(
+          `DELETE FROM appointments WHERE id NOT IN
+             (SELECT MAX(id) FROM appointments GROUP BY date, time, provider_id, department)`,
+        )
+        .run().changes,
+    );
+    deleteEmptyVisits(db);
+    db.exec('COMMIT');
+    return removed;
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
