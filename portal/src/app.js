@@ -59,7 +59,7 @@ import {
 } from './wishes.js';
 import { PmRunner } from './pm.js';
 import { loadChat, saveChat } from './chats.js';
-import { TaskManager, STATES, hostNameOf } from './tasks.js';
+import { TaskManager, hostNameOf } from './tasks.js';
 import { MAX_REQUEST_TEXT } from './requests.js';
 import { UsageMonitor, usageDisplay } from './usage.js';
 import {
@@ -346,7 +346,7 @@ export function createPortalServer(options = {}) {
     if (project.id === PORTAL_ID) return null;
     await tasks.ready();
     let lock = '';
-    if (tasks.activeTask()?.project === project.id) lock = 'task';
+    if (tasks.activeFor(project.id)) lock = 'task';
     else if (
       await stat(path.join(project.dir, 'src')).then(
         () => true,
@@ -565,10 +565,9 @@ export function createPortalServer(options = {}) {
     return t ? tasks.view(t, req.headers.host ?? '') : null;
   }
 
-  // 一覧に小さく出す、いま動いている作業
+  // 一覧に小さく出す、いま動いている作業（プロジェクトごとに 1 つ。並び）
   function liveView(req) {
-    const t = tasks.activeTask();
-    return t ? tasks.view(t, req.headers.host ?? '') : null;
+    return tasks.activeTasks().map((t) => tasks.view(t, req.headers.host ?? ''));
   }
 
   // 「直す担当に頼む」：会話の依頼の項目から、作業を 1 つ作る
@@ -613,12 +612,7 @@ export function createPortalServer(options = {}) {
       project: id,
       instruction: String(item.text).slice(0, MAX_REQUEST_TEXT),
     });
-    if (result.busy) {
-      return refuse(
-        409,
-        `いま作業（${result.task.id}・${STATES[result.task.state]}）が進んでいます。終わるか、やめてから頼んでください`,
-      );
-    }
+    if (result.busy) return refuse(409, result.message);
     item.taskId = result.task.id;
     await saveChat(dataDir, id, chat);
     return redirect(res, back);
@@ -739,12 +733,7 @@ export function createPortalServer(options = {}) {
     const blocked = await kindBlock(id);
     if (blocked) return refuse(409, blocked);
     const result = await tasks.create({ project: id, instruction: buildBatchInstruction(picked) });
-    if (result.busy) {
-      return refuse(
-        409,
-        `いま作業（${result.task.id}・${STATES[result.task.state]}）が進んでいます。終わるか、やめてから作ってください`,
-      );
-    }
+    if (result.busy) return refuse(409, result.message);
     await markMaking(
       dataDir,
       id,
@@ -875,7 +864,7 @@ export function createPortalServer(options = {}) {
     if (!Object.hasOwn(KIND_LABELS, kind)) return refuse(400, '作る種類が正しくありません');
     if (id === PORTAL_ID) return refuse(400, 'ポータルには、作る種類はありません');
     await tasks.ready();
-    if (tasks.activeTask()?.project === id) {
+    if (tasks.activeFor(id)) {
       return refuse(409, '作業が進んでいる間は、作る種類を変えられません');
     }
     if (pm.status(id).running) {

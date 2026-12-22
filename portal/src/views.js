@@ -107,13 +107,16 @@ function sideHtml({ here = '', project = null }) {
   return `<nav class="side" aria-label="案内">${MODE_SWITCH}<div class="cap">プロジェクト</div>${SIDE_MARK(id)}</nav>`;
 }
 
+// 動いている作業（並び、または 1 つ）から、そのプロジェクトの札を取り出す
+const liveOf = (live, id) => [live ?? []].flat().find((t) => t?.project === id) ?? null;
+
 // 左の列の、プロジェクトの一覧。今のプロジェクトを強調し、動いている作業があれば小さな札を付ける
 // 一覧の最後に「＋ 新規作成」を、仲間の形で入れる（currentId が @new のときは、それが今の場所）
 export function sideProjectsHtml(projects, currentId, live = null) {
   const rows = projects
     .map((p) => {
       const on = p.id === currentId;
-      return `<li><a class="pj${on ? ' on' : ''}" href="/projects/${encodeURIComponent(p.id)}" title="${esc(p.title)}"${on ? ' aria-current="true"' : ''}><span class="pn">${esc(p.title)}</span>${live?.project === p.id ? taskPill(live) : ''}</a></li>`;
+      return `<li><a class="pj${on ? ' on' : ''}" href="/projects/${encodeURIComponent(p.id)}" title="${esc(p.title)}"${on ? ' aria-current="true"' : ''}><span class="pn">${esc(p.title)}</span>${taskPill(liveOf(live, p.id))}</a></li>`;
     })
     .join('');
   const add =
@@ -126,11 +129,7 @@ export function sideProjectsHtml(projects, currentId, live = null) {
 // サーバーが send で、画面に入れておいた印を今の値に差し替える（左の列の一覧・プロジェクト名の横の札）
 export function fillMarks(html, { projects = [], live = null } = {}) {
   return html.replace(/<!--(sideprojects|pill):([^>]*?)-->/g, (all, kind, id) =>
-    kind === 'pill'
-      ? live?.project === id
-        ? taskPill(live)
-        : ''
-      : sideProjectsHtml(projects, id, live),
+    kind === 'pill' ? taskPill(liveOf(live, id)) : sideProjectsHtml(projects, id, live),
   );
 }
 
@@ -306,8 +305,7 @@ const portalAsk = (ask, links = []) => ask && { ...ask, name: 'ポータル', li
 function projectCardsHtml(projects, live) {
   const rows = projects
     .map((p) => {
-      const state =
-        live?.project === p.id ? taskPill(live) : '<span class="pill p-n pc">作業なし</span>';
+      const state = taskPill(liveOf(live, p.id)) || '<span class="pill p-n pc">作業なし</span>';
       return `<div class="card"><div class="row"><h3><a href="/projects/${esc(p.id)}">${esc(p.title)}</a></h3>${state}</div>
 <p class="small">資料 ${p.docCount} 件 ／ 最終更新 ${esc(formatDate(p.updated))}</p></div>`;
     })
@@ -472,7 +470,7 @@ export function projectPage(project, docs, ask, live = null, opts = {}) {
     ask: projectAsk(project, ask, 'project'),
     title: project.title,
     crumb: [TOP, LIST, [project.title]],
-    body: `<h1>${esc(project.title)}</h1>${opts.notice ? `<div class="err">${esc(opts.notice)}</div>` : ''}${live?.project === project.id ? `<p class="mob">${taskPill(live)}</p>` : ''}
+    body: `<h1>${esc(project.title)}</h1>${opts.notice ? `<div class="err">${esc(opts.notice)}</div>` : ''}${liveOf(live, project.id) ? `<p class="mob">${taskPill(liveOf(live, project.id))}</p>` : ''}
 <div class="boxes">
 <details class="box" id="overview" open><summary>1. 概要</summary>${overview}</details>
 <details class="box"><summary>2. 既存のものの使い方</summary>${later}</details>
@@ -511,6 +509,7 @@ const STATE_PILL = {
   fixing: 'p-b',
   checking: 'p-b',
   trial: 'p-y',
+  queued: 'p-y',
   releasing: 'p-b',
   done: 'p-g',
   failed: 'p-r',
@@ -741,7 +740,13 @@ export function taskPlacement(t, ctx, withSec = false) {
 export function taskPill(t) {
   if (!t || !t.active) return '';
   const text =
-    t.state === 'trial' ? '試作で確認待ち' : t.state === 'releasing' ? '反映中' : '作業中';
+    t.state === 'trial'
+      ? '試作で確認待ち'
+      : t.state === 'queued'
+        ? '反映の順番待ち'
+        : t.state === 'releasing'
+          ? '反映中'
+          : '作業中';
   return `<span class="pill ${STATE_PILL[t.state]}">${text}</span>`;
 }
 
@@ -964,15 +969,31 @@ const PM_SCRIPT = `
     });
     t.required = picked.length === 0;
   }
+  // iPhone の HEIC・HEIF は、ブラウザが開けず送れないことがある。選んだ時点で、見本の上に知らせる
+  function showImgWarn(on) {
+    var old = document.getElementById('imgwarn');
+    if (old) old.parentNode.removeChild(old);
+    if (!on) return;
+    var e = document.createElement('div'); e.className = 'note'; e.id = 'imgwarn'; e.textContent = 'この形式は送れないかもしれません';
+    picks.parentNode.insertBefore(e, picks);
+  }
+  function isHeic(file) {
+    var tail = file.name.toLowerCase().slice(-5);
+    return file.type === 'image/heic' || file.type === 'image/heif' || tail === '.heic' || tail === '.heif';
+  }
   imgInput.addEventListener('change', function () {
     showImgError('');
+    showImgNote('');
     var files = imgInput.files;
+    var heic = false;
     for (var k = 0; k < files.length; k++) {
       if (picked.length >= MAX_IMAGES) { showImgError('画像は ' + MAX_IMAGES + ' 枚までです'); break; }
+      if (isHeic(files[k])) heic = true;
       picked.push({ file: files[k], url: URL.createObjectURL(files[k]) });
     }
     imgInput.value = '';
     drawPicks();
+    showImgWarn(heic);
   });
   // 長い辺を MAX_EDGE 以下に縮めて JPEG にする（小さい PNG はそのまま。小さい画像は引き伸ばさない）
   function shrink(file) {
@@ -1002,26 +1023,75 @@ const PM_SCRIPT = `
     sending = on;
     t.disabled = sb.disabled = imgBtn.disabled = on || wasRunning;
   }
+  // 縮める処理は 1 枚ずつ結果を受け取る（Promise.allSettled 相当。古いブラウザでも動くように、必ず成功で返す）
+  var KEEP_TYPES = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif' };
+  var KEEP_BYTES = 5 * 1024 * 1024;
+  function formatName(file) {
+    var sub = (file.type || '').split('/')[1];
+    if (sub) return sub.toUpperCase();
+    var dot = file.name.lastIndexOf('.');
+    return dot >= 0 ? file.name.slice(dot + 1).toUpperCase() : '不明';
+  }
+  function shrinkOne(file) {
+    return shrink(file).then(
+      function (b) {
+        return { ok: true, blob: b, ext: b.type === 'image/png' ? '.png' : '.jpg' };
+      },
+      function () {
+        // 開けなかったときは、受け付ける形式で 5MB 以下なら、縮めずに元のファイルのまま送る
+        if (KEEP_TYPES[file.type] && file.size <= KEEP_BYTES) return { ok: true, blob: file, ext: KEEP_TYPES[file.type] };
+        return {
+          ok: false,
+          why: file.name + ' は開けない形式（' + formatName(file) + '）でした。スクリーンショットにするか、JPEG で保存し直して送ってください'
+        };
+      }
+    );
+  }
+  function showImgNote(text) {
+    var old = document.getElementById('imgnote');
+    if (old) old.parentNode.removeChild(old);
+    if (!text) return;
+    var e = document.createElement('div'); e.className = 'note'; e.id = 'imgnote'; e.textContent = text;
+    picks.parentNode.insertBefore(e, picks);
+  }
   function sendWithImages() {
     showImgError('');
+    showImgNote('');
     setSending(true);
-    Promise.all(picked.map(function (p) { return shrink(p.file); }))
-      .then(function (blobs) {
+    var sent = 0;
+    var skipped = 0;
+    var reasons = '';
+    Promise.all(picked.map(function (p) { return shrinkOne(p.file); }))
+      .then(function (results) {
+        var oks = results.filter(function (x) { return x.ok; });
+        skipped = results.length - oks.length;
+        reasons = results.filter(function (x) { return !x.ok; }).map(function (x) { return x.why; }).join(' ／ ');
+        if (!oks.length && !t.value.trim()) {
+          // 送れる画像も文字も残らないので、送らずに理由だけ出す。送れなかった画像は外す
+          picked = picked.filter(function (p, i) { if (results[i].ok) return true; URL.revokeObjectURL(p.url); return false; });
+          drawPicks();
+          showImgError(reasons);
+          return null;
+        }
+        sent = oks.length;
         var fd = new FormData();
         fd.append('from', from);
         fd.append('text', t.value);
-        blobs.forEach(function (b, i) { fd.append('images', b, 'image-' + (i + 1) + (b.type === 'image/png' ? '.png' : '.jpg')); });
-        return fetch(base + (embed ? '?embed=1' : ''), { method: 'POST', body: fd, credentials: 'same-origin', cache: 'no-store' });
-      })
-      .then(function (r) {
-        return r.json().then(function (j) { return { r: r, j: j }; }, function () { return { r: r, j: null }; });
+        oks.forEach(function (x, i) { fd.append('images', x.blob, 'image-' + (i + 1) + x.ext); });
+        return fetch(base + (embed ? '?embed=1' : ''), { method: 'POST', body: fd, credentials: 'same-origin', cache: 'no-store' })
+          .then(function (r) {
+            return r.json().then(function (j) { return { r: r, j: j }; }, function () { return { r: r, j: null }; });
+          });
       })
       .then(function (x) {
+        if (!x) return;
         if (x.j && x.j.ok) {
           picked.forEach(function (p) { URL.revokeObjectURL(p.url); });
-          picked = []; t.value = ''; drawPicks();
+          picked = []; t.value = ''; drawPicks(); showImgWarn(false);
           try { sessionStorage.removeItem('pmdraft:' + base); } catch (e) {}
           wasRunning = true;
+          if (sent) showImgNote('画像 ' + sent + ' 枚を送りました' + (skipped ? '（' + skipped + ' 枚は送れませんでした）' : ''));
+          if (reasons) showImgError(reasons);
           poll();
         } else {
           showImgError((x.j && x.j.error) || '送れませんでした。もう一度試してください');

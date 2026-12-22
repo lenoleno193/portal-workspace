@@ -213,6 +213,39 @@ test('相談の画面：画像のボタン・見本の場所。script は構文�
   // 小さい画像は引き伸ばさない（倍率は 1 まで）
   assert.match(code, /Math\.min\(1, MAX_EDGE \/ longSide\)/);
   assert.match(code, /longSide <= MAX_EDGE && file\.size <= 1048576/);
+  // 1 枚ずつ結果を受け取り、開けない画像は元のまま送る・外す。選んだ時点で HEIC を知らせる。逆斜線は使わない
+  assert.match(code, /function shrinkOne\(file\)/);
+  assert.ok(!code.includes('Promise.allSettled('));
+  assert.match(code, /この形式は送れないかもしれません/);
+  assert.match(code, /は開けない形式（/);
+  assert.match(code, /'画像 ' \+ sent \+ ' 枚を送りました'/);
+  assert.ok(!code.includes(String.fromCharCode(92)), 'script に逆斜線があります');
+});
+
+test('縮めずに元のまま送られる JPEG・PNG は受け付け、HEIC の印の画像は断る', () => {
+  const f = (filename, data, type) => ({ field: 'images', filename, type, data });
+  // 開けなかったときの元のファイル（名前は image-N.jpg / .png、大きさは 5MB まで）
+  const rawJpeg = Buffer.concat([JPEG, Buffer.alloc(MAX_IMAGE_BYTES - JPEG.length)]);
+  const rawPng = Buffer.concat([PNG, Buffer.alloc(300000)]);
+  const ok = checkImages([
+    f('image-1.jpg', rawJpeg, 'image/jpeg'),
+    f('image-2.png', rawPng, 'image/png'),
+  ]);
+  assert.equal(ok.ok, true);
+  assert.deepEqual(
+    ok.images.map((i) => i.ext),
+    ['jpg', 'png'],
+  );
+  const heic = Buffer.concat([
+    Buffer.from([0, 0, 0, 24]),
+    Buffer.from('ftypheic'),
+    Buffer.alloc(32),
+  ]);
+  assert.match(
+    checkImages([f('IMG_1.HEIC', heic, 'image/heic')]).error,
+    /IMG_1\.HEIC は使えません/,
+  );
+  assert.equal(checkImages([f('image-1.jpg', heic, 'image/jpeg')]).ok, false); // 印が画像でない
 });
 
 test('会話の表示：自分の発言の下に見本が並び、2 秒ごとの描き直しの HTML にも入る', () => {

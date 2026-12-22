@@ -27,7 +27,8 @@ npm start          # 既定はポート 8800
 | CLAUDE_BIN          | ~/.local/bin/claude        | PM を呼ぶ claude の場所                                                                    |
 | PORTAL_GIT_PUSH     | （未設定＝push する）      | 0 なら資料の書き戻しで push しない                                                         |
 | PORTAL_WORK_DIR     | ~/portal-work              | 直す担当の作業場所（worktree）を作る場所                                                   |
-| PORTAL_TRIAL_PORT   | 8801                       | 試作の番号                                                                                 |
+| PORTAL_TRIAL_PORTS  | 8801-8804                  | 試作の番号の範囲（作業ごとに空いている番号を割り当てる）                                   |
+| PORTAL_MAX_TASKS    | 2                          | 同時に動かす作業の上限（同じプロジェクトでは 1 つまで）                                    |
 | PORTAL_RELEASE_CMD  | sudo systemd-run …（下記） | 本番の入れ替えを切り離して動かす命令                                                       |
 | PORTAL_RELEASES     | ~/portal-releases          | `history.log` のある場所（反映の結果を読む）                                               |
 | PORTAL_APP_RELEASES | ~/app-releases             | アプリの版の置き場（`<id>/history.log` を読む。`<id>/current` があれば動いているとみなす） |
@@ -69,7 +70,7 @@ PM は資料しか書けません。コードの直しが要るときは、PM �
 - 直す：作業場所で `claude -p … --model sonnet`。許すのは読む・対象の src（ポータルは `portal/src`）の書き換え・`npm test` / `npm run lint` / `npx prettier` だけ。20 分で時間切れ。
 - 確かめる：ポータル自身が `npm test` と `npm run lint` を動かす。だめなら 1 回だけ、失敗の出力の末尾 3000 文字を付けて `--resume` で直させる。変更が無ければ失敗。
 - コミットは `portal/src` だけ（`[portal] <指示の 1 行目>`）。
-- 試作：作業場所の `node server.js` を `PORT=8801`（`PORTAL_TRIAL_PORT`）、`PORTAL_GIT_PUSH=0`、`CLAUDE_BIN=/bin/false`、本物の `auth.json` を写した置き場で起動し、`/health` を確かめてから「試作で確認待ち」にします。URL は今見ているページの Host に番号を付けたもの。動いている試作は 1 つだけ。
+- 試作：作業場所の `node server.js` を `PORT=<割り当てた番号>`（`PORTAL_TRIAL_PORTS`）、`PORTAL_GIT_PUSH=0`、`CLAUDE_BIN=/bin/false`、本物の `auth.json` を写した置き場で起動し、`/health` を確かめてから「試作で確認待ち」にします。URL は今見ているページの Host に番号を付けたもの。試作は作業ごとに 1 つ。反映は全体で 1 つずつで、ほかが動いている間は「反映の順番待ち」になります。
 - 反映：試作を止める → main に `git merge --no-edit task/<id>`（ぶつかったら `merge --abort` して失敗）→ push → `PORTAL_RELEASE_CMD` で `release.sh` を切り離して動かし「反映中」。
   結果は `history.log` から、マージ後の HEAD（または作業のコミット）の短い番号を含む「成功」「失敗」の行を探して決めます。ポータルの起動時と、反映中の間は 5 秒ごと（と、状態を見に来たとき）に確かめ、5 分たっても無ければ「結果が分かりません。記録を見てください」。
 - やめる：どの状態でも押せます（反映中だけは、もう main に入っているので押せません）。直す担当・試作を止め、作業場所・枝・`<id>-data` を消します。

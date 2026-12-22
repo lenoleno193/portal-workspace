@@ -1,5 +1,5 @@
 // 直す担当への作業：作業場所を作る → 直す → 確かめる → 試作で見せる → 本番に反映する
-// 同時に動かす作業は全体で 1 つだけ。保存先は PORTAL_DATA_DIR/tasks/<id>.json
+// 同時に動かす作業は、同じプロジェクトでは 1 つ・全体で PORTAL_MAX_TASKS（既定 2）まで。保存先は PORTAL_DATA_DIR/tasks/<id>.json
 import { spawn } from 'node:child_process';
 import http from 'node:http';
 import net from 'node:net';
@@ -22,12 +22,13 @@ export const STATES = {
   fixing: '直している',
   checking: '確かめている',
   trial: '試作で確認待ち',
+  queued: '反映の順番待ち',
   releasing: '反映中',
   done: '反映した',
   failed: '失敗',
   cancelled: 'やめた',
 };
-const ACTIVE = new Set(['preparing', 'fixing', 'checking', 'trial', 'releasing']);
+const ACTIVE = new Set(['preparing', 'fixing', 'checking', 'trial', 'queued', 'releasing']);
 const BEFORE_TRIAL = new Set(['preparing', 'fixing', 'checking']);
 
 export const AGENT_TIMEOUT_MS = 20 * 60 * 1000;
@@ -42,6 +43,8 @@ const TRY_IMAGE_LIST_MAX = 20;
 const TRY_ENDS = { ok: '成功', failed: '失敗', timeout: '時間切れ' };
 const SHOW_FINISHED_MS = 24 * 60 * 60 * 1000;
 const MAX_LOG = 200;
+const DEFAULT_MAX_TASKS = 2;
+const DEFAULT_TRIAL_PORTS = '8801-8804';
 const TEMPLATE_REL = path.join('portal', 'template', 'web');
 
 export const DEFAULT_RELEASE_CMD =
@@ -138,6 +141,20 @@ export function hostNameOf(host) {
   return m ? m[1] : '';
 }
 
+// "8801-8804" や "8801,8805" のような指定を、番号の並びにする。読めなければ空
+export function parsePorts(text) {
+  const out = [];
+  for (const part of String(text ?? '').split(',')) {
+    const m = /^\s*(\d{1,5})(?:\s*-\s*(\d{1,5}))?\s*$/.exec(part);
+    if (!m) return [];
+    const from = Number(m[1]);
+    const to = Number(m[2] ?? m[1]);
+    if (from < 1 || to > 65535 || to < from || to - from > 100) return [];
+    for (let n = from; n <= to; n++) if (!out.includes(n)) out.push(n);
+  }
+  return out;
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class TaskManager {
@@ -150,7 +167,13 @@ export class TaskManager {
     this.npmBin = o.npmBin ?? e.PORTAL_NPM ?? (process.platform === 'win32' ? 'npm.cmd' : 'npm');
     this.push = o.push ?? e.PORTAL_GIT_PUSH !== '0';
     this.env = o.env ?? process.env;
-    this.trialPort = o.trialPort ?? (Number(e.PORTAL_TRIAL_PORT) || 8801);
+    const ports = parsePorts(o.trialPorts ?? e.PORTAL_TRIAL_PORTS);
+    this.trialPorts = o.trialPort
+      ? [o.trialPort]
+      : ports.length
+        ? ports
+        : parsePorts(DEFAULT_TRIAL_PORTS);
+    this.maxTasks = o.maxTasks ?? (Number(e.PORTAL_MAX_TASKS) || DEFAULT_MAX_TASKS);
     this.releaseCmd = o.releaseCmd ?? e.PORTAL_RELEASE_CMD ?? DEFAULT_RELEASE_CMD;
     this.releasesDir =
       o.releasesDir ?? e.PORTAL_RELEASES ?? path.join(os.homedir(), 'portal-releases');
@@ -170,7 +193,9 @@ export class TaskManager {
     this.tasks = new Map(); // id → 作業
     this.controls = new Map(); // id → { child, cancelled, timedOut }（動いている最中だけ）
     this.runs = new Map(); // id → 動いている処理（テストで待つ用）
-    this.trial = null; // { id, child, stopping, tail }
+    this.trials = new Map(); // 作業の id → { id, port, child, stopping, tail }
+    this.takenPorts = new Set(); // 作業に割り当て中の試作の番号
+    this.releaseQueue = []; // 反映の順番待ちの作業の id
     this.tryRun = null; // 試し実行：全体で 1 つ。{ id, control, done }
     this.resolving = new Set();
     this.reflecting = new Set(); // 反映の処理の途中の作業
@@ -201,15 +226,18 @@ export class TaskManager {
         // 壊れたファイルは飛ばす
       }
     }
+    // 反映中でないものを先に失敗にする（反映中の結果が出たとき、順番待ちを動かさないため）
     for (const t of this.tasks.values()) {
-      if (t.state === 'releasing') await this.#resolveReleasing(t);
-      else if (ACTIVE.has(t.state)) {
+      if (ACTIVE.has(t.state) && t.state !== 'releasing') {
         await this.#end(
           t,
           'failed',
           'ポータルが再起動したため、作業を中断しました。もう一度頼んでください',
         );
       }
+    }
+    for (const t of this.tasks.values()) {
+      if (t.state === 'releasing') await this.#resolveReleasing(t);
     }
     this.#watch();
   }
@@ -245,9 +273,17 @@ export class TaskManager {
     }
   }
 
+  activeTasks() {
+    return [...this.tasks.values()].filter((t) => ACTIVE.has(t.state));
+  }
+
   activeTask() {
-    for (const t of this.tasks.values()) if (ACTIVE.has(t.state)) return t;
-    return null;
+    return this.activeTasks()[0] ?? null;
+  }
+
+  // そのプロジェクトで動いている作業
+  activeFor(project) {
+    return this.activeTasks().find((t) => t.project === project) ?? null;
   }
 
   get(id) {
@@ -412,7 +448,7 @@ export class TaskManager {
     const active = ACTIVE.has(task.state);
     const end = active ? this.now() : (task.finishedAt ?? task.updatedAt);
     const hostName = hostNameOf(host);
-    const trialUp = task.state === 'trial' && this.trial?.id === task.id;
+    const trialUp = task.state === 'trial' && this.trials.has(task.id);
     return {
       id: task.id,
       project: task.project,
@@ -444,7 +480,7 @@ export class TaskManager {
     await this.runs.get(id);
   }
 
-  // 作業を 1 つ作って、裏で始める。すぐ戻る。ほかの作業が進んでいれば { busy: true, task }
+  // 作業を 1 つ作って、裏で始める。すぐ戻る。断るときは { busy: true, task, message }
   async create({ project, instruction }) {
     await this.ready();
     const target = fixTarget(project); // 名前が正しくなければ、ここで例外
@@ -453,8 +489,18 @@ export class TaskManager {
       const refusal = kindRefusal(await readKindOf(this.repoDir, project));
       if (refusal) throw new Error(refusal);
     }
-    const busy = this.activeTask();
-    if (busy) return { busy: true, task: busy };
+    const own = this.activeFor(project);
+    if (own) {
+      return { busy: true, task: own, message: 'このプロジェクトでは、作業が動いています' };
+    }
+    const all = this.activeTasks();
+    if (all.length >= this.maxTasks) {
+      return {
+        busy: true,
+        task: all[0],
+        message: `同時に動かせる作業は ${this.maxTasks} つまでです。終わってから頼むか、要望に足してください`,
+      };
+    }
     const d = new Date(this.now());
     const id =
       `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-` +
@@ -748,12 +794,28 @@ export class TaskManager {
     await this.#log(task, `コミットしました（${task.commit ?? '番号不明'}）`);
   }
 
-  // ---- 試作（8801 番） ----
+  // ---- 試作（番号の範囲から、作業ごとに 1 つ） ----
 
-  async #stopTrial() {
-    const t = this.trial;
+  // 空いている番号を 1 つ作業に割り当てる。無ければ null
+  async #takePort() {
+    for (const port of this.trialPorts) {
+      if (this.takenPorts.has(port)) continue;
+      this.takenPorts.add(port); // await の前に押さえて、同時の取り合いを防ぐ
+      if (await portInUse(port)) {
+        this.takenPorts.delete(port);
+        continue;
+      }
+      return port;
+    }
+    return null;
+  }
+
+  // その作業自身の試作だけを止めて、番号を返す
+  async #stopTrial(id) {
+    const t = this.trials.get(id);
     if (!t) return;
-    this.trial = null;
+    this.trials.delete(id);
+    this.takenPorts.delete(t.port);
     t.stopping = true;
     const c = t.child;
     if (c.exitCode !== null || c.signalCode !== null) return;
@@ -791,11 +853,22 @@ export class TaskManager {
   }
 
   async #startTrial(task, control) {
-    await this.#stopTrial(); // 試作は 1 つだけ
-    const port = this.trialPort;
-    if (await portInUse(port)) {
-      throw new Failure(`試作の番号 ${port} は、ほかで使われています`);
+    const port = await this.#takePort();
+    if (port === null) {
+      throw new Failure(
+        `試作の番号（${this.trialPorts.join('・')}）がすべて使われています。終わってからもう一度頼んでください`,
+      );
     }
+    try {
+      await this.#runTrial(task, control, port);
+    } catch (err) {
+      await this.#stopTrial(task.id);
+      this.takenPorts.delete(port); // 起動の前に失敗したときの分
+      throw err;
+    }
+  }
+
+  async #runTrial(task, control, port) {
     const target = fixTarget(task.project);
     const dataDir = path.join(this.workDir, `${task.id}-data`);
     await mkdir(dataDir, { recursive: true, mode: 0o700 });
@@ -833,7 +906,7 @@ export class TaskManager {
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
-    const trial = { id: task.id, child, stopping: false, tail: '' };
+    const trial = { id: task.id, port, child, stopping: false, tail: '' };
     const keep = (c) => {
       trial.tail = tailOf(trial.tail + c, 1000);
     };
@@ -841,11 +914,11 @@ export class TaskManager {
     child.stderr.on('data', keep);
     child.on('error', (err) => keep(String(err.message)));
     child.on('exit', () => {
-      if (!trial.stopping && this.trial === trial && ACTIVE.has(task.state)) {
+      if (!trial.stopping && this.trials.get(task.id) === trial && ACTIVE.has(task.state)) {
         this.#log(task, '試作が止まりました').catch(() => {});
       }
     });
-    this.trial = trial;
+    this.trials.set(task.id, trial);
     task.trialPort = port;
     const until = Date.now() + this.healthWaitMs;
     for (;;) {
@@ -873,12 +946,40 @@ export class TaskManager {
     const task = this.tasks.get(id);
     if (!task) return { ok: false, error: '作業が見つかりません' };
     if (task.state !== 'trial') return { ok: false, error: '試作で確認待ちの作業だけ反映できます' };
-    task.state = 'releasing'; // 先に印を付けて、二重の押下を防ぐ
+    // 反映は全体で 1 つずつ。ほかが動いている間は順番待ち（先に印を付けて、二重の押下を防ぐ）
+    if (this.#releaseBusy()) {
+      task.state = 'queued';
+      this.releaseQueue.push(id);
+      await this.#log(task, '反映の順番待ちです。前の反映が終わったら始めます');
+      await this.#notify(task);
+      return { ok: true };
+    }
+    return this.#doReflect(task);
+  }
+
+  #releaseBusy() {
+    return [...this.tasks.values()].some((t) => t.state === 'releasing');
+  }
+
+  // 前の反映が終わったら、順番待ちの先頭を始める
+  async #startNextRelease() {
+    if (this.closed || this.#releaseBusy()) return;
+    while (this.releaseQueue.length) {
+      const task = this.tasks.get(this.releaseQueue.shift());
+      if (task?.state !== 'queued') continue;
+      await this.#doReflect(task);
+      return;
+    }
+  }
+
+  async #doReflect(task) {
+    const id = task.id;
+    task.state = 'releasing';
     this.reflecting.add(id);
     try {
       await this.#log(task, '反映を始めます。試作を止めます');
       this.#stopTry(id);
-      await this.#stopTrial();
+      await this.#stopTrial(id);
       const merged = await inGitQueue(async () => {
         const m = await git(this.repoDir, ['merge', '--no-edit', task.branch]);
         if (m.ok) return '';
@@ -1077,14 +1178,17 @@ export class TaskManager {
 
   // 終わりにして、作業場所・枝・試作用の置き場を片付ける
   async #end(task, state, result) {
-    if (this.trial?.id === task.id) await this.#stopTrial();
+    const wasReleasing = task.state === 'releasing';
+    await this.#stopTrial(task.id);
     this.#stopTry(task.id);
+    this.releaseQueue = this.releaseQueue.filter((id) => id !== task.id);
     task.state = state;
     task.result = result;
     task.finishedAt = this.now();
     await this.#log(task, `${STATES[state]}：${result}`);
     await this.#notify(task);
     await this.#cleanup(task);
+    if (wasReleasing) await this.#startNextRelease();
   }
 
   async #cleanup(task) {
