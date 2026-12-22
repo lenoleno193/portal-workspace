@@ -527,6 +527,31 @@ test('PM の通常の返事だけ変換し、自分・お知らせ・依頼は�
   assert.ok(html.includes('**b**') && html.includes('**c**') && html.includes('**d**'));
 });
 
+test('自分の長い発言だけ、最初の 6 行を出して全文を details にたたむ', () => {
+  const ctx = { base: '/p/portal/pm', from: '', project: 'portal' };
+  const lines = (n) => Array.from({ length: n }, (_, i) => `行${i + 1}`).join('\n');
+  const one = (m) => chatHtml([m], ctx);
+  assert.ok(!one({ role: 'you', text: lines(8) }).includes('<details'));
+  assert.ok(!one({ role: 'you', text: 'あ'.repeat(600) }).includes('<details'));
+  const nine = one({ role: 'you', text: lines(9) });
+  assert.match(
+    nine,
+    /<details data-id="0"><summary>全文を表示（残り 3 行）<\/summary>行1\n.*行9<\/details>/s,
+  );
+  assert.ok(
+    nine.indexOf('行6') < nine.indexOf('<details') &&
+      nine.indexOf('行7') > nine.indexOf('<details'),
+  );
+  const long = one({ role: 'you', text: 'あ'.repeat(601) });
+  assert.ok(long.includes('<details') && long.includes('あ'.repeat(601)));
+  assert.ok(!one({ role: 'pm', text: lines(20) }).includes('<details'));
+  const img = one({ role: 'you', text: lines(9), images: ['20261222-184106-abcdef12.png'] });
+  assert.ok(
+    img.includes('<div class="thumbs">') &&
+      img.indexOf('</details>') < img.indexOf('class="thumbs"'),
+  );
+});
+
 test('相談の画面の script は、構文エラーにならない', () => {
   const html = pmPage({
     project: { id: 'portal', title: 'ポータル' },
