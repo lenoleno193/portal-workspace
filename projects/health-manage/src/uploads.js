@@ -10,23 +10,48 @@ import {
   isPendingId,
 } from './pending.js';
 import { PHOTO_DIR } from './db.js';
+import { PHOTO_JS } from './photoview.js';
 
-// 画面のボタンが動かす小さな script（画像を 1 枚ずつ送り、読み取りの結果を待つ）
+// 画面のボタンが動かす小さな script（「画像選択」で選び終えたら、そのまま 1 枚ずつ送って読み取る）
 export const UPLOAD_JS = `
 const form = document.getElementById('upload-form');
 if (form) {
+  const MAX = ${MAX_IMAGE_BYTES};
+  const input = form.querySelector('input[type=file]');
+  const button = form.querySelector('button');
   const status = document.getElementById('upload-status');
+  const count = document.getElementById('upload-count');
   const purpose = form.dataset.purpose || 'upload';
-  form.addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    const files = Array.from(form.querySelector('input[type=file]').files);
+  button.addEventListener('click', () => input.click());
+  input.addEventListener('change', async () => {
+    const files = Array.from(input.files);
+    input.value = '';
     if (files.length === 0) return;
-    form.querySelector('button').disabled = true;
-    const ids = [];
-    for (const file of files) {
+    button.disabled = true;
+    status.textContent = '';
+    count.textContent = files.length + ' 枚';
+    const items = files.map((file) => {
       const li = document.createElement('li');
-      li.textContent = file.name + '：読み取り中…';
+      const note = document.createElement('div');
+      let problem = '';
+      if (!file.type.startsWith('image/')) problem = '画像ではありません';
+      else if (file.size > MAX) problem = '大きすぎます（20MB まで）';
+      if (!problem) {
+        const img = document.createElement('img');
+        img.src = URL.createObjectURL(file);
+        img.alt = file.name;
+        li.appendChild(img);
+      }
+      li.appendChild(note);
+      note.textContent = file.name + '：' + (problem || '待っています');
+      if (problem) note.className = 'err';
       status.appendChild(li);
+      return { file, note, problem };
+    });
+    const ids = [];
+    for (const { file, note, problem } of items) {
+      if (problem) continue;
+      note.textContent = file.name + '：アップロード中・読み取り中…';
       try {
         const res = await fetch('/api/pending?purpose=' + purpose, {
           method: 'POST',
@@ -34,14 +59,16 @@ if (form) {
           body: file,
         });
         const data = await res.json();
-        li.textContent = file.name + '：' + (data.ok ? '読み取りました' : data.error);
+        note.textContent = file.name + '：' + (data.ok ? '読み取りました' : data.error);
+        if (!data.ok) note.className = 'err';
         if (data.id) ids.push(data.id);
       } catch {
-        li.textContent = file.name + '：送れませんでした';
+        note.textContent = file.name + '：送れませんでした';
+        note.className = 'err';
       }
     }
     if (ids.length === 0) {
-      form.querySelector('button').disabled = false;
+      button.disabled = false;
     } else if (purpose === 'template') {
       location.href = '/templates/new/' + ids[0];
     } else {
@@ -51,6 +78,17 @@ if (form) {
 }
 `;
 
+// 画像を選ぶ部分。ボタンは「画像選択」の 1 つだけ（標準のファイル選択は隠して、ボタンから開く）
+export function uploadPicker(purpose) {
+  const multiple = purpose === 'upload' ? ' multiple' : '';
+  return (
+    `<form id="upload-form" data-purpose="${purpose}" class="pick">` +
+    `<input type="file" accept="image/*"${multiple} hidden aria-label="画像選択">` +
+    `<button type="button">画像選択</button><span id="upload-count" class="sub"></span></form>` +
+    `<ul id="upload-status" class="thumbs"></ul>`
+  );
+}
+
 const send = (status, json) => ({ status, json });
 
 export function uploadRoutes(ctx) {
@@ -59,6 +97,11 @@ export function uploadRoutes(ctx) {
       method: 'GET',
       re: /^\/upload\.js$/,
       handler: async () => ({ file: UPLOAD_JS, type: 'text/javascript; charset=utf-8' }),
+    },
+    {
+      method: 'GET',
+      re: /^\/photo\.js$/,
+      handler: async () => ({ file: PHOTO_JS, type: 'text/javascript; charset=utf-8' }),
     },
     {
       // 画像 1 枚を受け取って、読み取る（画像の中身をそのまま本文に入れて送る）

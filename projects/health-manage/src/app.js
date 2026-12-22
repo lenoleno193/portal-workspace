@@ -19,7 +19,7 @@ export { SCREENS };
 
 const HOST_RE = /^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:\d{1,5})?$/;
 const CSP =
-  "default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+  "default-src 'self'; img-src 'self' blob:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
 // データを置く場所を、自分だけが読み書きできる形（700）で作る。データはここの下だけに置く決まり
 export async function ensureDataDir(dir) {

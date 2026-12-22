@@ -1,6 +1,8 @@
 // テンプレート登録（設計書 7 節）：① 提案 → ② 項目を選ぶ → ③ 同じ検査をつなぐ → ④ 意味の説明 → ⑤ 登録
 // ③④ は検査の数値がある紙のときだけ。料金と予約だけの紙では飛ばす
 import { esc } from './views.js';
+import { photoViewer } from './photoview.js';
+import { uploadPicker } from './uploads.js';
 import { readForm } from './http-util.js';
 import { KINDS } from './reader.js';
 import { loadPending, savePending, deletePending, isPendingId } from './pending.js';
@@ -210,8 +212,8 @@ export function templateRoutes(ctx) {
           const body =
             `<div class="card"><h2>テンプレート登録</h2>` +
             `<p class="sub">登録していない紙の見本を選ぶと、AI が項目を提案します。</p>` +
-            `<form id="upload-form" data-purpose="template"><input type="file" accept="image/*" required> ` +
-            `<button type="submit">アップロード</button></form><ul id="upload-status"></ul></div>` +
+            uploadPicker('template') +
+            `</div>` +
             `<h2>登録済み</h2><div class="card">${
               rows
                 ? `<table><tr><th>出し手</th><th>紙の種類</th><th>項目</th></tr>${rows}</table>`
@@ -241,7 +243,9 @@ export function templateRoutes(ctx) {
             .join('');
           const body =
             stepBar(1, skippedSteps(w)) +
-            `<div class="card"><img class="photo" src="/pending/${rec.id}/photo" alt="アップロードした画像"></div>` +
+            `<div class="compare">` +
+            photoViewer(`/pending/${rec.id}/photo`, 'アップロードした画像', rec.read?.rotate) +
+            `<div>` +
             formTag(
               `/templates/new/${rec.id}/1`,
               `<div class="card"><p class="sub">AI の提案です。違うところは直してください。</p>` +
@@ -250,8 +254,9 @@ export function templateRoutes(ctx) {
                 `<label for="pk">出し手の種類</label><select id="pk" name="providerKind">${options(PROVIDER_KINDS, w.providerKind)}</select>` +
                 `<label for="pp">紙の種類</label><select id="pp" name="paperKind">${options(KINDS, w.paperKind)}</select></div>` +
                 `<button type="submit">次へ</button>`,
-            );
-          return page('テンプレート登録', body);
+            ) +
+            `</div></div>`;
+          return page('テンプレート登録', body, { script: 'photo.js' });
         });
       },
     },

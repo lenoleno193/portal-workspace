@@ -3,6 +3,8 @@
 import { renameSync } from 'node:fs';
 import path from 'node:path';
 import { esc, slashDate } from './views.js';
+import { photoViewer } from './photoview.js';
+import { uploadPicker } from './uploads.js';
 import { readForm, isIsoDate } from './http-util.js';
 import { KINDS, JUDGEMENTS } from './reader.js';
 import { PHOTO_DIR } from './db.js';
@@ -250,9 +252,9 @@ export function reviewRoutes(ctx) {
     const showFee = r.kind === '予約票' || r.kind === '領収書';
     const body =
       `<p class="sub">${readSummary(rec)}</p>` +
-      `<div class="card"><p class="sub">元の画像（読み取り結果と見比べてください）</p>` +
-      `<a href="/pending/${rec.id}/photo" target="_blank"><img class="photo" src="/pending/${rec.id}/photo" alt="元の画像"></a></div>` +
-      `<form method="post" action="/uploads/${rec.id}/save">` +
+      `<div class="compare">` +
+      photoViewer(`/pending/${rec.id}/photo`, '元の画像', r.rotate) +
+      `<div><form method="post" action="/uploads/${rec.id}/save">` +
       notices.join('') +
       `<div class="card"><label for="kind">紙の種類</label><select id="kind" name="kind">${selectOptions(KINDS, r.kind)}</select>` +
       `<label for="pn">出し手の名前</label><input type="text" id="pn" name="providerName" value="${esc(r.provider?.name ?? '')}">` +
@@ -269,8 +271,8 @@ export function reviewRoutes(ctx) {
           '<p class="sub">高い・低いは、紙に印刷された H・L の印のとおりです。</p></div>'
         : '') +
       `<button type="submit">保存</button> </form>` +
-      `<form method="post" action="/uploads/${rec.id}/delete" style="margin-top:12px"><button class="danger" type="submit">削除</button></form>`;
-    return page('確認', body);
+      `<form method="post" action="/uploads/${rec.id}/delete" style="margin-top:12px"><button class="danger" type="submit">削除</button></form></div></div>`;
+    return page('確認', body, { script: 'photo.js' });
   }
 
   return [
@@ -290,8 +292,8 @@ export function reviewRoutes(ctx) {
           (saved ? '<div class="card ok"><p>保存しました</p></div>' : '') +
           `<div class="card"><h2>画像アップロード</h2>` +
           `<p class="sub">何枚でも選べます。順に読み取り、1 枚ずつ確認して保存します。</p>` +
-          `<form id="upload-form" data-purpose="upload"><input type="file" accept="image/*" multiple required> ` +
-          `<button type="submit">アップロード</button></form><ul id="upload-status"></ul></div>` +
+          uploadPicker('upload') +
+          `</div>` +
           `<h2>確認待ち</h2>${rows || '<div class="card"><p>ありません</p></div>'}`;
         return page('画像アップロード', body, { script: 'upload.js' });
       },

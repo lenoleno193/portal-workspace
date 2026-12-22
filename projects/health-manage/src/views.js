@@ -32,6 +32,21 @@ table { border-collapse: collapse; width: 100%; }
 th, td { border-bottom: 1px solid #e4e7eb; padding: 6px 4px; text-align: left; font-size: 0.95rem; vertical-align: top; }
 .photo { max-width: 100%; border: 1px solid #cbd2d9; border-radius: 6px; }
 .tabs a { margin-right: 12px; }
+.compare { display: block; }
+.pv { position: sticky; top: 0; z-index: 5; background: #fff; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); margin: 10px 0; }
+.pv-bar { display: flex; align-items: center; gap: 8px; padding: 4px 8px; }
+.pv-bar .sub { flex: 1; margin: 0; }
+.pv-bar button { padding: 2px 12px; font-size: 0.9rem; }
+.pv-bar button[aria-pressed=true] { background: #1f7a5c; color: #fff; }
+.pv-frame { position: relative; overflow: hidden; height: 42vh; background: #222; touch-action: none; border-radius: 0 0 8px 8px; }
+.pv[data-size=small] .pv-frame { height: 20vh; }
+.pv-img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+.pick { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pick input[type=file] { display: none; }
+.thumbs { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; }
+.thumbs li { width: 96px; font-size: 0.75rem; word-break: break-all; }
+.thumbs img { width: 96px; height: 96px; object-fit: cover; border-radius: 6px; border: 1px solid #cbd2d9; display: block; }
+.thumbs .err { color: #b42318; }
 nav { position: fixed; left: 0; right: 0; bottom: 0; display: flex; background: #fff; border-top: 1px solid #cbd2d9; }
 nav a { flex: 1; padding: 12px 2px; text-align: center; font-size: 0.75rem; color: #444; text-decoration: none; }
 nav a[aria-current] { color: #1f7a5c; font-weight: 700; background: #e3f4ee; }
@@ -39,6 +54,10 @@ nav a[aria-current] { color: #1f7a5c; font-weight: 700; background: #e3f4ee; }
   nav { top: 0; right: auto; bottom: 0; width: 200px; flex-direction: column; border-top: 0; border-right: 1px solid #cbd2d9; padding-top: 16px; }
   nav a { flex: none; padding: 12px 20px; text-align: left; font-size: 1rem; }
   main { margin-left: 200px; max-width: none; padding: 24px 32px; }
+  .compare { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+  .pv { top: 8px; }
+  .pv-frame { height: calc(100vh - 100px); }
+  .pv[data-size=small] .pv-frame { height: calc(50vh - 50px); }
 }
 `;
 
@@ -62,7 +81,11 @@ export function layout({ appTitle, heading, currentPath = null, body, script = n
 <h1>${esc(heading)}</h1>
 ${body}
 </main>
-${script ? `<script src="/${esc(script)}" defer></script>` : ''}
+${[script]
+  .flat()
+  .filter(Boolean)
+  .map((s) => `<script src="/${esc(s)}" defer></script>`)
+  .join('')}
 </body>
 </html>
 `;
