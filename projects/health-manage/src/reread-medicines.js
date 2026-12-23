@@ -17,7 +17,7 @@ export async function rereadAll(dataDir, ids = [], read = readImage) {
       const r = await rereadMedicineImage(db, dataDir, t.id, read);
       lines.push(
         r.ok
-          ? `画像 ${t.id}（${t.date}）：薬 ${r.count} 件`
+          ? `画像 ${t.id}（${t.date}）：薬 ${r.count} 件、空のまま残った欄 ${r.empty} 件`
           : `画像 ${t.id}（${t.date}）：失敗（${r.error}）`,
       );
     }

@@ -1,6 +1,6 @@
 // テンプレート登録（設計書 7 節）：① 提案 → ② 項目を選ぶ → ③ 同じ検査をつなぐ → ④ 意味の説明 → ⑤ 登録
 // ③④ は検査の数値がある紙のときだけ。料金と予約だけの紙では飛ばす
-import { esc } from './views.js';
+import { esc, busyLabel } from './views.js';
 import { photoViewer } from './photoview.js';
 import { uploadPicker } from './uploads.js';
 import { readForm } from './http-util.js';
@@ -243,7 +243,7 @@ export function templateRoutes(ctx) {
               ? `<div class="card warn"><p>読み取れませんでした（${esc(rec.error)}）</p></div>` +
                   `<form method="post" action="/uploads/${rec.id}/retry"><button class="sec" type="submit">再読み取り</button></form> ` +
                   `<form method="post" action="/uploads/${rec.id}/delete"><button class="danger" type="submit">削除</button></form>`
-              : '<div class="card"><p>読み取り中です。しばらくお待ちください。</p></div>',
+              : `<div class="card">${busyLabel('読み取り中…')}</div>`,
             { refresh: failed ? 0 : 3 },
           );
         }

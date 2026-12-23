@@ -5,8 +5,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { openDb, DB_FILE } from '../db.js';
 import { normalizeResult, normalizeMedicines, buildArgs } from '../reader.js';
 import { parseReviewForm } from '../review.js';
-import { seed, MEDICINE_LISTS } from '../seed.js';
-import { latestMedicineList, rereadMedicineImage, listMedicineImages } from '../medicines.js';
+import { seed, MEDICINE_LISTS, MEDICINE_SUMMARIES } from '../seed.js';
+import {
+  latestMedicineList,
+  rereadMedicineImage,
+  listMedicineImages,
+  mergeMedicineText,
+} from '../medicines.js';
+import { fillBlankMedicines, readMedicineFields, buildFieldsArgs } from '../reader.js';
 import { rereadAll } from '../reread-medicines.js';
 import { withApp, PNG } from './helper.js';
 
@@ -225,7 +231,7 @@ test('再読み取り：保存したお薬リストの画像から薬を入れ�
     assert.equal(target.count, MEDICINE_LISTS.at(-1).medicines.length);
 
     const ok = await postForm(`/medicines/reread/${target.id}`);
-    assert.equal(ok.location, '/medicines?reread=2');
+    assert.equal(ok.location, '/medicines?reread=2&empty=0');
     const page = await get('/medicines?reread=2');
     assert.match(page.text, /再読み取りしました/);
     assert.ok(page.text.includes('新 A 錠'));
@@ -253,13 +259,219 @@ test('再読み取り（コマンド）：薬のない保存済みお薬リス�
     db.prepare('DELETE FROM medicines').run();
     const imageId = listMedicineImages(db)[0].id;
     const r = await rereadMedicineImage(db, dataDir, imageId, async () => listRead([med('A 錠')]));
-    assert.deepEqual(r, { ok: true, count: 1 });
+    assert.deepEqual(r, { ok: true, count: 1, empty: 0 });
     assert.equal(db.prepare('SELECT COUNT(*) AS c FROM medicines').get().c, 1);
     assert.equal(db.prepare('SELECT caution FROM medicines').get().caution, '作り物の注意事項');
     db.close();
     const lines = await rereadAll(dataDir, [], async () => listRead([med('A 錠'), med('B 錠')]));
     assert.equal(lines.length, MEDICINE_LISTS.length);
     assert.ok(lines.every((l) => l.includes('薬 2 件')));
+  });
+});
+
+const full = (name, extra = {}) =>
+  med(name, {
+    effect: `${name}の効き目の全文`,
+    effect_summary: `${name}の効き目の要約`,
+    caution: `${name}の注意事項の全文`,
+    caution_summary: `${name}の注意事項の要約`,
+    ...extra,
+  });
+
+test('mergeMedicineText：空で上書きしない・新しい文は採用・手で直した欄は守る', () => {
+  const old = { ...full('A'), effect_edited: 0, caution_edited: 1, caution: '手で直した文' };
+  const empty = { ...med('A'), effect: '', caution: '', effect_summary: '', caution_summary: '' };
+  const kept = mergeMedicineText(empty, old);
+  assert.equal(kept.effect, 'Aの効き目の全文');
+  assert.equal(kept.effect_summary, 'Aの効き目の要約');
+  assert.equal(kept.caution, '手で直した文');
+  assert.equal(kept.caution_edited, 1);
+  const renewed = mergeMedicineText(
+    { ...empty, effect: '新しい全文', effect_summary: '新しい要約', caution: '読み直した文' },
+    old,
+  );
+  assert.equal(renewed.effect, '新しい全文');
+  assert.equal(renewed.effect_summary, '新しい要約');
+  assert.equal(renewed.caution, '手で直した文'); // 手で直した欄は新しい文でも上書きしない
+  // 全文が新しくなって要約が空のときは、古い要約を残さない
+  const stale = mergeMedicineText({ ...empty, effect: '別の全文' }, old);
+  assert.equal(stale.effect, '別の全文');
+  assert.equal(stale.effect_summary, '');
+  assert.equal(mergeMedicineText(empty, undefined), empty);
+});
+
+test('再読み取り：続けて読んでも前の文が消えない（名前の空白の違いは同じ薬）', async () => {
+  await withApp({}, async ({ dataDir }) => {
+    seed(dataDir);
+    const db = openDb(dataDir);
+    const id = listMedicineImages(db)[0].id;
+    const read = (list) => async () => listRead(list);
+    const r1 = await rereadMedicineImage(db, dataDir, id, read([full('A 錠'), full('B 錠')]));
+    assert.deepEqual(r1, { ok: true, count: 2, empty: 0 });
+    const blank = { effect: '', caution: '', effect_summary: '', caution_summary: '' };
+    const r2 = await rereadMedicineImage(
+      db,
+      dataDir,
+      id,
+      read([full('A錠', blank), full('B 錠', { caution: '', caution_summary: '' })]),
+    );
+    assert.deepEqual(r2, { ok: true, count: 2, empty: 0 });
+    const rows = db
+      .prepare('SELECT name, effect, caution, caution_summary FROM medicines WHERE image_id = ?')
+      .all(id);
+    assert.equal(rows.length, 2);
+    assert.equal(rows[0].effect, 'A 錠の効き目の全文');
+    assert.equal(rows[0].caution, 'A 錠の注意事項の全文');
+    assert.equal(rows[1].caution, 'B 錠の注意事項の全文');
+    assert.equal(rows[1].caution_summary, 'B 錠の注意事項の要約');
+    // 新しく入った薬の空欄は、空のまま数える
+    const r3 = await rereadMedicineImage(db, dataDir, id, read([full('C 錠', blank)]));
+    assert.deepEqual(r3, { ok: true, count: 1, empty: 2 });
+    db.close();
+  });
+});
+
+test('fillBlankMedicines：空の薬の欄だけを最大 2 回頼み、読めている文は変えない', async () => {
+  const result = {
+    medicines: [full('A'), full('B', { caution: '', caution_summary: '' }), full('C')],
+  };
+  const asked = [];
+  await fillBlankMedicines(result, async (names) => {
+    asked.push(names);
+    return { ok: true, medicines: [] };
+  });
+  assert.deepEqual(asked, [['B'], ['B']]); // 読めないままでも 2 回まで
+  const result2 = {
+    medicines: [full('A', { effect_summary: '' }), full('B', { caution: '', caution_summary: '' })],
+  };
+  const asked2 = [];
+  await fillBlankMedicines(result2, async (names) => {
+    asked2.push(names);
+    return {
+      ok: true,
+      medicines: [
+        { name: 'A', effect: 'Aの効き目の全文', effect_summary: '補った要約', caution: '別の文' },
+        { name: 'B', caution: '補った全文', caution_summary: '補った要約', effect: '別の文' },
+      ],
+    };
+  });
+  assert.deepEqual(asked2, [['A', 'B']]); // 埋まったら 1 回で終わる
+  assert.equal(result2.medicines[0].effect_summary, '補った要約');
+  assert.equal(result2.medicines[0].caution, 'Aの注意事項の全文');
+  assert.equal(result2.medicines[1].caution, '補った全文');
+  assert.equal(result2.medicines[1].effect, 'Bの効き目の全文');
+  // 失敗や例外でも止まらない
+  const result3 = { medicines: [full('A', { effect: '' })] };
+  let calls = 0;
+  await fillBlankMedicines(result3, async () => {
+    calls++;
+    if (calls === 1) throw new Error('x');
+    return { ok: true, medicines: [] };
+  });
+  assert.equal(calls, 1);
+});
+
+test('buildFieldsArgs：聞いた薬だけ・全文は紙のとおり・要約は全文にないことを書かない', () => {
+  const args = buildFieldsArgs({ imagePath: '/data/x.jpg', names: ['A 錠'] });
+  assert.ok(args[1].includes('A 錠'));
+  const sys = args[args.indexOf('--append-system-prompt') + 1];
+  assert.ok(sys.includes('言い換えたりしない'));
+  assert.ok(sys.includes('全文にないことは書かない'));
+  assert.equal(typeof readMedicineFields, 'function');
+});
+
+test('画面「薬」：要約と全文の切り替え（最初は要約）・編集で全文を直せて再読み取りでも守られる', async () => {
+  const sample = MEDICINE_LISTS.at(-1).medicines[0];
+  await withApp(
+    { readImage: async () => listRead([full(sample.name, { caution: '' })]) },
+    async (app) => {
+      const { get, postForm, dataDir } = app;
+      seed(dataDir);
+      const page = await get('/medicines');
+      assert.match(page.text, /id="view-sum" checked/);
+      assert.doesNotMatch(page.text, /id="view-full" checked/);
+      assert.match(
+        page.text,
+        /<label for="view-sum">要約<\/label><label for="view-full">全文<\/label>/,
+      );
+      assert.ok(
+        page.text.includes(`<p class="sum">${MEDICINE_SUMMARIES[sample.name].effect_summary}</p>`),
+      );
+      assert.ok(page.text.includes(`<p class="full">${sample.effect}</p>`));
+      assert.ok(page.text.includes(`<p class="full">${sample.caution}</p>`));
+      assert.match(page.text, /data-busy="読み取り中…"/);
+      assert.match(page.text, /<script src="\/busy\.js"/);
+      assert.match((await get('/busy.js')).text, /form\[data-busy\]/);
+
+      const db = openDb(dataDir);
+      const id = latestMedicineList(db).items[0].id;
+      db.close();
+      const edit = await get(`/medicines/${id}/edit`);
+      assert.match(edit.text, /<button type="submit">保存<\/button>/);
+      assert.equal((await get('/medicines/9999/edit')).status, 404);
+      const saved = await postForm(`/medicines/${id}`, {
+        effect: '手で直した効き目',
+        caution: ' ',
+      });
+      assert.equal(saved.location, '/medicines?saved=1');
+      assert.equal((await postForm('/medicines/9999', { effect: 'x' })).status, 404);
+      let row = openDb(dataDir);
+      const after = row.prepare('SELECT * FROM medicines WHERE id = ?').get(id);
+      assert.equal(after.effect, '手で直した効き目');
+      assert.equal(after.effect_summary, '');
+      assert.equal(after.effect_edited, 1);
+      assert.equal(after.caution, '');
+      assert.equal(after.caution_edited, 1);
+      const imageId = latestMedicineList(row).image_id;
+      row.close();
+      assert.equal(
+        (await postForm(`/medicines/reread/${imageId}`)).location,
+        '/medicines?reread=1&empty=1',
+      );
+      row = openDb(dataDir);
+      const kept = row
+        .prepare('SELECT effect, caution FROM medicines WHERE image_id = ?')
+        .get(imageId);
+      row.close();
+      assert.equal(kept.effect, '手で直した効き目');
+      assert.equal(kept.caution, ''); // 手で空にした欄も、再読み取りで上書きしない
+      const done = await get('/medicines?reread=1&empty=1');
+      assert.match(done.text, /薬 1 件、空のまま残った欄 1 件/);
+    },
+  );
+});
+
+test('seed：サンプルの薬は要約と全文の両方を持ち、2 回目は二重に入れない', async () => {
+  await withApp({}, async ({ dataDir }) => {
+    assert.equal(seed(dataDir), true);
+    assert.equal(seed(dataDir), false);
+    const db = openDb(dataDir);
+    const rows = db.prepare('SELECT * FROM medicines').all();
+    db.close();
+    assert.equal(
+      rows.length,
+      MEDICINE_LISTS.reduce((n, l) => n + l.medicines.length, 0),
+    );
+    for (const r of rows) {
+      assert.ok(r.effect && r.effect_summary && r.caution && r.caution_summary);
+    }
+  });
+});
+
+test('openDb：要約・手で直した印の列がない以前のデータベースにも列を足す', async () => {
+  await withApp({}, async ({ dataDir }) => {
+    openDb(dataDir).close();
+    const raw = new DatabaseSync(path.join(dataDir, DB_FILE));
+    raw.exec('ALTER TABLE medicines DROP COLUMN effect_summary');
+    raw.exec('ALTER TABLE medicines DROP COLUMN caution_edited');
+    raw.close();
+    const db = openDb(dataDir);
+    const cols = db
+      .prepare('PRAGMA table_info(medicines)')
+      .all()
+      .map((c) => c.name);
+    db.close();
+    assert.ok(cols.includes('effect_summary') && cols.includes('caution_edited'));
   });
 });
 

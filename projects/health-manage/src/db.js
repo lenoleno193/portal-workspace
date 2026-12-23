@@ -93,6 +93,10 @@ CREATE TABLE IF NOT EXISTS medicines (
   days TEXT NOT NULL DEFAULT '',
   effect TEXT NOT NULL DEFAULT '',
   caution TEXT NOT NULL DEFAULT '',
+  effect_summary TEXT NOT NULL DEFAULT '',
+  caution_summary TEXT NOT NULL DEFAULT '',
+  effect_edited INTEGER NOT NULL DEFAULT 0,
+  caution_edited INTEGER NOT NULL DEFAULT 0,
   image_id INTEGER REFERENCES images(id)
 );
 CREATE INDEX IF NOT EXISTS idx_medicines_image ON medicines(image_id);
@@ -124,6 +128,19 @@ export function openDb(dataDir) {
       .some((c) => c.name === 'caution')
   ) {
     db.exec("ALTER TABLE medicines ADD COLUMN caution TEXT NOT NULL DEFAULT ''");
+  }
+  // 以前のデータベースには、効き目・注意事項の要約と、手で直した印の列を足す（今ある文は「全文」のまま）
+  const medCols = db
+    .prepare('PRAGMA table_info(medicines)')
+    .all()
+    .map((c) => c.name);
+  for (const [col, def] of [
+    ['effect_summary', "TEXT NOT NULL DEFAULT ''"],
+    ['caution_summary', "TEXT NOT NULL DEFAULT ''"],
+    ['effect_edited', 'INTEGER NOT NULL DEFAULT 0'],
+    ['caution_edited', 'INTEGER NOT NULL DEFAULT 0'],
+  ]) {
+    if (!medCols.includes(col)) db.exec(`ALTER TABLE medicines ADD COLUMN ${col} ${def}`);
   }
   return db;
 }

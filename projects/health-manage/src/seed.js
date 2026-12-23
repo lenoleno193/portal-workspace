@@ -58,6 +58,22 @@ const CAUTION_A =
   'めまい・ふらつきが出ることがあります。高いところでの作業や車の運転は注意してください。自己判断でやめず、気になる症状があれば医師か薬剤師に相談してください。';
 const CAUTION_B = '筋肉の痛み、だるさ、尿の色の変化があるときは、すぐに受診してください。';
 
+// 薬ごとの要約（作り物。全文 effect・caution を短くまとめたもの）
+export const MEDICINE_SUMMARIES = {
+  'サンプル錠 5mg': {
+    effect_summary: '血圧を下げる薬',
+    caution_summary: 'めまい・ふらつきに注意。気になる症状は医師か薬剤師に相談する。',
+  },
+  テスト配合錠: {
+    effect_summary: 'コレステロールを下げる薬',
+    caution_summary: '筋肉の痛みやだるさ、尿の色の変化があればすぐ受診する。',
+  },
+  ダミー整腸薬: {
+    effect_summary: 'おなかの調子を整える薬',
+    caution_summary: '抗生物質と一緒に飲むときは医師か薬剤師の指示に従う。',
+  },
+};
+
 // お薬リスト（薬局）。紙の日付ごとに、薬と処方元（作り物）
 export const MEDICINE_LISTS = [
   {
@@ -197,7 +213,7 @@ export function seed(dataDir) {
         const imageId = addImage(`medicine-${n}`, medicineTemplate, list.date);
         for (const m of list.medicines) {
           run(
-            'INSERT INTO medicines (visit_id, date, provider_id, prescriber, name, dose, usage, days, effect, caution, image_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO medicines (visit_id, date, provider_id, prescriber, name, dose, usage, days, effect, caution, effect_summary, caution_summary, image_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             visitOf(list.date),
             list.date,
             providerIds[1],
@@ -208,6 +224,8 @@ export function seed(dataDir) {
             m.days,
             m.effect,
             m.caution,
+            MEDICINE_SUMMARIES[m.name].effect_summary,
+            MEDICINE_SUMMARIES[m.name].caution_summary,
             imageId,
           );
         }

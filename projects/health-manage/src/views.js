@@ -24,6 +24,19 @@ h2 { font-size: 1.1rem; margin: 20px 0 8px; }
 .med-body { margin-top: 8px; border-top: 1px solid #d9e2ec; font-size: 1rem; line-height: 1.8; }
 .med-body h3 { font-size: 0.9rem; color: #52606d; margin: 12px 0 2px; }
 .med-body p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.medview .vr { position: absolute; opacity: 0; pointer-events: none; }
+.medview .full { display: none; }
+.medview .vsw { margin: 8px 0; }
+.medview .vsw label { display: inline-block; margin: 0 8px 0 0; padding: 6px 16px; border-radius: 8px; background: #e4e7eb; color: #222; font-size: 1rem; cursor: pointer; }
+#view-sum:checked ~ .vsw label[for=view-sum], #view-full:checked ~ .vsw label[for=view-full] { background: #1f7a5c; color: #fff; }
+#view-sum:focus-visible ~ .vsw label[for=view-sum], #view-full:focus-visible ~ .vsw label[for=view-full] { outline: 2px solid #1f7a5c; outline-offset: 2px; }
+#view-full:checked ~ .med .sum { display: none; }
+#view-full:checked ~ .med .full { display: block; }
+.busy { display: inline-flex; align-items: center; gap: 8px; color: #52606d; font-size: 0.95rem; }
+.busy[hidden] { display: none; }
+.spin { width: 16px; height: 16px; border: 3px solid #cbd2d9; border-top-color: #1f7a5c; border-radius: 50%; animation: spin 0.9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+button:disabled { opacity: 0.6; cursor: default; }
 .big { font-size: 1.2rem; font-weight: 700; }
 .badge { display: inline-block; padding: 0 8px; border-radius: 99px; font-size: 0.85rem; font-weight: 700; background: #fde7c8; color: #b45309; }
 a.btn, button { display: inline-block; padding: 8px 16px; border: 0; border-radius: 8px; background: #1f7a5c; color: #fff; font-size: 1rem; text-decoration: none; cursor: pointer; }
@@ -102,6 +115,31 @@ ${[script]
 </html>
 `;
 }
+
+// 読み取り中の表示（動いている印と文字）。hidden を true にすると、はじめは隠す
+export const busyLabel = (text, hidden = false) =>
+  `<span class="busy" role="status"${hidden ? ' hidden' : ''}><span class="spin" aria-hidden="true"></span>${esc(text)}</span>`;
+
+// data-busy のあるフォームを送るとき、ボタンを押せなくして「読み取り中…」を出す小さな script
+export const BUSY_JS = `
+for (const form of document.querySelectorAll('form[data-busy]')) {
+  form.addEventListener('submit', () => {
+    setTimeout(() => {
+      for (const b of form.querySelectorAll('button')) b.disabled = true;
+      const slot = form.querySelector('.busy');
+      if (slot) slot.hidden = false;
+    }, 0);
+  });
+}
+window.addEventListener('pageshow', (e) => {
+  if (!e.persisted) return;
+  for (const form of document.querySelectorAll('form[data-busy]')) {
+    for (const b of form.querySelectorAll('button')) b.disabled = false;
+    const slot = form.querySelector('.busy');
+    if (slot) slot.hidden = true;
+  }
+});
+`;
 
 // 2026-12-03 → 2026/12/03
 export const slashDate = (d) => String(d).replaceAll('-', '/');

@@ -130,6 +130,8 @@ export function normalizeMedicines(list) {
       days: str(m?.days),
       effect: str(m?.effect),
       caution: str(m?.caution),
+      effect_summary: str(m?.effect_summary),
+      caution_summary: str(m?.caution_summary),
     };
     if (!med.name) continue;
     const key = [med.name, med.dose, med.usage].map((v) => v.normalize('NFKC')).join('\n');
@@ -166,16 +168,24 @@ const SYSTEM =
   '"appointments":[{"datetime":"YYYY-MM-DD HH:MM","department":"診療科","note":"内容"}],"fee":払った額の数字か null,' +
   '"items":[{"name":"項目名","value":"値","unit":"単位","low":基準値の下限か null,"high":基準値の上限か null,"judgement":"高い|低い|なし"}],' +
   '"prescriber":"処方元（病院・診療科。お薬リストのときだけ）",' +
-  '"medicines":[処方箋のときは薬の名前の文字列。お薬リストのときは {"name":"薬の名前","dose":"1 回の量","usage":"飲み方（例：1 日 1 回 夕食後）","days":"日数","effect":"効き目","caution":"注意事項"}],"rotate":0 か 90 か 180 か 270,"qr":{"found":true か false,"text":"QR コードの中身（読めたときだけ）"}}。' +
+  '"medicines":[処方箋のときは薬の名前の文字列。お薬リストのときは {"name":"薬の名前","dose":"1 回の量","usage":"飲み方（例：1 日 1 回 夕食後）","days":"日数","effect":"効き目の全文","effect_summary":"効き目の要約","caution":"注意事項の全文","caution_summary":"注意事項の要約"}],"rotate":0 か 90 か 180 か 270,"qr":{"found":true か false,"text":"QR コードの中身（読めたときだけ）"}}。' +
   'appointments と fee は予約票・領収書のとき（領収書の appointments は空）、items は採血結果のとき、medicines は処方箋・お薬リストのときだけ入れる。' +
   '金額は「払った額」（領収額合計・負担額）を数字にする。保険分を含めた「合計」（総額）は取らない。' +
   'お薬リストは kind を「お薬リスト」にし、薬ごとに name・dose・usage・days・effect を読む。' +
   'お薬リストは 2 ページ以上に分かれることがあり、1 枚の写真に 2 ページが写っていることもある。写っているページの薬を全部読む（同じ薬を二重に入れない）。' +
-  'effect（効き目）と caution（注意事項の欄の文）は、紙に書いてあるとおりの文を写し、まとめたり言い換えたりしない。書いていない・読めない部分は空にする。作り足さない。' +
+  'effect（効き目）と caution（注意事項）は、紙に書いてあるとおりの全文を写す。省いたり言い換えたりしない（改行は読みやすい位置でよい）。書いていない・読めない部分は空にする。作り足さない。' +
+  'effect_summary と caution_summary は、それぞれの全文を 1〜2 文に短くまとめた要約。全文にないことは書かない。全文が空なら要約も空にする。' +
   'provider は薬局、prescriber は処方元（病院・診療科）、date は紙の日付。' +
   '処方箋と保険調剤明細書は薬の中身を読まない（保険調剤明細書は kind を「その他」にする）。' +
   '出し手の名前（病院名・薬局名）は provider.name に必ず入れる。採血結果で値が「—」だけの項目は items に入れない。' +
   '判定は紙に印刷された H（高い）・L（低い）の印に従い、印がなければ「なし」。';
+
+// 薬の名前の見分け用：空白などの違いは同じとみなす
+export const medicineKey = (name) =>
+  String(name ?? '')
+    .normalize('NFKC')
+    .replace(/\s+/g, '')
+    .toLowerCase();
 
 export function buildArgs({ imagePath, model = 'sonnet' }) {
   const abs = path.resolve(imagePath).split(path.sep).join('/');
@@ -258,6 +268,11 @@ export async function readImage(imagePath, { claudeBin, timeoutMs = TIMEOUT_MS, 
   const raw = extractJson(parsed.text);
   const result = normalizeResult(raw);
   if (!result.ok) return { ...result, seconds };
+  if (result.kind === 'お薬リスト') {
+    await fillBlankMedicines(result, (names) =>
+      readMedicineFields(imagePath, names, { claudeBin, timeoutMs, env, model }),
+    );
+  }
   const qr = raw.qr && typeof raw.qr === 'object' ? raw.qr : {};
   return { ...result, qr: { found: qr.found === true, text: str(qr.text) }, seconds };
 }
@@ -301,4 +316,86 @@ export async function describeItems(names, { claudeBin, timeoutMs = TIMEOUT_MS, 
   const parsed = parseOutput(out);
   if (!parsed.ok) return parsed;
   return { ok: true, descriptions: parseDescriptions(parsed.text, names) };
+}
+
+export const REFILL_TRIES = 2;
+const FIELDS = ['effect', 'caution'];
+const isBlank = (m) => FIELDS.some((f) => !m[f] || !m[`${f}_summary`]);
+
+// 効き目・注意事項（全文か要約）が空の薬があれば、その薬の欄だけを AI に読み直してもらう（最大 REFILL_TRIES 回）
+// readFields(names) は { ok, medicines } を返す。空の欄だけを埋め、読めている文は変えない
+export async function fillBlankMedicines(result, readFields) {
+  for (let i = 0; i < REFILL_TRIES; i++) {
+    const blanks = result.medicines.filter(isBlank);
+    if (blanks.length === 0) return;
+    let got;
+    try {
+      got = await readFields(blanks.map((m) => m.name));
+    } catch {
+      return;
+    }
+    if (!got?.ok) continue;
+    const byKey = new Map(got.medicines.map((m) => [medicineKey(m.name), m]));
+    for (const m of blanks) {
+      const n = byKey.get(medicineKey(m.name));
+      if (!n) continue;
+      for (const f of FIELDS) {
+        // 全文が空のときは全文と要約を取り込む。全文があって要約だけ空のときは、同じ全文のときだけ要約を足す
+        if (!m[f] && n[f]) {
+          m[f] = n[f];
+          m[`${f}_summary`] = n[`${f}_summary`];
+        } else if (m[f] && !m[`${f}_summary`] && medicineKey(m[f]) === medicineKey(n[f])) {
+          m[`${f}_summary`] = n[`${f}_summary`];
+        }
+      }
+    }
+  }
+}
+
+const FIELDS_SYSTEM =
+  'あなたは、お薬リストの写真から、指定された薬の「効き目」と「注意事項」の欄だけを読み取る係です。' +
+  '指定された画像ファイルを Read で開き、写真が横向きやさかさまでも向きを自分で補って読みます。' +
+  '返事は JSON だけ（説明や囲みは付けない）。形：' +
+  '{"medicines":[{"name":"薬の名前（聞かれたとおり）","effect":"効き目の全文","effect_summary":"効き目の要約","caution":"注意事項の全文","caution_summary":"注意事項の要約"}]}。' +
+  '全文は、紙に書いてあるとおりの文を写す。省いたり言い換えたりしない（改行は読みやすい位置でよい）。' +
+  '要約は、その全文を 1〜2 文に短くまとめた文で、全文にないことは書かない。' +
+  '書いていない・読めない部分は空にする。作り足さない。聞かれた薬だけを返す。';
+
+export function buildFieldsArgs({ imagePath, names, model = 'sonnet' }) {
+  const abs = path.resolve(imagePath).split(path.sep).join('/');
+  return [
+    '-p',
+    `次の画像のお薬リストから、これらの薬の効き目と注意事項だけを読み取って、JSON だけを返してください。画像：${abs} 薬：${JSON.stringify(names)}`,
+    '--output-format',
+    'json',
+    '--model',
+    model,
+    '--append-system-prompt',
+    FIELDS_SYSTEM,
+    '--allowedTools',
+    `Read(/${abs})`,
+  ];
+}
+
+// 指定した薬の効き目・注意事項の欄だけを読む。{ ok, medicines } か { ok: false, error }
+export async function readMedicineFields(
+  imagePath,
+  names,
+  { claudeBin, timeoutMs = TIMEOUT_MS, env, model } = {},
+) {
+  const out = await run(
+    claudeBin ?? process.env.CLAUDE_BIN ?? defaultClaudeBin,
+    buildFieldsArgs({ imagePath, names, model }),
+    { timeoutMs, env: env ?? process.env },
+  );
+  if (out.timedOut) return { ok: false, error: '時間切れです' };
+  const parsed = parseOutput(out);
+  if (!parsed.ok) return parsed;
+  const raw = extractJson(parsed.text);
+  if (!raw) return { ok: false, error: '結果が JSON の形ではありません' };
+  const asked = new Set(names.map(medicineKey));
+  return {
+    ok: true,
+    medicines: normalizeMedicines(raw.medicines).filter((m) => asked.has(medicineKey(m.name))),
+  };
 }

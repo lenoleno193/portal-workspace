@@ -2,7 +2,7 @@
 // 読み取り結果を元の画像と見比べ、直して保存する。日付は必須（読めなければ手入力）
 import { renameSync } from 'node:fs';
 import path from 'node:path';
-import { esc, slashDate } from './views.js';
+import { esc, slashDate, busyLabel } from './views.js';
 import { photoViewer } from './photoview.js';
 import { uploadPicker } from './uploads.js';
 import { pendingStatus } from './queue.js';
@@ -83,15 +83,33 @@ export function parseReviewForm(form, read) {
       .slice(0, 100),
     medicines:
       kind === 'お薬リスト'
-        ? rows(['m_name', 'm_dose', 'm_usage', 'm_days', 'm_effect', 'm_caution'])
-            .map(([name, dose, usage, days, effect, caution]) => ({
-              name: name.trim().slice(0, 100),
-              dose: dose.trim().slice(0, 100),
-              usage: usage.trim().slice(0, 100),
-              days: days.trim().slice(0, 50),
-              effect: effect.trim().slice(0, 500),
-              caution: caution.trim().slice(0, 2000),
-            }))
+        ? rows([
+            'm_name',
+            'm_dose',
+            'm_usage',
+            'm_days',
+            'm_effect',
+            'm_caution',
+            'm_effect_s',
+            'm_caution_s',
+          ])
+            .map(([name, dose, usage, days, effect, caution, effectS, cautionS], i) => {
+              const was = read.medicines?.[i];
+              const full = (v) => v.trim().slice(0, 5000);
+              // 全文を直したときは、古い要約は残さない（全文にないことを書かないため）
+              return {
+                name: name.trim().slice(0, 100),
+                dose: dose.trim().slice(0, 100),
+                usage: usage.trim().slice(0, 100),
+                days: days.trim().slice(0, 50),
+                effect: full(effect),
+                caution: full(caution),
+                effect_summary:
+                  full(effect) === (was?.effect ?? '') ? effectS.trim().slice(0, 1000) : '',
+                caution_summary:
+                  full(caution) === (was?.caution ?? '') ? cautionS.trim().slice(0, 1000) : '',
+              };
+            })
             .filter((m) => m.name)
         : [],
   };
@@ -267,8 +285,10 @@ function medicineRows(read) {
         `<td><input type="text" name="m_dose" value="${esc(m.dose)}" size="8" aria-label="1 回の量"></td>` +
         `<td><input type="text" name="m_usage" value="${esc(m.usage)}" aria-label="飲み方"></td>` +
         `<td><input type="text" name="m_days" value="${esc(m.days)}" size="6" aria-label="日数"></td>` +
-        `<td><input type="text" name="m_effect" value="${esc(m.effect)}" aria-label="効き目"></td>` +
-        `<td><input type="text" name="m_caution" value="${esc(m.caution)}" aria-label="注意事項"></td></tr>`,
+        `<td><input type="text" name="m_effect" value="${esc(m.effect)}" aria-label="効き目（全文）"></td>` +
+        `<td><input type="text" name="m_caution" value="${esc(m.caution)}" aria-label="注意事項（全文）">` +
+        `<input type="hidden" name="m_effect_s" value="${esc(m.effect_summary ?? '')}">` +
+        `<input type="hidden" name="m_caution_s" value="${esc(m.caution_summary ?? '')}"></td></tr>`,
     )
     .join('');
 }
@@ -370,7 +390,7 @@ export function reviewRoutes(ctx) {
                 `<form method="post" action="/uploads/${rec.id}/delete" style="display:inline"><button class="danger" type="submit">削除</button></form></div>`
               );
             }
-            return `<div class="row card"><strong>${name}</strong><br><span class="sub">${status}</span></div>`;
+            return `<div class="row card"><strong>${name}</strong><br>${status === '読み取り中' ? busyLabel('読み取り中…') : `<span class="sub">${status}</span>`}</div>`;
           })
           .join('');
         const busy = list.some((r) => !r.read && !r.error);
