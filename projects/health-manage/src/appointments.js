@@ -51,7 +51,7 @@ export function appointmentRoutes(ctx) {
           db.close();
         }
         const section = (title, items) =>
-          `<h2>${title}</h2>${items.length ? items.map(appointmentCard).join('') : '<div class="card"><p>ありません</p></div>'}`;
+          `<section class="sect"><h2>${title}</h2>${items.length ? items.map(appointmentCard).join('') : '<div class="card"><p>ありません</p></div>'}</section>`;
         const body =
           notice(url) +
           '<p><a class="btn sec" href="/manual">手入力</a></p>' +

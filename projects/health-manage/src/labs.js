@@ -130,7 +130,9 @@ export function labRoutes(ctx) {
           return ctx.page(
             '/labs',
             '採血',
-            rows || '<div class="card"><p>まだ結果がありません</p></div>',
+            rows
+              ? `<div class="listhead"><span>項目</span><span>最新の値</span></div>${rows}`
+              : '<div class="card"><p>まだ結果がありません</p></div>',
           );
         }),
     },
@@ -152,7 +154,7 @@ export function labRoutes(ctx) {
           const body =
             '<p><a href="/labs">採血の一覧</a></p>' +
             `<div class="card">${lineChartSvg(d.results, d.item.name)}</div>` +
-            '<h2>数値の表</h2><div class="card"><table><tr><th>日付</th><th>数値</th><th>基準値</th><th>判定</th><th></th></tr>' +
+            '<h2>数値の表</h2><div class="card"><table class="fixhead"><tr><th>日付</th><th>数値</th><th>基準値</th><th>判定</th><th></th></tr>' +
             `${rows}</table></div>` +
             `<h2>数値の意味</h2><div class="card"><p>${esc(d.item.description || '説明はまだありません')}</p><p class="sub">${NOTE}</p></div>`;
           return ctx.page('/labs', d.item.name, body);

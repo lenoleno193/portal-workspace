@@ -71,11 +71,12 @@ export function costRoutes(ctx) {
             ? `<a href="/costs?year=${year + 1}" aria-label="次の年">${year + 1} ▶</a>`
             : '<span class="sub">▶</span>';
         const body =
+          '<div class="stick">' +
           `<p class="tabs"><a href="/costs?year=${year - 1}" aria-label="前の年">◀ ${year - 1}</a>` +
           `　<strong>${year} 年</strong>　${next}</p>` +
-          '<p><a class="btn sec" href="/manual">手入力</a></p>' +
           `<div class="card ok"><p class="big">合計 ${esc(yen(c.total))}</p>` +
-          `<p class="sub">病院 ${esc(yen(c.hospital))} ／ 薬局 ${esc(yen(c.pharmacy))}</p></div>` +
+          `<p class="sub">病院 ${esc(yen(c.hospital))} ／ 薬局 ${esc(yen(c.pharmacy))}</p></div></div>` +
+          '<p><a class="btn sec" href="/manual">手入力</a></p>' +
           '<h2>通院ごと</h2>' +
           (c.visits.length
             ? c.visits.map(visitCard).join('')

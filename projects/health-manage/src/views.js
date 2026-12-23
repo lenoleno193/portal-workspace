@@ -26,7 +26,13 @@ h2 { font-size: 1.1rem; margin: 20px 0 8px; }
 .med-body p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .medview .vr { position: absolute; opacity: 0; pointer-events: none; }
 .medview .full { display: none; }
-.medview .vsw { margin: 8px 0; }
+.medview .vsw { margin: 0 0 8px; padding: 8px 0; position: sticky; top: 0; z-index: 4; background: #f6f7f9; }
+.med[open] > summary { position: sticky; top: 56px; z-index: 3; background: #fff; border-radius: 8px; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
+.stick { position: sticky; top: 0; z-index: 4; background: #f6f7f9; padding-bottom: 2px; }
+.stick > p, .stick > .card { margin-top: 4px; margin-bottom: 4px; }
+.sect > h2 { position: sticky; top: 0; z-index: 3; background: #f6f7f9; margin: 0; padding: 12px 0 6px; }
+.listhead { position: sticky; top: 0; z-index: 3; display: flex; justify-content: space-between; padding: 6px 16px; background: #e4e7eb; border-radius: 8px; font-size: 0.85rem; color: #52606d; }
+table.fixhead th { position: sticky; top: 0; z-index: 2; background: #fff; box-shadow: 0 1px 0 #cbd2d9; }
 .medview .vsw label { display: inline-block; margin: 0 8px 0 0; padding: 6px 16px; border-radius: 8px; background: #e4e7eb; color: #222; font-size: 1rem; cursor: pointer; }
 #view-sum:checked ~ .vsw label[for=view-sum], #view-full:checked ~ .vsw label[for=view-full] { background: #1f7a5c; color: #fff; }
 #view-sum:focus-visible ~ .vsw label[for=view-sum], #view-full:focus-visible ~ .vsw label[for=view-full] { outline: 2px solid #1f7a5c; outline-offset: 2px; }
